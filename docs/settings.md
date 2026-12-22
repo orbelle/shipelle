@@ -1,0 +1,160 @@
+# shipelle-server settings
+
+Every setting the shipelle server reads is an environment variable listed here. The code holds no operator value: no subscription, tenant, client or workspace id, no registry, vault, Postgres, storage or container-apps name, and no operator host or email address. The operator's infrastructure code sets them on the server's container app (see [Provisioning belongs to the operator](#provisioning-belongs-to-the-operator)).
+
+The server refuses to start while a required variable is unset. It exits 2 and names every missing variable in one line, for example:
+
+```
+shipelle-server: required settings not set: SHIPELLE_SERVER_PUBLIC_URL, SHIPELLE_SERVER_REGISTRY (each is described in docs/settings.md)
+```
+
+## Secrets
+
+The server takes no secret value from an environment variable or a file. A secret is named by a Key Vault reference, a `*_NAME` (or `SHIPELLE_SERVER_ENTRA_SECRET`) setting that holds the name of a secret in the vault at `SHIPELLE_SERVER_VAULT_URL`, which the server reads with its managed identity. `SHIPELLE_SERVER_CLERK_SECRET_NAME` is the model. `SHIPELLE_SERVER_CACHE_DSN` is refused when it carries a password, whether in the string, in `PGPASSWORD` or in a password file.
+
+## Required
+
+| Variable | Meaning |
+|----------|---------|
+| `SHIPELLE_SERVER_VAULT_URL` | URL of the env's Key Vault, which holds the apps' secrets and the server's own (`https://<vault>.vault.azure.net`). |
+| `SHIPELLE_SERVER_ENV` | Name of the env the server runs in, such as `dev`. The resource group must be tagged `Environment=<env>`. |
+| `AZURE_CLIENT_ID` | Client id of the server's user-assigned managed identity, which every Azure call uses. |
+| `SHIPELLE_SERVER_SUBSCRIPTION` | Id of the Azure subscription that holds the env. |
+| `SHIPELLE_SERVER_RESOURCE_GROUP` | Name of the env's resource group, the only one the server reaches. |
+| `SHIPELLE_SERVER_PUBLIC_URL` | Public URL of the shipelle server, such as `https://shipelle.example.com`. It is the dashboard's origin, the sign-in redirect and the `install.sh --from` URL the dashboard shows. |
+| `SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN` | The one email domain whose verified addresses may sign in to the CLI and the dashboard, and that names people in `shipelle db users`. |
+| `SHIPELLE_SERVER_REGISTRY` | Login server of the env's container registry, such as `<registry>.azurecr.io`, where apps push `apps/<app>`. The CLI learns it from `GET /v1/env`. |
+
+## Optional
+
+`<self>` is the name of the server's own container app. The server logs at start each part that is off because its settings are unset, as `off` with the part and the reason.
+
+| Variable | Meaning | When unset |
+|----------|---------|------------|
+| `SHIPELLE_SERVER_STORAGE_ACCOUNT` | Name of the env's storage account for buckets and volumes. | `shipelle storage` and `shipelle volumes` are refused, naming this setting. |
+| `SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX` | Prefix of the Entra application id URIs of the env's services: service `<name>` has audience `api://<tenant>/<prefix><name>`. The data service's audience derives from it unless `SHIPELLE_SERVER_DATA_AUDIENCE` is set. | `shipelle attach`, `shipelle data attach` and `shipelle proxy` are refused, naming this setting. |
+| `SHIPELLE_SERVER_CLERK_ISSUER` | Clerk issuer URL for CLI and dashboard sign-in. | Read from the server's vault secret `<self>--clerk-issuer`; without either, sign-in is off. |
+| `SHIPELLE_SERVER_CLERK_CLI_CLIENT_ID` | Clerk OAuth client id of the `shipelle` CLI's device sign-in. | Read from the vault secret `<self>--clerk-cli-client-id`. |
+| `SHIPELLE_SERVER_CLERK_DASHBOARD_CLIENT_ID` | Clerk OAuth client id of the dashboard. | Read from the vault secret `<self>--clerk-dashboard-client-id`; without either, the dashboard is off. |
+| `SHIPELLE_SERVER_CLERK_SECRET_NAME` | Key Vault reference: the server's own secret holding the Clerk dashboard client's secret. | `clerk-client-secret`. |
+| `SHIPELLE_SERVER_AGENT_KEY_NAME` | Key Vault reference: the server's own secret holding the dashboard agent key. | `agent-key`. |
+| `SHIPELLE_SERVER_ENTRA_CLIENT_ID` | Client id of the Entra app registration that private apps sign in with. | Private apps are refused. |
+| `SHIPELLE_SERVER_ENTRA_TENANT_ID` | Entra tenant id, for private apps, the data service and `shipelle db connect`. | Those are off. |
+| `SHIPELLE_SERVER_ENTRA_SECRET` | Key Vault reference: the name of the secret holding the Entra app registration's client secret. | `shipelle-entra-client-secret`. |
+| `SHIPELLE_SERVER_ENTRA_LOGIN_URL` | Entra login endpoint. | `https://login.microsoftonline.com`. |
+| `SHIPELLE_SERVER_GRAPH_URL` | Microsoft Graph endpoint. | `https://graph.microsoft.com`. |
+| `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the Entra public client that `shipelle db connect` signs in with. | `shipelle db connect` is refused. |
+| `SHIPELLE_SERVER_POSTGRES_SERVER` | Name of the env's Postgres flexible server that `shipelle db` uses. | The env's only Postgres server; with several, `shipelle db` is refused. |
+| `SHIPELLE_SERVER_POSTGRES_ADMIN` | Entra principal name the server administers Postgres as. | The administrator whose object id is the server's identity. |
+| `SHIPELLE_SERVER_ADMINS` | Comma-separated email addresses of the admins, who may change the company setting. | Read from the vault secret `<self>--admins`; without either, no one may. |
+| `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids of the user-assigned identities an app may name in `identities` in `deploy/app.toml`. The server's own identity needs Managed Identity Operator on each. | No app may name one. |
+| `SHIPELLE_SERVER_DATA_APP` | Name of the data service app. | The `shipelle data` commands say that no data service is configured. |
+| `SHIPELLE_SERVER_DATA_AUDIENCE` | Entra audience of the data service. | `api://<tenant>/<SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX><SHIPELLE_SERVER_DATA_APP>`. |
+| `SHIPELLE_SERVER_DATA_URL` | URL of the data service. | `https://` and the data app's own internal host name. |
+| `SHIPELLE_SERVER_PUBLISHED_APPS` | Comma-separated names of the apps published as services to other apps. | Only the data app. |
+| `SHIPELLE_WILDCARD_CERTIFICATE_ID` | Resource id of the env's wildcard certificate for app domains. | Apps get only their Azure host name, and `shipelle domains sync` binds nothing. |
+| `SHIPELLE_APP_DOMAIN` | DNS domain under which apps get `<app>.<domain>`. | The domain the wildcard certificate is for. |
+| `SHIPELLE_SERVER_REGISTRY_URL` | Data-plane URL of the env's registry. | `https://<SHIPELLE_SERVER_REGISTRY>`. |
+| `SHIPELLE_SERVER_ARM_URL` | Azure Resource Manager endpoint. | `https://management.azure.com`. |
+| `SHIPELLE_SERVER_LOGS_URL` | Log Analytics query endpoint. | `https://api.loganalytics.io`. |
+| `SHIPELLE_SERVER_SMOKE_JOB` | Name of the env's smoke-test job. | `shipelle test` says the smoke test is not configured. |
+| `SHIPELLE_SERVER_ISOLATION_JOB` | Name of the env's isolation-test job. | `shipelle test` says the isolation and control tests are not configured. |
+| `SHIPELLE_SERVER_DIST` | Directory of the CLI builds served under `/download/`. | `/dist`. |
+| `SHIPELLE_SERVER_ADDR` | Address the server listens on. | `:8080`. |
+| `SHIPELLE_SERVER_BACKEND_ADDR` | Address of the dashboard's internal gRPC backend. Only a loopback host is accepted. | `127.0.0.1:8081`. |
+| `SHIPELLE_SERVER_CACHE_DATABASE` | Postgres database of the dashboard cache. | `shipelle_dashboard`. |
+| `SHIPELLE_SERVER_CACHE_DSN` | Password-less Postgres connection string of another dashboard cache (the e2e harness). A password is refused. | The cache database on the env's Postgres, as the server's Entra identity. |
+| `SHIPELLE_SERVER_COLLECT_EVERY` | How often the dashboard collects every app, as a duration of at least `10s`. | `30s`. |
+| `SHIPELLE_SERVER_REFRESH_GAP` | Shortest gap between two dashboard refreshes, as a duration. | `5s`. |
+
+## Set by the platform
+
+| Variable | Meaning |
+|----------|---------|
+| `CONTAINER_APP_NAME` | Name of the server's own container app, such as `shipelle`, which names its own vault secrets `<self>--<name>`. Azure Container Apps sets it. |
+| `IDENTITY_ENDPOINT`, `IDENTITY_HEADER` | The managed identity endpoint. Azure Container Apps sets them. |
+
+## Provisioning belongs to the operator
+
+The settings above are everything the server reads. What it takes to create the resources they name is not among them: the subscription and resource group, the managed identity and its role assignments, the Key Vault and the secrets in it, the registry, the storage account, the Postgres server, the container-apps environment, DNS and the wildcard certificate, the Clerk and Entra registrations, and whichever secret store or pipeline the operator fills the vault from. The operator provisions those with their own infrastructure code and passes the server only the names and ids above.
+
+That boundary is deliberate:
+
+- **The server cannot use them.** It runs with a managed identity scoped to one resource group. It never creates an Azure resource outside it, never writes DNS, and never calls the operator's secret store, so a setting for any of those would be configuration with no reader.
+- **They differ per operator.** One operator keeps secrets in a separate secret manager and syncs them into Key Vault, another writes Key Vault directly; one names resources by region, another does not. Putting that choice in the server would compile one operator's layout into everyone's binary, which is what this document exists to prevent.
+- **Secrets stay out of reach.** The server reads a secret only by its Key Vault name. A credential for the operator's provisioning tooling would be a secret value in the server's environment, which [Secrets](#secrets) forbids.
+
+So the server documents what it needs, refuses to start without it, and leaves how it gets there to the operator.
+
+## The server's own secrets
+
+The server reads its own secrets from the vault, each as `<self>--<name>`. Set one with shipelle itself, the value on stdin:
+
+```sh
+shipelle secrets set <self> clerk-client-secret --stage < <file>
+```
+
+The server's app is protected, so a change is staged and never rolled out by `shipelle secrets deploy`; the server reads it when it next starts, with `shipelle restart <self>` or `shipelle release`. `shipelle secrets list <self>` shows each one's digest.
+
+| Secret | Holds |
+|--------|-------|
+| `clerk-client-secret` | The Clerk dashboard client's secret. Without it the dashboard is off. |
+| `clerk-issuer`, `clerk-cli-client-id`, `clerk-dashboard-client-id` | The Clerk settings of the same names, when their variables are unset. |
+| `admins` | The admins, when `SHIPELLE_SERVER_ADMINS` is unset. |
+| `agent-key` | The dashboard's agent key. Without it no key is admitted. |
+
+The server writes other entries to the same vault for itself: `shipelletoken--<id>` holds the hash of an app's token, `shipellesetting--<...>` the agent settings and operator-only marks, `global--<name>` a global secret, and the secret named by `SHIPELLE_SERVER_ENTRA_SECRET` the Entra client secret. `shipelletoken`, `shipellesetting` and `global` are therefore not app names.
+
+## Sign-in
+
+- The server accepts only an access token from the configured Clerk issuer, made for one of its two client ids, and asks Clerk for the person's address with it. An unverified address, another domain and an impersonated session are refused. The answer is kept for at most 5 minutes, so a revoked sign-in stops within that time. Everyone admitted is a developer: the email domain is the only membership test.
+- `shipelle check login` checks, without signing anyone in, that the issuer answers, that it has signing keys, that it refuses a call with no token, that the CLI client can start a sign-in, and that the dashboard client's secret is right.
+- A dashboard session is a sealed cookie, and its key comes from the dashboard client's secret. The server stores no sessions, so a restart signs nobody out, and **rotating that secret signs everyone out**.
+
+## The dashboard
+
+- A collector reads every app every `SHIPELLE_SERVER_COLLECT_EVERY`, and after each change the server makes. Pages are drawn from what it collected, never from Azure directly, except an app's logs. When a collect fails, the pages keep the last good data and say so.
+- What it collects is kept in the database `SHIPELLE_SERVER_CACHE_DATABASE` on the env's Postgres, which the server creates itself. Without Postgres it is kept in memory and collected again after a restart. The log line `dashboard.cache` says which, `postgres` or `memory`, and `dashboard.collect` records each collect.
+- When the dashboard is off, `/` answers 404, the log line `dashboard off` gives the reason, and the CLI works as before.
+
+### The agent key
+
+An agent cannot sign in at a browser. With the agent key, a random value of 32 or more characters, it reads the dashboard: the Apps list, each app's page and logs with its Secrets table read-only, Settings and the install page. Every action is refused with 403 and every `/v1` route with 401, and no page shows a secret's value. Anyone who holds the key is the agent, so use it where that is acceptable, and not in production.
+
+- **Turn on:** `(umask 077 && openssl rand -hex 32 > <file>)`, then `shipelle secrets set <self> agent-key --stage < <file>`, then restart the server. The log line `dashboard agent key` says whether it is on, and why not.
+- **Use:** put `Authorization: Bearer <key>` in a file of mode 600 and name the file in `SHIPELLE_AGENT_HEADER_FILE`, so that the key is never on a command line.
+  - `scripts/agent-check.sh https://shipelle.example.com <app>` loads the pages and proves the refusals.
+  - `scripts/agent-browse.sh https://shipelle.example.com <app>` runs `tests/e2e/browser/live/agent.spec.ts` in a browser and saves screenshots in `SHIPELLE_AGENT_OUTPUT_DIR`, by default `./agent-browse-results`.
+  - `scripts/page-time.sh --url <page> --key-file <file>` times a page; this file holds the key alone.
+- **Rotate or turn off:** stage a new value, or `shipelle secrets unset <self> agent-key --stage`, then restart the server.
+
+## Running a server
+
+- **Protected apps.** The server refuses to deploy, stop, destroy, scale to zero or roll the secrets of its own app, of an app tagged `Protected=true`, and of an app that lacks the tag `ManagedBy=shipelle`, which it did not make.
+- **Releases.** `shipelle release <vX.Y.Z>` changes only the image tag of the server's own app, within the repository it already runs, after checking that the image is there.
+- **Entra client secret.** For private apps the server makes the client secret itself, as the credential `shipelle-server` on the application, valid 180 days. It checks it at start and every 6 hours, and 30 days before the end makes the next one, gives it to every private app and removes the old one. The log lines start `signin.secret`.
+- **Wildcard certificate.** A renewal in place keeps its resource id, and nothing is to be done. A replaced certificate has a new id: set `SHIPELLE_WILDCARD_CERTIFICATE_ID`, then run `shipelle domains sync` once.
+- **Registry tokens.** `shipelle auth docker` gets a registry token named `shipellepush-<...>` that lasts an hour, on the scope map `shipelle-apps-push`, or `shipelle-app-<app>-push` for an app's deploy token. `shipelle destroy` uses one named `shipelledel-<...>` on `shipelle-apps-delete`. The server makes a missing scope map and removes its own expired tokens.
+- **Postgres.** The server signs in as the Entra administrator whose object id is its own. It creates each database with three roles, `<db>_schema_admin`, `<db>_writer` and `<db>_reader`; no app and no person owns one.
+- **Storage.** A bucket's key is a signature bound to an access policy on its container, valid a year; running `shipelle storage create` again replaces it. The storage account's key never leaves the server.
+- **Agents and secrets.** The CLI sends `X-Shipelle-Agent` when it finds an agent's own marker in its environment. The client declares it, so it keeps an honest agent within the settings and is no defence against a dishonest one.
+- **Downloads.** An image built with `--build-arg ARCHIVE_FROM=<server>` also carries the last `ARCHIVE_KEEP` versions of the CLI (5 by default) that this server offers, under `/download/v<version>/`.
+
+Every change is one JSON line in the server's log with who asked, never a secret's value or a token. The names to search for:
+
+| Area | `msg` |
+|------|-------|
+| Apps | `app.create`, `app.deploy`, `app.rollback`, `app.scale`, `app.stop`, `app.start`, `app.restart`, `app.destroy`, `app.release` |
+| Secrets and settings | `secret.set`, `secret.unset`, `secret.read`, `secrets.deploy`, `secrets.sync`, `secrets.export`, `secrets.access`, `settings.change` |
+| Tokens | `token.create`, `token.revoke`, `registry.token` |
+| Databases | `db.create`, `db.attach`, `db.detach`, `db.users.add`, `db.users.remove`, `db.connect.start`, `db.connect.end` |
+| Storage | `storage.create`, `storage.destroy`, `volume.create`, `volume.destroy` |
+| Services | `services.attach`, `services.detach`, `data.attach`, `data.detach`, `data.lookup`, `proxy` |
+| Sessions in an app | `exec.start`, `exec.end` |
+| The agent key | `dashboard.agent admitted`, `dashboard.agent refused` |
+
+A refusal is logged under the same name followed by `refused`, or as `denied`.
+
+## The shipelle CLI
+
+The `shipelle` CLI compiles in no server. `install.sh --from <server>` runs `shipelle env add <server>`, which asks the server for its name and records it in shipelle's config file, `config.json` in shipelle's directory under the user config directory (`$XDG_CONFIG_HOME/shipelle` or `~/.config/shipelle` on Linux, `~/Library/Application Support/shipelle` on macOS, `%AppData%\shipelle` on Windows), as `{"default": "dev", "environments": {"dev": {"server": "<server>"}}}`. Another server is added beside it, and the default stays. `credentials.json` beside it holds one sign-in per server, as `{"servers": {"<server>": {...}}}`. `SHIPELLE_SERVER_URL` overrides the file. The CLI learns everything else, such as the subscription, the resource group, the registry and how to sign in, from the server.

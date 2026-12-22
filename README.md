@@ -1,0 +1,65 @@
+# shipelle
+
+shipelle gives developers the fly.io experience on Azure Container Apps, without needing to know Azure. A developer pushes an image and runs `shipelle deploy`; shipelle creates or updates the container app, waits for the new revision to be healthy and rolls back if it is not. Apps get secrets, databases, volumes, object storage, logs, exec and scaling through the same CLI, and a dashboard shows them in a browser.
+
+It has two parts:
+
+- **`shipelle`**, the CLI: one static binary for Linux, macOS and Windows. It signs in with Clerk, holds no Azure credential and calls only the shipelle server. Every command runs non-interactively with its flags and takes `--json`, so agents and pipelines use it as people do.
+- **`shipelle-server`**, the server: runs as a container app inside the environment it serves, acts on Azure with its own managed identity, logs the caller with every change, and serves the dashboard and the CLI downloads.
+
+shipelle does not create environments, networks or identities. The operator provisions them with their own infrastructure code.
+
+## Install an environment
+
+[docs/install.md](docs/install.md) is the whole guide, for a person or an agent: the Azure resources (Key Vault, registry, Container Apps environment, Postgres and storage), the server's rights, Entra and Clerk, DNS and the certificate, the server's settings, the first sign-in, and a check for each part. It needs nothing outside this repository.
+
+## Install the CLI
+
+The CLI is downloaded from the shipelle server you will use, with `curl` and nothing else:
+
+```sh
+curl -fsSL https://<server>/download/install.sh | bash -s -- --from https://<server>
+```
+
+The installer picks the binary for your machine, checks it against the server's `SHA256SUMS`, installs it as `shipelle` in `~/.local/bin` (`--dir` changes that; `--version X.Y.Z` pins a version) and records the server in shipelle's config file. Then:
+
+```sh
+shipelle login        # Clerk device sign-in
+shipelle apps         # the environment's apps
+shipelle update       # keep the CLI current
+```
+
+`shipelle help` lists every command, and `shipelle --skill` prints the guide an agent reads.
+
+## Run the server
+
+The server is the image `ghcr.io/orbelle/shipelle`, run as `/shipelle-server` on port 8080 with a health check at `/healthz`. It runs as an Azure Container App with a user-assigned managed identity, and reads every setting from an environment variable: the environment's name, the subscription, resource group, Key Vault, registry, public URL and allowed email domain are required, and sign-in, private apps, storage, services and the dashboard are turned on by optional settings. It takes no secret value from its environment: secrets are read from the Key Vault by name.
+
+[docs/settings.md](docs/settings.md) lists every setting, what it means and its default. The server refuses to start while a required setting is unset and names each one it is missing.
+
+## How releases are published
+
+Each release is a `vX.Y.Z` tag on `main`. The tag runs `.github/workflows/image.yml`, which builds the image for linux/amd64, publishes it as `ghcr.io/orbelle/shipelle:vX.Y.Z`, and creates the GitHub release `vX.Y.Z`. The release notes carry one line, `image: ghcr.io/orbelle/shipelle:vX.Y.Z@sha256:<digest>`, and the asset `image.json` holds the image, tag and digest. Install a release by its digest, never by its tag alone. A tag is published once; there is no `latest` tag.
+
+The image carries the CLI for every platform, so a server serves the CLI of its own version at `/download/`, with earlier versions at `/download/v<version>/`. No other channel publishes the CLI.
+
+## Build from source
+
+```sh
+go build -o shipelle ./cmd/shipelle
+go build -o shipelle-server ./cmd/shipelle-server
+gofmt -l . && go vet ./... && go test ./...
+bash tests/e2e/run.sh      # end-to-end against the real image; needs Docker
+```
+
+## Documentation
+
+- [docs/install.md](docs/install.md): installing an environment, start to finish.
+- [docs/SPEC.md](docs/SPEC.md): how shipelle behaves, and where it differs from fly.io.
+- `shipelle help`: every command, by topic.
+- [docs/settings.md](docs/settings.md): every server setting.
+- [examples/](examples/): sample apps to deploy.
+
+## Licence
+
+shipelle is licensed under the [Apache License, Version 2.0](LICENSE).

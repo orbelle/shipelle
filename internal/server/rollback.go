@@ -1,0 +1,149 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+
+	"github.com/orbelle/shipelle/internal/apps"
+	"github.com/orbelle/shipelle/internal/arm"
+)
+
+var errNoHealthyRevision = errors.New("no earlier healthy revision")
+
+type revisionRow struct {
+	Name       string `json:"name"`
+	Properties struct {
+		CreatedTime arm.Time `json:"createdTime"`
+		Active      bool     `json:"active"`
+		HealthState string   `json:"healthState"`
+	} `json:"properties"`
+}
+
+type rollbackResult struct {
+	Serving     string
+	Activated   bool
+	Deactivated bool
+}
+
+func lastHealthy(revs []revisionRow, failed string) (revisionRow, bool) {
+	var cut *revisionRow
+	for i := range revs {
+		if revs[i].Name == failed {
+			cut = &revs[i]
+		}
+	}
+	var picks []revisionRow
+	for _, r := range revs {
+		if r.Name == failed || !strings.EqualFold(r.Properties.HealthState, "Healthy") {
+			continue
+		}
+		if cut != nil && !r.Properties.CreatedTime.Time.Before(cut.Properties.CreatedTime.Time) {
+			continue
+		}
+		picks = append(picks, r)
+	}
+	if len(picks) == 0 {
+		return revisionRow{}, false
+	}
+	sort.Slice(picks, func(i, j int) bool {
+		return picks[i].Properties.CreatedTime.Time.After(picks[j].Properties.CreatedTime.Time)
+	})
+	return picks[0], true
+}
+
+func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackResult, error) {
+	var out rollbackResult
+	var revs []revisionRow
+	err := s.ARM.List(ctx, appPath(app)+"/revisions", appsAPI, func(raw json.RawMessage) error {
+		var r revisionRow
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return err
+		}
+		revs = append(revs, r)
+		return nil
+	})
+	if err != nil {
+		return out, err
+	}
+	good, ok := lastHealthy(revs, failed)
+	if !ok {
+		return out, errNoHealthyRevision
+	}
+	out.Serving = good.Name
+	if !good.Properties.Active {
+		if _, err := s.ARM.Do(ctx, http.MethodPost, appPath(app)+"/revisions/"+good.Name+"/activate", appsAPI, nil, nil); err != nil {
+			return out, err
+		}
+		out.Activated = true
+	}
+	var current struct {
+		Properties struct {
+			Configuration map[string]any `json:"configuration"`
+		} `json:"properties"`
+	}
+	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &current); err != nil {
+		return out, err
+	}
+	configuration := current.Properties.Configuration
+	if configuration == nil {
+		configuration = map[string]any{}
+	}
+	delete(configuration, "secrets")
+	ingress, _ := configuration["ingress"].(map[string]any)
+	if ingress != nil {
+		ingress["traffic"] = []any{map[string]any{"revisionName": good.Name, "weight": 100}}
+	}
+	configuration["activeRevisionsMode"] = "Multiple"
+	o, err := s.ARM.Update(ctx, http.MethodPatch, appPath(app), appsAPI, map[string]any{"properties": map[string]any{"configuration": configuration}}, nil, opEvery, opTries)
+	if err == nil && o.Failed() {
+		err = &opFailure{verb: "roll back", app: app, o: o}
+	}
+	if err != nil {
+		return out, err
+	}
+	for _, r := range revs {
+		if r.Name == failed && r.Properties.Active {
+			if _, err := s.ARM.Do(ctx, http.MethodPost, appPath(app)+"/revisions/"+failed+"/deactivate", appsAPI, nil, nil); err != nil && !errors.Is(err, arm.ErrNotFound) {
+				return out, err
+			}
+			out.Deactivated = true
+		}
+	}
+	return out, nil
+}
+
+func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller) {
+	app := r.PathValue("app")
+	var body struct {
+		Failed string `json:"failed"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !strings.HasPrefix(body.Failed, app+"--") {
+		fail(w, http.StatusBadRequest, "body must be {\"failed\": \""+app+"--<suffix>\"}, the revision that is not healthy")
+		return
+	}
+	if err := apps.CheckName(app); err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.refuseIfProtected(r.Context(), "roll back", app); err != nil {
+		s.armFail(w, "app.rollback", app, caller, err)
+		return
+	}
+	res, err := s.rollbackApp(r.Context(), app, body.Failed)
+	if errors.Is(err, errNoHealthyRevision) {
+		s.audit("app.rollback", caller, app, "failed", body.Failed, "serving", "")
+		fail(w, http.StatusConflict, "app "+app+" has no revision older than "+body.Failed+" that is healthy, so there is nothing to roll back to")
+		return
+	}
+	if err != nil {
+		s.armFail(w, "app.rollback", app, caller, err)
+		return
+	}
+	s.audit("app.rollback", caller, app, "failed", body.Failed, "serving", res.Serving, "activated", res.Activated, "deactivated", res.Deactivated)
+	writeJSON(w, http.StatusOK, map[string]any{"app": app, "failed": body.Failed, "serving": res.Serving, "activated": res.Activated, "deactivated": res.Deactivated})
+}

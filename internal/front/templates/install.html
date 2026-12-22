@@ -1,0 +1,6 @@
+{{define "content"}}<section class="panel">
+  <h1>Install the CLI</h1>
+  <p class="muted">Signed in to {{.Env}}. Install the shipelle CLI below, or go back to the apps.</p>
+  <p><a class="button" href="/" data-testid="apps-link">Go to the apps</a></p>
+  {{if not .Install}}<p class="muted" data-testid="no-install">This shipelle server has no CLI downloads.</p>{{end}}
+</section>{{end}}

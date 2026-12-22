@@ -1,0 +1,66 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} · shipelle</title>
+<script src="/static/theme.js"></script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="stylesheet" href="/static/site.css">
+{{if .Live}}<script src="/static/live.js" defer></script>{{end}}
+</head>
+<body>
+<header>
+  <a class="brand" href="/">shipelle <span class="env">{{.Env}}</span></a>
+  <div class="who">
+    <select aria-label="Theme" data-testid="theme-select"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
+    {{if .Me}}<a href="/settings" data-testid="settings-link">Settings</a>
+    <a href="/install" data-testid="install-link">Install the CLI</a>
+    <span data-testid="me">{{.Me}}</span>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Sign out</button></form>{{end}}
+  </div>
+</header>
+<main>
+{{if .Live}}<div class="toolbar" data-testid="live">
+  <span class="muted" data-testid="collected">collected <span data-testid="collected-at">{{clock .Collected}}</span> UTC</span>
+  <form method="post" action="/refresh" data-testid="refresh"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="{{.Back}}"><button type="submit" data-testid="refresh-button">Refresh</button></form>
+  <span class="muted" data-testid="live-state"></span>
+</div>{{end}}
+{{if .Stale}}<p class="error" data-testid="stale">{{.Stale}}</p>{{end}}
+{{if .Notice}}<p class="notice" data-testid="notice">{{.Notice}}</p>{{end}}
+{{template "content" .}}
+</main>
+{{with .Install}}<section class="install" id="install" data-testid="install">
+  <h2>Install the CLI</h2>
+  <p class="muted">shipelle {{.Version}}, the same release as this server. No Azure sign-in needed.</p>
+  {{if .Command}}<p><code class="command" data-testid="install-command">{{.Command}}</code></p>{{end}}
+  <table>
+    <thead><tr><th>File</th><th>SHA-256</th></tr></thead>
+    <tbody>{{range .Files}}<tr><td><a href="{{.URL}}" download="{{.Name}}">{{.Name}}</a></td><td class="sum">{{.SHA256}}</td></tr>{{end}}</tbody>
+  </table>
+  <p><a href="{{.Sums}}">SHA256SUMS</a></p>
+</section>{{end}}
+{{template "site_footer"}}
+</body>
+</html>{{end}}
+
+{{define "access"}}{{$csrf := .CSRF}}{{$action := .Action}}{{$ro := .ReadOnly}}<table class="access" data-testid="secrets">
+  <caption>{{if .ReadOnly}}<p class="toolbar" data-testid="access-default-text">Default for keys left Inherited: {{if eq .Default "operator"}}operator only{{else}}all (agents may read){{end}}</p>{{else}}<form method="post" action="{{.Action}}" class="toolbar" data-testid="access-default">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Default for keys left Inherited <select name="default" data-testid="access-default-select"><option value="all"{{if eq .Default "all"}} selected{{end}}>all (agents may read)</option><option value="operator"{{if eq .Default "operator"}} selected{{end}}>operator only</option></select></label>
+    <button type="submit">Save</button>
+  </form>{{end}}</caption>
+  <thead><tr><th>Key</th><th>Setting</th></tr></thead>
+  <tbody>{{range .Rows}}<tr data-testid="secret" data-name="{{.Name}}">
+    <td class="mono">{{.Name}}{{if .OperatorOnly}} <span class="badge" data-testid="operator-only">operator only</span>{{end}}</td>
+    <td>{{if $ro}}<span data-testid="secret-setting-text">{{if .Marked}}Operator only{{else}}{{.Inherited}}{{end}}</span>{{else}}<form method="post" action="{{$action}}" class="inline" data-testid="secret-access">
+      <input type="hidden" name="csrf" value="{{$csrf}}"><input type="hidden" name="name" value="{{.Name}}">
+      <select name="mark" data-testid="secret-setting" aria-label="Setting for {{.Name}}"><option value="all"{{if not .Marked}} selected{{end}}>{{.Inherited}}</option><option value="operator"{{if .Marked}} selected{{end}}>Operator only</option></select>
+      <button type="submit" data-testid="secret-save">Save</button>
+    </form>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="2" class="muted">No secrets.</td></tr>{{end}}</tbody>
+</table>
+<p class="muted">A key left Inherited follows the default above; an operator-only key is never read or exported by an agent (a CLI run that declares itself); a person reads it as before.{{if .ReadOnly}} Shown read-only to the agent key, which never sees a value.{{end}}{{with .UpdatedBy}} Last changed by {{.}}{{end}}{{with .Updated}} at {{.}}{{end}}</p>{{end}}
+
+{{define "site_footer"}}<footer data-testid="site-footer"><span data-testid="build-version">{{footer}}</span></footer>{{end}}

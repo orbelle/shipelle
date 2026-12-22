@@ -1,0 +1,10 @@
+{{define "content"}}{{with .Data}}<p><a href="/apps/{{.Name}}">{{.Name}}</a></p>
+<h1>{{.Name}} logs</h1>
+<form method="get" action="/apps/{{.Name}}/logs" class="toolbar">
+  <label>Last <select name="since">{{$since := .Since}}{{range .Windows}}<option value="{{.}}"{{if eq . $since}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <button type="submit">Show</button>
+</form>
+{{template "logs" .}}{{end}}{{end}}
+
+{{define "logs"}}{{if .LogsError}}<p class="error">{{.LogsError}}</p>{{else if .Lines}}<pre class="logs" data-testid="logs">{{range .Lines}}<span class="{{.Stream}}"><span class="t">{{clock .Time}} {{.Revision}}</span> {{.Line}}</span>
+{{end}}</pre>{{else}}<p class="muted" data-testid="no-logs">No log lines in the last {{.Since}}.</p>{{end}}{{end}}

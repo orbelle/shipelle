@@ -1,0 +1,189 @@
+syntax = "proto3";
+
+package shipelle.dashboard.v1;
+
+option go_package = "github.com/orbelle/shipelle/internal/dashpb";
+
+service Dashboard {
+  rpc ListApps(ListAppsRequest) returns (Snapshot);
+  rpc GetApp(GetAppRequest) returns (AppDetail);
+  rpc AppLogs(AppLogsRequest) returns (Logs);
+  rpc Act(ActRequest) returns (ActReply);
+  rpc Refresh(RefreshRequest) returns (RefreshReply);
+  rpc Watch(WatchRequest) returns (stream Change);
+  rpc GetSettings(GetSettingsRequest) returns (Settings);
+  rpc SetUserSetting(SetUserSettingRequest) returns (Settings);
+  rpc SetCompanySetting(SetCompanySettingRequest) returns (Settings);
+  rpc GetSecretAccess(GetSecretAccessRequest) returns (SecretAccess);
+  rpc SetSecretAccess(SetSecretAccessRequest) returns (SecretAccess);
+}
+
+message App {
+  string name = 1;
+  string image = 2;
+  string revision = 3;
+  string health = 4;
+  int32 replicas = 5;
+  string url = 6;
+  repeated string urls = 7;
+  string access = 8;
+  string status = 9;
+  bool protected = 10;
+  string protected_by = 11;
+  map<string, string> tags = 12;
+  string provisioning = 13;
+  string revision_state = 14;
+}
+
+message Revision {
+  string name = 1;
+  bool active = 2;
+  int32 traffic = 3;
+  string health = 4;
+  string state = 5;
+  int32 replicas = 6;
+  int64 created_unix_ms = 7;
+}
+
+message Port {
+  int32 port = 1;
+  string address = 2;
+}
+
+message Provisioning {
+  string state = 1;
+  int64 since_unix_ms = 2;
+  bool stuck = 3;
+  string note = 4;
+}
+
+message AppDetail {
+  App app = 1;
+  repeated Revision revisions = 2;
+  int64 last_deploy_unix_ms = 3;
+  repeated Port ports = 4;
+  Provisioning provisioning = 5;
+  string identity = 6;
+  repeated string secret_names = 7;
+  string secrets_error = 8;
+  int64 collected_unix_ms = 9;
+}
+
+message Snapshot {
+  repeated App apps = 1;
+  int64 collected_unix_ms = 2;
+  uint64 version = 3;
+  string error = 4;
+}
+
+message ListAppsRequest {}
+
+message GetAppRequest {
+  string name = 1;
+}
+
+message Caller {
+  string name = 1;
+  string oid = 2;
+}
+
+message AppLogsRequest {
+  string name = 1;
+  string since = 2;
+  Caller caller = 3;
+}
+
+message LogLine {
+  int64 time_unix_ms = 1;
+  string revision = 2;
+  string stream = 3;
+  string line = 4;
+}
+
+message Logs {
+  repeated LogLine lines = 1;
+}
+
+message ActRequest {
+  string app = 1;
+  string action = 2;
+  int32 min = 3;
+  int32 max = 4;
+  Caller caller = 5;
+  string confirm = 6;
+}
+
+message ActReply {
+  string outcome = 1;
+}
+
+message RefreshRequest {
+  string reason = 1;
+  Caller caller = 2;
+}
+
+message RefreshReply {
+  uint64 collect_id = 1;
+  bool started = 2;
+}
+
+message WatchRequest {
+  uint64 since_version = 1;
+}
+
+message Change {
+  uint64 version = 1;
+  int64 collected_unix_ms = 2;
+  repeated string changed = 3;
+  repeated string removed = 4;
+}
+
+message GetSettingsRequest {
+  Caller caller = 1;
+}
+
+message Settings {
+  string effective = 1;
+  string effective_by = 2;
+  string user_agents = 3;
+  string user_updated = 4;
+  string company_default = 5;
+  bool company_deny_all = 6;
+  string company_updated_by = 7;
+  string company_updated = 8;
+  bool admin = 9;
+  int32 admins = 10;
+}
+
+message SetUserSettingRequest {
+  Caller caller = 1;
+  string agents = 2;
+}
+
+message SetCompanySettingRequest {
+  Caller caller = 1;
+  string company_default = 2;
+  bool deny_all = 3;
+}
+
+message GetSecretAccessRequest {
+  Caller caller = 1;
+  string scope = 2;
+}
+
+message SecretAccess {
+  string scope = 1;
+  string access_default = 2;
+  repeated string operator_only = 3;
+  repeated string names = 4;
+  string updated_by = 5;
+  string updated = 6;
+}
+
+message SetSecretAccessRequest {
+  Caller caller = 1;
+  string scope = 2;
+  string access_default = 3;
+  repeated string operator_only = 4;
+  repeated string all = 5;
+}

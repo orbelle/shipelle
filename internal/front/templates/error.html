@@ -1,0 +1,5 @@
+{{define "content"}}<section class="panel">
+  <h1>{{.Title}}</h1>
+  <p class="error" data-testid="error">{{.Error}}</p>
+  <p>{{if .Me}}<a href="/">Back to apps</a>{{else}}<a href="/login">Sign in</a>{{end}}</p>
+</section>{{end}}

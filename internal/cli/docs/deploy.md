@@ -1,0 +1,264 @@
+An app repo holds `deploy/app.toml` (`shipelle init` writes a starter, `shipelle schema` prints its JSON Schema, `shipelle config` validates it and shows it for the environment) and a Dockerfile. Its image pipeline builds the image and pushes `<image>:<tag>` to the registry. `shipelle deploy --tag <tag>` sends `deploy/app.toml` and the tag to the shipelle server, which creates the app or updates it, with every secret of the app as an environment variable, and waits until the new revision is healthy. If it is not, the shipelle server rolls back: the last healthy revision serves all traffic and the failing one is deactivated, as fly deploy rolls back; `shipelle deploy` names the revision that serves and exits 1.
+
+The whole flow for `examples/hello` in the shipelle repo, once its image tag is in the registry and you are signed in:
+
+```sh
+cd examples/hello
+shipelle config
+printf '%s' "$GREETING" | shipelle secrets set hello greeting --stage
+shipelle deploy --tag "$TAG"
+shipelle status hello
+```
+
+- `shipelle config` fails, naming the problem, if `deploy/app.toml` is not valid.
+- A secret named in the file's `secrets` list must be set before the deploy, or the deploy is refused with the missing names. `--stage` stores it without rolling a revision; the deploy gives it to the app.
+- `shipelle deploy --no-wait` returns once Azure has the request; `--timeout` bounds the wait.
+- A public or private app answers at `https://<app>.shipelle.example.com` (its own name under the environment's wildcard certificate) as soon as the deploy is healthy; `shipelle deploy` prints that URL. An internal app has none.
+- `shipelle status <app>` shows the revisions, which one serves, health and the URL; `shipelle logs <app>` shows what the app printed.
+- An app's database is never created by `shipelle deploy` (a `database` or `redis` in `deploy/app.toml` is refused). See "Databases, as fly mpg" below.
+
+## Volumes, as fly [[mounts]]
+
+```toml
+[[mounts]]
+source = "data"
+destination = "/data"
+```
+
+A volume made with `shipelle volumes create data -a <app>` is mounted read-write at `destination` by `shipelle deploy`, and its files survive restarts and new revisions. `shipelle help volumes` covers creating, listing and destroying volumes.
+
+## Release command, as fly [deploy] release_command
+
+An app that migrates its database names the command in `deploy/app.toml`, as an argv (the image needs no shell):
+
+```text
+[deploy]
+release_command = ["/app", "migrate"]
+```
+
+- `shipelle deploy` runs it in the new image, with the app's vars, its secrets, its attached database variables and its own identity (so an app attached as schema_admin migrates as itself), before the new revision serves. `shipelle config` shows it as `release`.
+- It runs as the `release` init container of each replica the new revision starts, before the app's container: with `scale.min` 0, before the first replica serves. It also runs when shipelle rolls a new revision (secrets, db, data and service attach). Make it safe to run again, as fly asks of migrations.
+- A non-zero exit, or a command still running when `shipelle deploy --timeout` (default 10m) is up, fails `shipelle deploy` with exit 1, and the shipelle server rolls back: the last healthy revision serves all traffic and the failing one is deactivated. `shipelle logs <app>` shows what it printed.
+- It runs the same with a deploy token (`SHIPELLE_API_TOKEN`): it is part of `shipelle deploy`, with no extra scope.
+- Remove `release_command` from the file and the next `shipelle deploy` removes it from the app.
+
+## Tags: group your apps
+
+An app names its own key:value tags in `deploy/app.toml`, so the Apps list and `shipelle apps` can group one app family in a shared environment, as a fly.io org groups its apps:
+
+```toml
+[tags]
+group = "shop"
+team = "platform"
+```
+
+- `shipelle deploy` writes them to the app; `shipelle config` shows them. A deploy sets exactly the file's tags: a tag removed from the file is removed from the app. `shipelle secrets set`, `shipelle secrets deploy`, `shipelle db attach` and the other verbs that roll a revision keep them.
+- `shipelle apps --json` and `shipelle status <app> --json` show them as `"tags": {"group": "shop", ...}`. The dashboard's Apps list shows each as a `group:shop` chip beside the tags shipelle computes (`active`, `access`, `health`, `protected`); a click on it, or the filter `group:shop`, lists only the apps that carry it.
+- Keys are lowercase letters, digits and hyphens, starting with a letter (up to 31); values are lowercase letters, digits, `.`, `_` and `-` (up to 63); at most 10 tags. `active`, `access`, `health`, `protected` and `order` are refused, as shipelle sets them itself. `[env.<name>.tags]` overrides a value for one environment.
+
+## Identities: attach a shared managed identity
+
+An app can carry user-assigned managed identities beside its own, by name, in `deploy/app.toml`:
+
+```toml
+identities = ["reports-reader"]
+```
+
+- `shipelle deploy` attaches each named identity beside the registry pull identity and keeps it on every redeploy. It never detaches one: an identity already on the app stays.
+- A name must be on the shipelle server's allow list for its environment, `SHIPELLE_SERVER_APP_IDENTITIES` (a comma list of user-assigned identity resource ids; the name is the last part of each id). A name off the list refuses the deploy, naming the identities the server allows, and nothing is written. Unset, the server allows none.
+- The shipelle server's own identity needs Managed Identity Operator on each allowed identity, or Azure refuses the deploy.
+- `shipelle status <app>` lists the app's attached user-assigned identities as `identities`; `--json` as `"identities": [...]`. `[env.<name>] identities` overrides the list for one environment.
+
+## Extra internal ports, as fly [[services]]
+
+An app serves more than one port, and other shipelle apps reach the extra ones inside the environment, as fly.io's `[[services]] internal_port` reached over flycast. Each `[[ports]]` entry is a TCP port (gRPC over plaintext h2c, or any protocol), never public: `access`, the custom domain, sign-in and the probes apply to `port` only.
+
+```toml
+port = 8080
+health = "/healthz"
+
+[[ports]]
+port = 9090
+name = "grpc"
+```
+
+Another app dials `<app>:<port>`, here `search:9090`, as plaintext h2c (a gRPC client with insecure credentials; callers authenticate in the app, as on flycast). `shipelle status <app>` shows each port and the address to dial; `shipelle config` shows them before a deploy. At most 5 extra ports; a port equal to `port` or given twice is refused. A deploy without `[[ports]]` removes them. `examples/grpc` is a stdlib-only gRPC server and client that proves the call between two shipelle apps.
+
+## One file, several environments
+
+The file's top level is the base for every environment. A table `[env.<name>]` overrides it in that environment only:
+
+```toml
+name = "web"
+port = 8080
+
+[env.dev.scale]
+min = 0
+
+[env.staging]
+access = "public"
+```
+
+`shipelle deploy`, `shipelle config`, `shipelle init` and `shipelle secrets sync` use the chosen environment: the one `--env <name>` or `SHIPELLE_ENV` names, or the default. `shipelle config --env staging` shows the result before a deploy.
+
+## Several apps in one repo, as fly deploy --config
+
+A repo that builds several apps (one module, one Dockerfile with a target per app) keeps one configuration file per app and names it with `--config <file>`, as `fly deploy --config`. `shipelle deploy`, `shipelle config`, `shipelle init` and `shipelle secrets sync` read that file in place of `<dir>/deploy/app.toml`:
+
+```text
+shipelle init --config deploy/web.toml --port 8080
+shipelle init --config deploy/worker.toml --port 9090
+shipelle config --config deploy/web.toml
+shipelle deploy --config deploy/web.toml --tag "$TAG"
+shipelle deploy --config deploy/worker.toml --tag "$TAG"
+shipelle secrets sync web --config deploy/web.toml
+```
+
+- Each file is a whole `deploy/app.toml`: its own `name`, `image`, `port` and the rest. `shipelle init --config <file>` names the app after the file (`deploy/web.toml` is app `web`) unless `--name` says otherwise.
+- A pipeline with a matrix over the apps passes each row's file: `shipelle deploy --image "$APP:$SHA" --config "deploy/$APP.toml"`. `--image <app>:<tag>` is refused when `<app>` is not the file's app.
+- `--dir` keeps its meaning (the repo whose `deploy/app.toml` is read, default `.`); giving `--dir` and `--config` together is refused.
+
+## Push your own image, as fly deploy --image
+
+Without an image pipeline, push the image yourself to the environment's registry and deploy it. As fly.io: fly apps create, fly auth docker, docker push, fly deploy --image.
+
+```sh
+shipelle apps create web
+shipelle auth docker
+docker build -t exampleregistry.azurecr.io/apps/web:v1 .
+docker push exampleregistry.azurecr.io/apps/web:v1
+shipelle deploy --image web:v1
+```
+
+- `shipelle apps create <app>` checks the name and prints the app's repository, `exampleregistry.azurecr.io/apps/<app>`. Nothing is created until you push and deploy. `shipelle destroy <app>` deletes that repository with the app.
+- `shipelle auth docker` logs Docker in to the environment's registry with a token that lasts 1h and may push to `apps/*` only (`apps/<app>` only with a deploy token, below). shipelle passes the password to `docker login` on stdin and never prints it. Run it again when the hour is up.
+- `shipelle deploy --image <app>:<tag>` deploys that image with `deploy/app.toml`, whose app must be `<app>`. It takes `--image` or `--tag`, not both.
+
+## Deploy from a pipeline, as FLY_API_TOKEN
+
+A repo's pipeline deploys its app with a deploy token, as fly.io's `fly tokens create deploy` and `FLY_API_TOKEN`. Nobody signs in, and the pipeline uses only shipelle and docker: no Azure command and no infrastructure code.
+
+1. Once, signed in yourself: run `shipelle tokens create hello --name ci`. It prints the token once, on stdout. Keep it as the pipeline's secret `SHIPELLE_API_TOKEN` (an Azure DevOps secret variable or a GitHub Actions repository secret).
+2. In the pipeline, with `SHIPELLE_API_TOKEN` set, `shipelle` sends the token instead of a sign-in. `shipelle auth docker` (its app read from `deploy/app.toml`, or `--app`) gets a 1h push token for `apps/<app>` only. `shipelle deploy --image <app>:<sha>` and `shipelle status <app>` work for that app.
+3. The token is refused (403) for any other app and for everything else: secrets, exec, logs, destroy, scale, restart, stop, start, db and token management. An expired, revoked or wrong token is refused with 401.
+4. A pipeline that pushes secrets, such as one exporting from Infisical, uses a secrets token instead: `shipelle tokens create hello --scope secrets --name infisical`. It may run `shipelle secrets set`, `import`, `unset`, `list` and `deploy` for that app, and nothing else; it never reads a value (see `shipelle help secrets`). `--scope deploy` is the default.
+
+Azure DevOps:
+
+```yaml
+# azure-pipelines.yml: deploy app hello to your environment on every push to main.
+# SHIPELLE_API_TOKEN is a secret pipeline variable holding the token from shipelle tokens create hello.
+trigger:
+  branches:
+    include: [main]
+pool:
+  vmImage: ubuntu-latest
+steps:
+  - script: curl -fsSL https://shipelle.example.com/download/install.sh | bash -s -- --from https://shipelle.example.com
+    displayName: Install shipelle
+  - script: |
+      set -e
+      export PATH="$HOME/.local/bin:$PATH"
+      shipelle auth docker
+      docker build -t exampleregistry.azurecr.io/apps/hello:$(Build.SourceVersion) .
+      docker push exampleregistry.azurecr.io/apps/hello:$(Build.SourceVersion)
+      shipelle deploy --image hello:$(Build.SourceVersion)
+      shipelle status hello
+    displayName: Deploy
+    env:
+      SHIPELLE_API_TOKEN: $(SHIPELLE_API_TOKEN)
+```
+
+GitHub Actions:
+
+```yaml
+# .github/workflows/deploy.yml: deploy app hello to your environment on every push to main.
+# SHIPELLE_API_TOKEN is a repository secret holding the token from shipelle tokens create hello.
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: curl -fsSL https://shipelle.example.com/download/install.sh | bash -s -- --from https://shipelle.example.com
+      - run: |
+          set -e
+          export PATH="$HOME/.local/bin:$PATH"
+          shipelle auth docker
+          docker build -t exampleregistry.azurecr.io/apps/hello:$GITHUB_SHA .
+          docker push exampleregistry.azurecr.io/apps/hello:$GITHUB_SHA
+          shipelle deploy --image hello:$GITHUB_SHA
+          shipelle status hello
+        env:
+          SHIPELLE_API_TOKEN: ${{ secrets.SHIPELLE_API_TOKEN }}
+```
+
+- A token lasts 90 days unless you choose otherwise with `--expiry`, from 1h up to 365d. `shipelle tokens list hello` shows each token's id, name, creator and expiry, never the token. `shipelle tokens revoke hello <id>` ends a token within a minute. `shipelle destroy` revokes all of the app's tokens.
+- The shipelle server keeps only a SHA-256 hash of each token, in its Key Vault as `shipelletoken--<id>`. It logs `token.create` and `token.revoke` with the person who ran them, and logs each call made with a token as `token:<id> (<app>)`.
+
+## Databases, as fly mpg
+
+The environment has one private Postgres server, run by the platform. The shipelle server is its administrator, as fly.io holds a Managed Postgres cluster's superuser; nobody else is. You get a database and attach it to an app with shipelle commands, as `fly mpg databases create` and `fly mpg attach`:
+
+```sh
+shipelle db create notes
+shipelle db list
+shipelle db attach notes -a notes
+shipelle db detach notes -a notes
+```
+
+- `shipelle db create <db>` creates the database if it is not there yet; running it again changes nothing. A name is lowercase letters, digits and underscores, 2 to 40 long.
+- `shipelle db attach <db> -a <app>` gives the app's own managed identity a role on that database only, `writer` unless `--role schema_admin|writer|reader` says otherwise, and rolls a new revision with `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGSSLMODE=require` and `DATABASE_URL`. There is no password: the app signs in with its managed identity's Entra token (scope `https://ossrdbms-aad.database.windows.net/.default`) as the password. The app must have been deployed once, so it has its identity, and is attached to one database at a time. `shipelle deploy` keeps the variables.
+- The roles are fly's: `schema_admin` reads and writes all data and changes structure (tables, schemas) in that database, and its variables add `PGOPTIONS=-c role=<db>_schema_admin` so what it creates belongs to the database's schema_admin role and the other roles can use it; `writer` reads and writes data, with no structure changes; `reader` reads only. No role can reach another app's database.
+- `shipelle db detach <db> -a <app>` takes the app's role on the database away and removes the variables, with a new revision. The app's Postgres login stays on the server with no database, since Azure keeps Entra logins.
+
+### Who uses a database, as fly mpg users
+
+The account holder decides who may use each database, people and apps, with fly's three roles. A person is named by their sign-in address, found in Entra by it, and signs in to Postgres with their own Entra identity; nobody gets a password, and nobody but the shipelle server holds server admin.
+
+```sh
+shipelle db users add notes dev@example.com --role schema_admin
+shipelle db users list notes
+shipelle db users set-role notes dev@example.com writer
+shipelle db users remove notes dev@example.com
+```
+
+- `shipelle db users add <db> <person|app> [--role schema_admin|writer|reader]` gives a person (by their sign-in address) or an app (by name, through its managed identity) a role on that database, `writer` by default. Someone who already has a role is refused, naming `set-role`.
+- `shipelle db users set-role <db> <person|app> <role>` changes the role; `shipelle db users remove <db> <person|app>` takes it away.
+- `shipelle db users list <db>` shows each member, their role, whether it is a person or an app, and which app `shipelle db attach` attached. An attached app's role changes with `shipelle db attach <db> -a <app> --role <role>` and goes with `shipelle db detach`, which also handle its variables.
+
+### Connect to a database, as fly mpg connect
+
+A person with a role on a database opens psql on it as themselves. The server stays private: the shipelle server reaches it in the environment's network and relays the session.
+
+```sh
+shipelle db connect notes
+shipelle db connect notes -- -c 'select current_user'
+```
+
+- `shipelle db connect <db>` checks you have a role on `<db>` (`shipelle db users list`), then the shipelle server starts an Entra sign-in and prints its message: open the page, enter the code and sign in as yourself, the person signed in to shipelle. The shipelle server signs in to Postgres as your role with your own Entra token. The token stays on the shipelle server: the CLI never sees it, and no password is used.
+- shipelle then runs your `psql` against a local port that it relays to the shipelle server, so you can do only what your role allows. A schema_admin session acts as `<db>_schema_admin`, so what you create belongs to the database's schema_admin role. Arguments after `--` go to psql, and psql's exit code is shipelle's.
+- You need the PostgreSQL client (`psql`) installed. Ctrl+C's cancel is not relayed; psql says it could not send the cancel request.
+- With no role you are refused, naming `shipelle db users add`.
+
+## A private app with a database, from start to end
+
+An app `notes` that keeps its data in Postgres and calls an outside API, from its own repo:
+
+```sh
+shipelle apps create notes
+shipelle auth docker
+docker build -t exampleregistry.azurecr.io/apps/notes:v1 .
+docker push exampleregistry.azurecr.io/apps/notes:v1
+shipelle deploy --image notes:v1
+shipelle db create notes
+shipelle db attach notes -a notes --role schema_admin
+printf '%s' "$KEY" | shipelle secrets set notes API_KEY
+shipelle status notes
+```
+
+1. `deploy/app.toml` leaves `access` unset, so the app is private: `https://notes.shipelle.example.com` answers only after sign-in to the operator's tenant.
+2. The first `shipelle deploy` creates the app with its own managed identity, which `shipelle db attach` then gives a role on the database. The app creates its own tables, so it is attached as `schema_admin`.
+3. `shipelle secrets set` rolls a new revision with the secret as an environment variable; `shipelle secrets list notes` names it, never its value.

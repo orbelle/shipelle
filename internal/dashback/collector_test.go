@@ -1,0 +1,433 @@
+package dashback
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/test/bufconn"
+
+	"github.com/orbelle/shipelle/internal/dashpb"
+)
+
+type fakeSource struct {
+	mu    sync.Mutex
+	apps  map[string]string
+	calls atomic.Int32
+	delay time.Duration
+	fail  error
+	gate  chan struct{}
+}
+
+func newSource(names ...string) *fakeSource {
+	f := &fakeSource{apps: map[string]string{}}
+	for _, n := range names {
+		f.apps[n] = "healthy"
+	}
+	return f
+}
+
+func (f *fakeSource) set(name, health string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if health == "" {
+		delete(f.apps, name)
+		return
+	}
+	f.apps[name] = health
+}
+
+func (f *fakeSource) collect(ctx context.Context) ([]*dashpb.AppDetail, error) {
+	f.calls.Add(1)
+	if f.gate != nil {
+		select {
+		case <-f.gate:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if f.delay > 0 {
+		time.Sleep(f.delay)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.fail != nil {
+		return nil, f.fail
+	}
+	var out []*dashpb.AppDetail
+	for n, h := range f.apps {
+		out = append(out, &dashpb.AppDetail{App: &dashpb.App{Name: n, Health: h, Status: "Running"}})
+	}
+	return out, nil
+}
+
+func newCollector(t *testing.T, src *fakeSource, store Store) *Collector {
+	t.Helper()
+	if store == nil {
+		store = &Memory{}
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	c := &Collector{Source: src.collect, Store: store, Every: time.Hour, Gap: 200 * time.Millisecond}
+	if err := c.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c.mu.Lock()
+	c.ctx = ctx
+	c.mu.Unlock()
+	return c
+}
+
+func waitIdle(t *testing.T, c *Collector) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		c.mu.Lock()
+		idle := c.running == nil && c.pending == "" && c.gapTimer == nil
+		c.mu.Unlock()
+		if idle {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("the collector did not settle")
+}
+
+func TestChangeDetection(t *testing.T) {
+	src := newSource("web", "api")
+	c := newCollector(t, src, nil)
+	ch, cancel := c.Subscribe()
+	defer cancel()
+	c.Refresh("test")
+	waitIdle(t, c)
+	first := <-ch
+	if fmt.Sprint(first.Changed) != "[api web]" || first.Version != 1 {
+		t.Fatalf("first collect: %+v", first)
+	}
+	time.Sleep(250 * time.Millisecond)
+	c.Refresh("test")
+	waitIdle(t, c)
+	same := <-ch
+	if len(same.Changed) != 0 || len(same.Removed) != 0 || same.Version != 1 {
+		t.Fatalf("an unchanged collect pushed a change: %+v", same)
+	}
+	src.set("web", "unhealthy")
+	src.set("api", "")
+	time.Sleep(250 * time.Millisecond)
+	c.Refresh("test")
+	waitIdle(t, c)
+	flip := <-ch
+	if fmt.Sprint(flip.Changed) != "[web]" || fmt.Sprint(flip.Removed) != "[api]" || flip.Version != 2 {
+		t.Fatalf("health flip and removal: %+v", flip)
+	}
+	snap := c.Snapshot()
+	if len(snap.Apps) != 1 || snap.Apps[0].GetHealth() != "unhealthy" || snap.CollectedUnixMs == 0 {
+		t.Fatalf("snapshot: %+v", snap)
+	}
+}
+
+func TestRefreshCoalesces(t *testing.T) {
+	src := newSource("web")
+	src.gate = make(chan struct{})
+	c := newCollector(t, src, nil)
+	var wg sync.WaitGroup
+	ids := make([]uint64, 50)
+	started := atomic.Int32{}
+	for i := range ids {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			id, s := c.Refresh("burst")
+			ids[i] = id
+			if s {
+				started.Add(1)
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(src.gate)
+	waitIdle(t, c)
+	if n := src.calls.Load(); n != 1 {
+		t.Fatalf("50 concurrent refreshes ran %d collects, want 1", n)
+	}
+	if started.Load() != 1 {
+		t.Fatalf("%d refreshes said they started a collect, want 1", started.Load())
+	}
+	for _, id := range ids {
+		if id != ids[0] {
+			t.Fatalf("replies name different collects: %v", ids)
+		}
+	}
+}
+
+func TestRefreshGap(t *testing.T) {
+	src := newSource("web")
+	c := newCollector(t, src, nil)
+	id1, s1 := c.Refresh("one")
+	waitIdle(t, c)
+	id2, s2 := c.Refresh("two")
+	if !s1 || s2 || id1 != id2 {
+		t.Fatalf("a refresh inside the gap started a collect: %d %v %d %v", id1, s1, id2, s2)
+	}
+	time.Sleep(250 * time.Millisecond)
+	id3, s3 := c.Refresh("three")
+	waitIdle(t, c)
+	if !s3 || id3 == id1 || src.calls.Load() != 2 {
+		t.Fatalf("a refresh after the gap: %d %v calls %d", id3, s3, src.calls.Load())
+	}
+}
+
+func TestKickInsideGapRunsOnceAfter(t *testing.T) {
+	src := newSource("web")
+	c := newCollector(t, src, nil)
+	c.Refresh("first")
+	waitIdle(t, c)
+	for i := 0; i < 5; i++ {
+		c.Kick("action:stop")
+	}
+	if n := src.calls.Load(); n != 1 {
+		t.Fatalf("kicks inside the gap collected at once: %d", n)
+	}
+	waitIdle(t, c)
+	if n := src.calls.Load(); n != 2 {
+		t.Fatalf("kicks inside the gap ran %d collects in all, want 2", n)
+	}
+}
+
+func TestKickWhileRunningCollectsAgain(t *testing.T) {
+	src := newSource("web")
+	src.gate = make(chan struct{})
+	c := newCollector(t, src, nil)
+	c.Refresh("first")
+	c.Kick("action:start")
+	c.Kick("action:start")
+	close(src.gate)
+	waitIdle(t, c)
+	if n := src.calls.Load(); n != 2 {
+		t.Fatalf("a change during a collect ran %d collects, want 2", n)
+	}
+}
+
+func TestTimer(t *testing.T) {
+	src := newSource("web")
+	c := &Collector{Source: src.collect, Store: &Memory{}, Every: time.Millisecond, Gap: time.Millisecond}
+	if c.every() != MinEvery {
+		t.Fatalf("interval floor: %s", c.every())
+	}
+	c.Every = 0
+	if c.every() != DefaultEvery {
+		t.Fatalf("default interval: %s", c.every())
+	}
+	c.Every = 20 * time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c.mu.Lock()
+	c.state = map[string]Entry{}
+	c.ctx = ctx
+	c.mu.Unlock()
+	go func() {
+		tick := time.NewTicker(c.Every)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				c.Kick("timer")
+			}
+		}
+	}()
+	time.Sleep(150 * time.Millisecond)
+	cancel()
+	if n := src.calls.Load(); n < 3 {
+		t.Fatalf("the timer collected %d times in 150ms at 20ms", n)
+	}
+}
+
+func TestStartCollectsAndKeepsTicking(t *testing.T) {
+	src := newSource("web")
+	c := &Collector{Source: src.collect, Store: &Memory{}, Every: MinEvery}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if err := c.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	c.Start(ctx)
+	waitIdle(t, c)
+	if src.calls.Load() != 1 || len(c.Snapshot().Apps) != 1 {
+		t.Fatalf("start did not collect: %d", src.calls.Load())
+	}
+}
+
+func TestFailedCollectKeepsTheCache(t *testing.T) {
+	src := newSource("web")
+	store := &Memory{}
+	c := newCollector(t, src, store)
+	c.Refresh("ok")
+	waitIdle(t, c)
+	src.fail = errors.New("ARM refused")
+	time.Sleep(250 * time.Millisecond)
+	c.Refresh("fails")
+	waitIdle(t, c)
+	snap := c.Snapshot()
+	if len(snap.Apps) != 1 || snap.Error != "ARM refused" {
+		t.Fatalf("after a failed collect: %+v", snap)
+	}
+	cols := store.Collections()
+	if len(cols) != 2 || cols[1].Err != "ARM refused" {
+		t.Fatalf("collections: %+v", cols)
+	}
+}
+
+func TestLoadServesLastCollection(t *testing.T) {
+	store := &Memory{}
+	src := newSource("web", "api")
+	c := newCollector(t, src, store)
+	c.Refresh("x")
+	waitIdle(t, c)
+	again := &Collector{Source: newSource().collect, Store: store}
+	if err := again.Load(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if snap := again.Snapshot(); len(snap.Apps) != 2 || snap.Version != 1 || snap.CollectedUnixMs == 0 {
+		t.Fatalf("a restarted backend does not serve the stored collection: %+v", snap)
+	}
+}
+
+func TestCheckLoopback(t *testing.T) {
+	for _, ok := range []string{"127.0.0.1:8081", "localhost:1", "[::1]:9"} {
+		if err := CheckLoopback(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{":8081", "0.0.0.0:8081", "10.0.0.4:8081", "shipelle:8081", "nope"} {
+		if err := CheckLoopback(bad); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	if _, err := Listen("0.0.0.0:0"); err == nil {
+		t.Fatal("Listen took a non-loopback address")
+	}
+}
+
+type fakeActions struct {
+	acts atomic.Int32
+}
+
+func (f *fakeActions) Act(_ context.Context, _ *dashpb.Caller, app, action string, _, _ int, _ string) (string, error) {
+	f.acts.Add(1)
+	return action, nil
+}
+
+func (f *fakeActions) Logs(context.Context, *dashpb.Caller, string, string) ([]*dashpb.LogLine, error) {
+	return []*dashpb.LogLine{{Line: "hello"}}, nil
+}
+
+func dial(t *testing.T, s *Server) dashpb.DashboardClient {
+	t.Helper()
+	lis := bufconn.Listen(1 << 20)
+	g := NewGRPC(s)
+	go func() { _ = g.Serve(lis) }()
+	t.Cleanup(g.Stop)
+	conn, err := grpc.NewClient("passthrough:///bufnet", grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+		return lis.DialContext(ctx)
+	}), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	return dashpb.NewDashboardClient(conn)
+}
+
+func TestGRPCService(t *testing.T) {
+	src := newSource("web", "api")
+	c := newCollector(t, src, nil)
+	acts := &fakeActions{}
+	cl := dial(t, &Server{C: c, A: acts})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stream, err := cl.Watch(ctx, &dashpb.WatchRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	r, err := cl.Refresh(ctx, &dashpb.RefreshRequest{Reason: "test"})
+	if err != nil || !r.Started {
+		t.Fatalf("refresh: %v %+v", err, r)
+	}
+	got, err := stream.Recv()
+	if err != nil || fmt.Sprint(got.Changed) != "[api web]" {
+		t.Fatalf("watch: %v %+v", err, got)
+	}
+	snap, err := cl.ListApps(ctx, &dashpb.ListAppsRequest{})
+	if err != nil || len(snap.Apps) != 2 {
+		t.Fatalf("list: %v %+v", err, snap)
+	}
+	d, err := cl.GetApp(ctx, &dashpb.GetAppRequest{Name: "web"})
+	if err != nil || d.GetApp().GetName() != "web" || d.CollectedUnixMs == 0 {
+		t.Fatalf("get: %v %+v", err, d)
+	}
+	if _, err := cl.GetApp(ctx, &dashpb.GetAppRequest{Name: "nope"}); err == nil {
+		t.Fatal("an unknown app was found")
+	}
+	logs, err := cl.AppLogs(ctx, &dashpb.AppLogsRequest{Name: "web", Since: "1h"})
+	if err != nil || len(logs.Lines) != 1 {
+		t.Fatalf("logs: %v %+v", err, logs)
+	}
+	time.Sleep(250 * time.Millisecond)
+	before := src.calls.Load()
+	if _, err := cl.Act(ctx, &dashpb.ActRequest{App: "web", Action: "stop"}); err != nil {
+		t.Fatal(err)
+	}
+	waitIdle(t, c)
+	if acts.acts.Load() != 1 || src.calls.Load() != before+1 {
+		t.Fatalf("an action did not start a collect: acts %d calls %d->%d", acts.acts.Load(), before, src.calls.Load())
+	}
+}
+
+func TestWatchResyncsFromAnOldVersion(t *testing.T) {
+	src := newSource("web")
+	c := newCollector(t, src, nil)
+	c.Refresh("x")
+	waitIdle(t, c)
+	src.set("web", "unhealthy")
+	time.Sleep(250 * time.Millisecond)
+	c.Refresh("y")
+	waitIdle(t, c)
+	cl := dial(t, &Server{C: c})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	stream, err := cl.Watch(ctx, &dashpb.WatchRequest{SinceVersion: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := stream.Recv()
+	if err != nil || got.Version != 2 || fmt.Sprint(got.Changed) != "[web]" {
+		t.Fatalf("resync: %v %+v", err, got)
+	}
+}
+
+func TestSlowSubscriberIsDropped(t *testing.T) {
+	c := &Collector{}
+	ch, cancel := c.Subscribe()
+	defer cancel()
+	c.mu.Lock()
+	for i := 0; i < subBuffer+1; i++ {
+		c.publishLocked(&dashpb.Change{Version: uint64(i)})
+	}
+	c.mu.Unlock()
+	n := 0
+	for range ch {
+		n++
+	}
+	if n != subBuffer {
+		t.Fatalf("a slow subscriber got %d then was not closed", n)
+	}
+}

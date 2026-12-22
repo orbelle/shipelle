@@ -1,0 +1,14 @@
+version = 1
+name = "data-example"
+image = "data-example"
+port = 8080
+health = "/healthz"
+cpu = 0.25
+memory = "0.5Gi"
+access = "private"
+
+[scale]
+min = 0
+max = 1
+
+[env.dev]

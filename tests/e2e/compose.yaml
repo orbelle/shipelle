@@ -1,0 +1,60 @@
+name: shipelle-e2e
+
+services:
+  fakeazure:
+    build:
+      context: ../..
+      dockerfile: tests/e2e/fakeazure/Dockerfile
+    environment:
+      FAKE_IDENTITY_HEADER: e2e-identity-header
+    ports:
+      - "127.0.0.1:18090:8090"
+
+  cache:
+    image: postgres:17
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 1s
+      retries: 30
+
+  server:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        VERSION: v9.9.9
+        COMMIT: e2e-commit
+        ARCHIVE_FROM: ""
+    entrypoint: ["/shipelle-server"]
+    depends_on:
+      fakeazure:
+        condition: service_started
+      cache:
+        condition: service_healthy
+    environment:
+      SHIPELLE_SERVER_VAULT_URL: http://fakeazure:8090/vault
+      SHIPELLE_SERVER_ENV: dev
+      AZURE_CLIENT_ID: mi-client
+      SHIPELLE_SERVER_SUBSCRIPTION: e2e-sub
+      SHIPELLE_SERVER_RESOURCE_GROUP: dev-e2e-rg
+      SHIPELLE_SERVER_ARM_URL: http://fakeazure:8090/arm
+      SHIPELLE_SERVER_REGISTRY_URL: http://fakeazure:8090/acr
+      SHIPELLE_SERVER_LOGS_URL: http://fakeazure:8090/logs
+      SHIPELLE_SERVER_PUBLIC_URL: http://127.0.0.1:18080
+      CONTAINER_APP_NAME: shipelle
+      SHIPELLE_SERVER_STORAGE_ACCOUNT: e2estorage
+      SHIPELLE_SERVER_REGISTRY: exampleregistry.azurecr.io
+      SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN: example.com
+      SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX: dev-
+      SHIPELLE_SERVER_SMOKE_JOB: dev-smoke-job
+      SHIPELLE_SERVER_ISOLATION_JOB: dev-isolation-job
+      SHIPELLE_WILDCARD_CERTIFICATE_ID: /subscriptions/e2e-sub/resourceGroups/dev-e2e-rg/providers/Microsoft.App/managedEnvironments/dev-e2e-cae/certificates/e2e-wildcard
+      IDENTITY_ENDPOINT: http://fakeazure:8090/msi
+      IDENTITY_HEADER: e2e-identity-header
+      SHIPELLE_SERVER_CACHE_DSN: postgres://postgres@cache:5432/postgres?sslmode=disable
+      SHIPELLE_SERVER_COLLECT_EVERY: 10s
+      SHIPELLE_SERVER_REFRESH_GAP: 2s
+    ports:
+      - "127.0.0.1:18080:8080"

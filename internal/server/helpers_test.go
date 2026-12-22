@@ -1,0 +1,331 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"encoding/base64"
+	"encoding/json"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+)
+
+const (
+	testIssuer    = "https://clerk.test"
+	testCLIClient = "shipelle_cli_test"
+	testWebClient = "shipelle_dashboard_test"
+)
+
+type issuerServer struct{ *httptest.Server }
+
+type toServer struct{ addr string }
+
+func (t toServer) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.URL.Scheme, r.URL.Host = "http", t.addr
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func (s issuerServer) Client() *http.Client {
+	return &http.Client{Transport: toServer{s.Listener.Addr().String()}}
+}
+
+type issuer struct {
+	t         *testing.T
+	mu        sync.Mutex
+	keys      map[string]*rsa.PrivateKey
+	hits      int
+	userinfos int
+	revoked   map[string]bool
+	srv       issuerServer
+	extra     http.HandlerFunc
+}
+
+func newIssuer(t *testing.T) *issuer {
+	is := &issuer{t: t, keys: map[string]*rsa.PrivateKey{}, revoked: map[string]bool{}}
+	is.addKey("k1")
+	is.srv = issuerServer{httptest.NewServer(http.HandlerFunc(is.serve))}
+	t.Cleanup(is.srv.Close)
+	return is
+}
+
+func (is *issuer) serve(w http.ResponseWriter, r *http.Request) {
+	is.mu.Lock()
+	defer is.mu.Unlock()
+	switch r.URL.Path {
+	case "/.well-known/openid-configuration":
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"issuer": testIssuer, "authorization_endpoint": testIssuer + "/oauth/authorize", "token_endpoint": testIssuer + "/oauth/token",
+			"revocation_endpoint": testIssuer + "/oauth/token/revoke", "device_authorization_endpoint": testIssuer + "/oauth/device_authorization",
+			"userinfo_endpoint": testIssuer + "/oauth/userinfo", "jwks_uri": testIssuer + "/.well-known/jwks.json",
+		})
+	case "/.well-known/jwks.json":
+		is.hits++
+		var keys []map[string]string
+		for kid, k := range is.keys {
+			keys = append(keys, map[string]string{
+				"kid": kid, "kty": "RSA", "use": "sig",
+				"n": base64.RawURLEncoding.EncodeToString(k.N.Bytes()),
+				"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(k.E)).Bytes()),
+			})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"keys": keys})
+	case "/oauth/userinfo":
+		is.userinfos++
+		raw, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		var c jwt.MapClaims
+		_, err := jwt.NewParser().ParseWithClaims(raw, &c, func(t *jwt.Token) (any, error) {
+			kid, _ := t.Header["kid"].(string)
+			if k := is.keys[kid]; k != nil {
+				return &k.PublicKey, nil
+			}
+			return nil, jwt.ErrTokenUnverifiable
+		})
+		if err != nil || is.revoked[raw] {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":"invalid_token"}`))
+			return
+		}
+		sub := c["sub"]
+		if s, ok := c["userinfo_sub"]; ok {
+			sub = s
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"sub": sub, "email": c["email"], "email_verified": c["email_verified"]})
+	default:
+		if is.extra != nil {
+			is.mu.Unlock()
+			defer is.mu.Lock()
+			is.extra(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (is *issuer) addKey(kid string) {
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		is.t.Fatal(err)
+	}
+	is.mu.Lock()
+	is.keys[kid] = k
+	is.mu.Unlock()
+}
+
+const (
+	testDomain         = "example.com"
+	testRegistry       = "exampleregistry.azurecr.io"
+	testStorageAccount = "devstorage"
+	testAudiencePrefix = "dev-"
+)
+
+func (is *issuer) config() Config {
+	return Config{
+		VaultURL: "http://vault", Env: "dev", ClientID: "mi-client", Addr: ":0",
+		ClerkIssuer: testIssuer, ClerkCLIClientID: testCLIClient, ClerkDashboardClientID: testWebClient, Domain: testDomain,
+	}
+}
+
+func claims(mod func(jwt.MapClaims)) jwt.MapClaims {
+	now := time.Now()
+	c := jwt.MapClaims{
+		"iss": testIssuer, "sub": "oid-dev", "sid": "session_01", "client_id": testCLIClient,
+		"exp": now.Add(5 * time.Minute).Unix(), "iat": now.Unix(),
+		"email": "dev@example.com", "email_verified": true,
+	}
+	if mod != nil {
+		mod(c)
+	}
+	return c
+}
+
+func outsider(c jwt.MapClaims) { c["email"] = "someone@customer.example" }
+
+func (is *issuer) sign(kid string, c jwt.MapClaims) string {
+	is.mu.Lock()
+	k := is.keys[kid]
+	is.mu.Unlock()
+	if k == nil {
+		var err error
+		k, err = rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			is.t.Fatal(err)
+		}
+	}
+	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, c)
+	tok.Header["kid"] = kid
+	s, err := tok.SignedString(k)
+	if err != nil {
+		is.t.Fatal(err)
+	}
+	return s
+}
+
+type fakeVault struct {
+	mu          sync.Mutex
+	secrets     map[string]string
+	deleted     map[string]string
+	recovering  map[string]int
+	tokens      []string
+	pageSize    int
+	srv         *httptest.Server
+	foreignNext bool
+	nextBase    string
+}
+
+const fakeVaultHost = "dev-test-kv.vault.azure.net"
+
+func (v *fakeVault) URL() string { return "https://" + fakeVaultHost }
+
+func (v *fakeVault) Client() *http.Client {
+	return &http.Client{Transport: toServer{v.srv.Listener.Addr().String()}}
+}
+
+func fakeSkipToken(n int) string {
+	return base64.RawURLEncoding.EncodeToString([]byte("offset:" + itoa(n)))
+}
+
+func fakeSkip(token string) int {
+	raw, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, c := range strings.TrimPrefix(string(raw), "offset:") {
+		n = n*10 + int(c-'0')
+	}
+	return n
+}
+
+func newFakeVault(t *testing.T) *fakeVault {
+	v := &fakeVault{secrets: map[string]string{}, deleted: map[string]string{}, recovering: map[string]int{}, pageSize: 2}
+	v.srv = httptest.NewServer(http.HandlerFunc(v.serve))
+	t.Cleanup(v.srv.Close)
+	return v
+}
+
+func (v *fakeVault) serve(w http.ResponseWriter, r *http.Request) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.tokens = append(v.tokens, r.Header.Get("Authorization"))
+	if r.URL.Query().Get("api-version") != "7.4" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+	switch {
+	case r.Method == http.MethodGet && len(parts) == 1 && parts[0] == "secrets":
+		var names []string
+		for n := range v.secrets {
+			names = append(names, n)
+		}
+		sortStrings(names)
+		skip := fakeSkip(r.URL.Query().Get("$skiptoken"))
+		end := skip + v.pageSize
+		if end > len(names) {
+			end = len(names)
+		}
+		var value []map[string]string
+		for _, n := range names[skip:end] {
+			value = append(value, map[string]string{"id": v.URL() + "/secrets/" + n})
+		}
+		out := map[string]any{"value": value}
+		if end < len(names) {
+			base := "https://" + fakeVaultHost + ":443"
+			if v.foreignNext {
+				base = "https://evil.example:443"
+			}
+			if v.nextBase != "" {
+				base = v.nextBase
+			}
+			out["nextLink"] = base + "/secrets?api-version=7.4&$skiptoken=" + fakeSkipToken(end) + "&maxresults=25"
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "secrets":
+		val, ok := v.secrets[parts[1]]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"value": val, "id": parts[1]})
+	case r.Method == http.MethodPut && len(parts) == 2 && parts[0] == "secrets":
+		name := parts[1]
+		if _, gone := v.deleted[name]; gone {
+			w.WriteHeader(http.StatusConflict)
+			_, _ = w.Write([]byte(`{"error":{"code":"Conflict","message":"Secret is currently in a deleted but recoverable state"}}`))
+			return
+		}
+		if n, ok := v.recovering[name]; ok && n > 0 {
+			v.recovering[name] = n - 1
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		var body struct {
+			Value string `json:"value"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		v.secrets[name] = body.Value
+		_ = json.NewEncoder(w).Encode(map[string]string{"id": "x"})
+	case r.Method == http.MethodDelete && len(parts) == 2 && parts[0] == "secrets":
+		name := parts[1]
+		val, ok := v.secrets[name]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		delete(v.secrets, name)
+		v.deleted[name] = val
+		_ = json.NewEncoder(w).Encode(map[string]string{})
+	case r.Method == http.MethodPost && len(parts) == 3 && parts[0] == "deletedsecrets" && parts[2] == "recover":
+		name := parts[1]
+		val, ok := v.deleted[name]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		delete(v.deleted, name)
+		v.secrets[name] = val
+		v.recovering[name] = 1
+		_ = json.NewEncoder(w).Encode(map[string]string{})
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (v *fakeVault) value(name string) (string, bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	s, ok := v.secrets[name]
+	return s, ok
+}
+
+type staticTokens string
+
+func (s staticTokens) Token(context.Context) (string, error) { return string(s), nil }
+
+func sortStrings(s []string) {
+	for i := 1; i < len(s); i++ {
+		for j := i; j > 0 && s[j] < s[j-1]; j-- {
+			s[j], s[j-1] = s[j-1], s[j]
+		}
+	}
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b []byte
+	for n > 0 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		n /= 10
+	}
+	return string(b)
+}

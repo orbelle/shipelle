@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:example:shipelle:app:v1",
+  "title": "shipelle app configuration (deploy/app.toml), version 1",
+  "description": "One app's container app configuration, read by shipelle. [env.<name>] overrides the base for that environment.",
+  "type": "object",
+  "required": [
+    "version",
+    "name",
+    "image",
+    "port",
+    "health"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "name": {
+      "$ref": "#/$defs/name"
+    },
+    "image": {
+      "$ref": "#/$defs/image"
+    },
+    "port": {
+      "$ref": "#/$defs/port"
+    },
+    "health": {
+      "$ref": "#/$defs/health"
+    },
+    "cpu": {
+      "$ref": "#/$defs/cpu"
+    },
+    "memory": {
+      "$ref": "#/$defs/memory"
+    },
+    "scale": {
+      "$ref": "#/$defs/scale"
+    },
+    "access": {
+      "$ref": "#/$defs/access"
+    },
+    "ingress": {
+      "$ref": "#/$defs/ingress"
+    },
+    "secrets": {
+      "$ref": "#/$defs/secrets"
+    },
+    "vars": {
+      "$ref": "#/$defs/vars"
+    },
+    "database": {
+      "$ref": "#/$defs/database"
+    },
+    "redis": {
+      "$ref": "#/$defs/redis"
+    },
+    "publish": {
+      "$ref": "#/$defs/publish"
+    },
+    "deploy": {
+      "$ref": "#/$defs/deploy"
+    },
+    "ports": {
+      "$ref": "#/$defs/ports"
+    },
+    "mounts": {
+      "$ref": "#/$defs/mounts"
+    },
+    "tags": {
+      "$ref": "#/$defs/tags"
+    },
+    "identities": {
+      "$ref": "#/$defs/identities"
+    },
+    "env": {
+      "type": "object",
+      "description": "Overrides per environment name, applied over the base.",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/override"
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "description": "The container app's name.",
+      "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+    },
+    "image": {
+      "type": "string",
+      "description": "The image repository in the environment's registry that shipelle deploy --tag takes the image from.",
+      "pattern": "^[a-z0-9]+([._/-][a-z0-9]+)*$"
+    },
+    "port": {
+      "type": "integer",
+      "description": "The port the app serves on.",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "health": {
+      "type": "string",
+      "description": "The HTTP path the startup and readiness probes call.",
+      "pattern": "^/"
+    },
+    "cpu": {
+      "type": "number",
+      "description": "vCPU per replica.",
+      "minimum": 0.25,
+      "maximum": 4,
+      "multipleOf": 0.25
+    },
+    "memory": {
+      "type": "string",
+      "description": "Memory per replica, in Gi.",
+      "pattern": "^[0-9]+(\\.[0-9]+)?Gi$"
+    },
+    "scale": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 300
+        },
+        "max": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        }
+      }
+    },
+    "access": {
+      "description": "Who reaches the app: public (anyone), private (after Microsoft Entra sign-in to the operator's tenant) or internal (only inside the Container Apps environment). Default: private.",
+      "enum": [
+        "public",
+        "private",
+        "internal"
+      ]
+    },
+    "ingress": {
+      "description": "Deprecated: use access. external is access public, internal is access internal; access wins when both are set.",
+      "enum": [
+        "external",
+        "internal"
+      ]
+    },
+    "secrets": {
+      "type": "array",
+      "description": "Optional. Secret names also mounted as files in /mnt/secrets; each is read from the environment's vault as <name>--<secret>. Every secret of the app is an environment variable without being declared.",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+      }
+    },
+    "vars": {
+      "type": "object",
+      "description": "Environment variables.",
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "database": {
+      "type": "string",
+      "description": "Refused by shipelle deploy: make a database with shipelle db create and give it to the app with shipelle db attach.",
+      "pattern": "^[a-z][a-z0-9_]{0,62}$"
+    },
+    "redis": {
+      "type": "boolean",
+      "description": "Refused by shipelle deploy: shipelle offers no Redis."
+    },
+    "publish": {
+      "type": "boolean",
+      "description": "Publish the app as an internal API in the register: shipelle services lists and describes it from its own GET / markdown, shipelle attach gives an app its URL, and shipelle proxy reaches it from a developer's machine. Needs access internal."
+    },
+    "deploy": {
+      "type": "object",
+      "description": "How shipelle deploy rolls out a new image, as fly.io's [deploy].",
+      "additionalProperties": false,
+      "properties": {
+        "release_command": {
+          "type": "array",
+          "description": "As fly.io's [deploy] release_command, an argv (the image needs no shell): run in the new image, with the app's vars, secrets, attached database variables and identity, before the new revision serves. It runs as the release init container of each replica the revision starts, so it must be safe to run again (idempotent migrations). A non-zero exit fails shipelle deploy, and the last healthy revision serves all traffic while the failing one is deactivated.",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "ports": {
+      "type": "array",
+      "description": "Extra container ports, as fly.io's [[services]] internal_port: each is TCP (gRPC over plaintext h2c, or any protocol), reachable only inside the environment at <app>:<port>, never public. access, the custom domain, sign-in and the probes apply to port only.",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "port"
+        ],
+        "properties": {
+          "port": {
+            "$ref": "#/$defs/port"
+          },
+          "name": {
+            "type": "string",
+            "description": "A label for the port, such as grpc.",
+            "pattern": "^[a-z][a-z0-9-]{0,14}$"
+          }
+        }
+      }
+    },
+    "mounts": {
+      "type": "array",
+      "description": "Volumes mounted into the container, as fly.io's [[mounts]]: each source is a volume made with shipelle volumes create <source> -a <app> (an Azure Files share in the environment's storage account), mounted read-write at destination in every replica and in the release command. Data survives restarts and new revisions; shipelle volumes destroy or shipelle destroy removes it. A deploy without a mount unmounts it and keeps its data.",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "destination"
+        ],
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The volume's name, as shipelle volumes create <name>.",
+            "pattern": "^[a-z][a-z0-9]{0,14}$"
+          },
+          "destination": {
+            "type": "string",
+            "description": "The absolute path the volume is mounted at, such as /data; not /, and not /mnt/secrets.",
+            "pattern": "^/[A-Za-z0-9._/-]+$"
+          }
+        }
+      }
+    },
+    "tags": {
+      "type": "object",
+      "description": "The app's own key:value tags, such as group = \"acme\": shipelle deploy writes them to the app, the Apps list and shipelle apps show them beside the tags shipelle computes (active, access, health, protected), and a filter such as group:acme lists the apps that carry it. Lowercase; at most 10. A deploy without a tag removes it.",
+      "maxProperties": 10,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,30}$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,62}$"
+      }
+    },
+    "identities": {
+      "type": "array",
+      "description": "User-assigned managed identities shipelle deploy attaches to the app beside its registry pull identity, by name (not resource id). Each must be on the shipelle server's allow list for the environment (SHIPELLE_SERVER_APP_IDENTITIES); a name off it refuses the deploy. Attached identities stay on the app at every redeploy; shipelle status lists them.",
+      "uniqueItems": true,
+      "maxItems": 10,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,127}$"
+      }
+    },
+    "override": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "$ref": "#/$defs/image"
+        },
+        "port": {
+          "$ref": "#/$defs/port"
+        },
+        "health": {
+          "$ref": "#/$defs/health"
+        },
+        "cpu": {
+          "$ref": "#/$defs/cpu"
+        },
+        "memory": {
+          "$ref": "#/$defs/memory"
+        },
+        "scale": {
+          "$ref": "#/$defs/scale"
+        },
+        "access": {
+          "$ref": "#/$defs/access"
+        },
+        "ingress": {
+          "$ref": "#/$defs/ingress"
+        },
+        "secrets": {
+          "$ref": "#/$defs/secrets"
+        },
+        "vars": {
+          "$ref": "#/$defs/vars"
+        },
+        "database": {
+          "$ref": "#/$defs/database"
+        },
+        "redis": {
+          "$ref": "#/$defs/redis"
+        },
+        "publish": {
+          "$ref": "#/$defs/publish"
+        },
+        "deploy": {
+          "$ref": "#/$defs/deploy"
+        },
+        "ports": {
+          "$ref": "#/$defs/ports"
+        },
+        "mounts": {
+          "$ref": "#/$defs/mounts"
+        },
+        "tags": {
+          "$ref": "#/$defs/tags"
+        },
+        "identities": {
+          "$ref": "#/$defs/identities"
+        }
+      }
+    }
+  }
+}

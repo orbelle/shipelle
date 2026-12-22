@@ -1,0 +1,64 @@
+{{define "content"}}{{with .Data}}<p><a href="/">Apps</a></p>
+<div id="state" data-testid="state">{{template "state" .}}</div>
+<h2>Secrets</h2>
+{{if .SecretsError}}<p class="error">{{.SecretsError}}</p>{{else if and .Access (not .Access.Error)}}{{template "access" .Access}}{{else if .Secrets}}{{with .Access}}<p class="error" data-testid="access-error">{{.Error}}</p>{{end}}<ul class="names" data-testid="secrets">{{range .Secrets}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="muted">No secrets.</p>{{end}}
+<h2>Logs</h2>
+<form method="get" action="/apps/{{.App.Name}}/logs" class="toolbar" data-testid="logs-form">
+  <label>Last <select name="since">{{$since := .Since}}{{range .Windows}}<option value="{{.}}"{{if eq . $since}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <button type="submit">Show</button>
+</form>
+<div id="logs" data-testid="logs-box" data-src="/apps/{{.App.Name}}/logs?since={{.Since}}&amp;part=1"><p class="muted"><a href="/apps/{{.App.Name}}/logs?since={{.Since}}" data-testid="logs-link">Show the logs</a></p></div>
+<h2>Delete</h2>
+<section class="panel" data-testid="destroy-panel">
+  <p>Deleting {{.App.Name}} removes, as <code>shipelle destroy {{.App.Name}}</code> does: the app with its revisions, its own identity and its custom domain; its own secrets{{with .Secrets}} ({{len .}}){{end}}; its registry repository <code>apps/{{.App.Name}}</code> with every tag; its deploy tokens; and its volumes with their data. Global secrets, databases and storage buckets stay. It cannot be undone.</p>
+  <form method="post" action="/apps/{{.App.Name}}/destroy" class="toolbar" data-testid="destroy">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Type <strong>{{.App.Name}}</strong> to confirm <input type="text" name="confirm" autocomplete="off" spellcheck="false" required data-testid="destroy-confirm"></label>
+    <button type="submit" data-testid="destroy-button">Delete {{.App.Name}}</button>
+  </form>
+</section>
+{{end}}{{end}}
+
+{{define "state"}}<section class="panel">
+  <h1>{{.App.Name}}</h1>
+  <dl class="facts">
+    <dt>URLs</dt><dd>{{range .App.URLs}}{{if https .}}<a href="{{.}}" rel="noopener noreferrer">{{.}}</a><br>{{end}}{{else}}<span class="muted">internal</span>{{end}}{{if and (eq .App.Access "private") .App.URLs}}<span class="muted">private (Entra sign-in)</span>{{end}}</dd>
+    <dt>Access</dt><dd>{{or .App.Access "unknown"}}</dd>
+    <dt>Running</dt><dd data-testid="running">{{or .App.Running "unknown"}}</dd>
+    {{if .App.Protected}}<dt>Protected</dt><dd data-testid="protected">yes ({{.App.ProtectedBy}}): shipelle does not stop, scale to zero, destroy, redeploy or roll it</dd>{{end}}
+    <dt>Image</dt><dd class="mono">{{.App.Image}}</dd>
+    <dt>Last deploy</dt><dd>{{or (when .App.LastDeploy) "never"}}</dd>
+  </dl>
+  <div class="actions">
+    <form method="post" action="/apps/{{.App.Name}}/scale" data-testid="scale">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label>min <input type="number" name="min" min="0" max="300" value="0" required></label>
+      <label>max <input type="number" name="max" min="1" max="300" value="1" required></label>
+      <button type="submit">Scale</button>
+    </form>
+    <form method="post" action="/apps/{{.App.Name}}/restart" data-testid="restart">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label><input type="checkbox" name="confirm" value="{{.App.Name}}" required> confirm</label>
+      <button type="submit">Restart</button>
+    </form>
+    {{if ne .App.Running "Stopped"}}<form method="post" action="/apps/{{.App.Name}}/stop" data-testid="stop">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label><input type="checkbox" name="confirm" value="{{.App.Name}}" required> confirm</label>
+      <button type="submit">Stop</button>
+    </form>{{end}}
+    {{if ne .App.Running "Running"}}<form method="post" action="/apps/{{.App.Name}}/start" data-testid="start">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit">Start</button>
+    </form>{{end}}
+  </div>
+</section>
+<h2>Revisions (deploy history)</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Revision</th><th>Created</th><th>Active</th><th>Traffic</th><th>Health</th><th>State</th><th>Replicas</th></tr></thead>
+  <tbody>
+  {{range .App.Revisions}}<tr data-testid="revision">
+    <td class="mono">{{.Name}}</td><td>{{when .Created}}</td><td>{{if .Active}}active{{else}}inactive{{end}}</td>
+    <td class="num">{{.Traffic}}%</td><td><span class="badge" data-testid="health">{{or .Health "unknown"}}</span></td><td>{{.State}}</td><td class="num">{{.Replicas}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="muted">No revisions.</td></tr>{{end}}
+  </tbody>
+</table></div>{{end}}

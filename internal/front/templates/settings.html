@@ -1,0 +1,30 @@
+{{define "content"}}{{with .Data}}<p><a href="/">Apps</a></p>
+<h1>Settings</h1>
+{{if .Error}}<p class="error" data-testid="settings-error">{{.Error}}</p>{{else}}{{with .S}}<section class="panel" data-testid="effective">
+  <h2>Agents and secret values</h2>
+  <p>An agent (a shipelle CLI run that declares itself, such as Claude Code) reading or exporting secret values with your sign-in is <strong data-testid="effective-value">{{if eq .Effective "deny"}}denied{{else}}allowed{{end}}</strong> by {{.EffectiveBy}}.</p>
+  <p class="muted">A person is never refused by these settings. Secrets marked operator only are withheld from agents whatever they say.</p>
+</section>{{end}}
+{{if .Agent}}<p class="muted" data-testid="settings-readonly">The agent key reads these settings and changes none.</p>{{with .S}}
+<h2>Company setting</h2>
+<p data-testid="company-readonly">Default {{.CompanyDefault}}{{if .CompanyDenyAll}}; denied for every user{{end}}. Only an admin ({{.Admins}} in this environment) changes it.</p>{{end}}{{else}}{{$csrf := .CSRF}}{{with .S}}
+<h2>Your setting</h2>
+<form method="post" action="/settings/user" data-testid="user-setting">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label><input type="radio" name="agents" value="default"{{if eq .UserAgents "default"}} checked{{end}}> Use the company default ({{.CompanyDefault}})</label>
+  <label><input type="radio" name="agents" value="allow"{{if eq .UserAgents "allow"}} checked{{end}}> Allow my agents</label>
+  <label><input type="radio" name="agents" value="deny"{{if eq .UserAgents "deny"}} checked{{end}}> Deny my agents</label>
+  <button type="submit">Save</button>
+</form>
+<h2>Company setting</h2>
+{{if .Admin}}<form method="post" action="/settings/company" data-testid="company-setting">
+  <input type="hidden" name="csrf" value="{{$csrf}}">
+  <label>Default for each user <select name="company_default"><option value="allow"{{if eq .CompanyDefault "allow"}} selected{{end}}>allow</option><option value="deny"{{if eq .CompanyDefault "deny"}} selected{{end}}>deny</option></select></label>
+  <label><input type="checkbox" name="deny_all" value="yes"{{if .CompanyDenyAll}} checked{{end}}> Deny for every user (overrides each user's setting)</label>
+  <button type="submit">Save</button>
+</form>{{else}}<p data-testid="company-readonly">Default {{.CompanyDefault}}{{if .CompanyDenyAll}}; denied for every user{{end}}. Only an admin ({{.Admins}} in this environment) changes it.</p>{{end}}
+{{with .CompanyUpdatedBy}}<p class="muted">Last changed by {{.}}</p>{{end}}{{end}}
+{{end}}
+{{with .Global}}<h2>Global secrets</h2>
+{{if .Error}}<p class="error" data-testid="access-error">{{.Error}}</p>{{else}}<div data-testid="global-access">{{template "access" .}}</div>{{end}}{{end}}
+{{end}}{{end}}{{end}}

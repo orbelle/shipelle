@@ -1,0 +1,155 @@
+package server
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/orbelle/shipelle/internal/apps"
+	"github.com/orbelle/shipelle/internal/auth"
+	"github.com/orbelle/shipelle/internal/databases"
+	"github.com/orbelle/shipelle/internal/loganalytics"
+)
+
+const (
+	defaultLogSince = time.Hour
+	maxLogSince     = 24 * time.Hour
+	defaultLogLimit = 200
+	maxLogLimit     = 1000
+)
+
+func (s *Server) me(w http.ResponseWriter, _ *http.Request, caller Caller) {
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "name": caller.Name, "developer": caller.Developer})
+}
+
+func (s *Server) readFail(w http.ResponseWriter, action, app string, caller Caller, err error) {
+	if strings.Contains(err.Error(), "not found in env") {
+		fail(w, http.StatusNotFound, err.Error())
+		return
+	}
+	msg := err.Error()
+	if errors.Is(err, auth.ErrSignedOut) {
+		msg = "the shipelle server's identity was refused by Azure"
+	}
+	s.Log.Error(action, "caller", caller.Name, "app", app, "error", err.Error())
+	fail(w, http.StatusBadGateway, msg)
+}
+
+func (s *Server) apps(w http.ResponseWriter, r *http.Request, caller Caller) {
+	list, err := apps.List(r.Context(), s.ARM, s.Self)
+	if err != nil {
+		s.readFail(w, "apps.list", "", caller, err)
+		return
+	}
+	s.Log.Info("apps.list", "caller", caller.Name, "oid", caller.OID, "env", s.Env)
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "apps": list})
+}
+
+func (s *Server) status(w http.ResponseWriter, r *http.Request, caller Caller) {
+	app := r.PathValue("app")
+	st, err := apps.GetStatus(r.Context(), s.ARM, app, s.Self)
+	if err != nil {
+		s.readFail(w, "app.status", app, caller, err)
+		return
+	}
+	s.Log.Info("app.status", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app)
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": st})
+}
+
+func logWindow(q map[string][]string, now time.Time) (time.Time, int, string) {
+	since, limit := defaultLogSince, defaultLogLimit
+	if v := first(q["since"]); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 || d > maxLogSince {
+			return time.Time{}, 0, "since must be a duration up to 24h, for example 15m or 2h"
+		}
+		since = d
+	}
+	if v := first(q["limit"]); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > maxLogLimit {
+			return time.Time{}, 0, "limit must be 1 to 1000"
+		}
+		limit = n
+	}
+	after := now.Add(-since)
+	if v := first(q["after"]); v != "" {
+		t, err := time.Parse(time.RFC3339Nano, v)
+		if err != nil {
+			return time.Time{}, 0, "after must be an RFC 3339 time, for example 2026-11-22T07:00:00Z"
+		}
+		after = t
+		if oldest := now.Add(-maxLogSince); after.Before(oldest) {
+			after = oldest
+		}
+	}
+	return after, limit, ""
+}
+
+func first(v []string) string {
+	if len(v) == 0 {
+		return ""
+	}
+	return v[0]
+}
+
+func (s *Server) logs(w http.ResponseWriter, r *http.Request, caller Caller) {
+	app := r.PathValue("app")
+	after, limit, msg := logWindow(r.URL.Query(), time.Now())
+	if msg != "" {
+		fail(w, http.StatusBadRequest, msg)
+		return
+	}
+	if err := apps.CheckName(app); err != nil {
+		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	workspace, err := apps.Workspace(r.Context(), s.ARM)
+	if err != nil {
+		s.readFail(w, "app.logs", app, caller, err)
+		return
+	}
+	lines, err := apps.Logs(r.Context(), s.Logs, workspace, app, after, limit)
+	if errors.Is(err, loganalytics.ErrNoLogs) {
+		lines, err = []apps.Line{}, nil
+	}
+	if err != nil {
+		s.readFail(w, "app.logs", app, caller, err)
+		return
+	}
+	s.Log.Info("app.logs", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "lines", len(lines))
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "lines": lines})
+}
+
+func (s *Server) databases(w http.ResponseWriter, r *http.Request, caller Caller) {
+	count, dbs, err := databases.List(r.Context(), s.ARM)
+	if err != nil {
+		s.readFail(w, "databases.list", "", caller, err)
+		return
+	}
+	if dbs == nil {
+		dbs = []databases.Database{}
+	}
+	s.Log.Info("databases.list", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "databases", len(dbs))
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "servers": count, "databases": dbs})
+}
+
+func (s *Server) envInfo(w http.ResponseWriter, r *http.Request, caller Caller) {
+	var rg struct {
+		Location string            `json:"location"`
+		Tags     map[string]string `json:"tags"`
+	}
+	if err := s.ARM.Get(r.Context(), "", "2021-04-01", &rg); err != nil {
+		s.readFail(w, "env.show", "", caller, err)
+		return
+	}
+	if rg.Tags["Environment"] != s.Env {
+		s.readFail(w, "env.show", "", caller, fmt.Errorf("resource group %s is not tagged Environment=%s", s.ARM.Scope.ResourceGroup, s.Env))
+		return
+	}
+	s.Log.Info("env.show", "caller", caller.Name, "oid", caller.OID, "env", s.Env)
+	writeJSON(w, http.StatusOK, map[string]string{"env": s.Env, "account": caller.Name, "subscription": s.ARM.Scope.Subscription, "resourceGroup": s.ARM.Scope.ResourceGroup, "location": rg.Location, "registry": s.Registry.Server})
+}

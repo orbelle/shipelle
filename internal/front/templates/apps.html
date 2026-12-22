@@ -1,0 +1,21 @@
+{{define "content"}}<h1>Apps</h1>
+{{with .Data}}<form class="filter" method="get" action="/" data-testid="filter">
+  <div class="filter-box">
+    <input type="search" name="f" value="{{.Filter}}" aria-label="Filter" placeholder="active:yes access:public order:name or any text" data-testid="filter-input">
+    <span class="filter-count" title="shown / total in {{$.Env}}" data-testid="apps-count">{{len .Rows}} / {{.Total}}</span>
+  </div>
+  <div class="filter-chips" data-testid="filter-chips">
+    {{range .Chips}}<a class="tag {{.Class}}" href="{{.Href}}" title="Remove {{.Text}} from the filter" data-testid="filter-chip">{{.Text}} &times;</a>{{end}}
+    <a href="/?f=" data-testid="filter-all">Clear filter</a>
+  </div>
+</form>
+<div class="scroll" data-testid="apps-scroll"><table>
+  <thead><tr><th>App</th><th>URL / replicas / image</th></tr></thead>
+  <tbody id="rows" data-testid="rows">{{template "rows" .}}</tbody>
+</table></div>{{end}}{{end}}
+
+{{define "rows"}}{{range .Rows}}<tr data-testid="app-row">
+    <td><a href="/apps/{{.Name}}">{{.Name}}</a>
+      <div class="tags">{{range .Tags}}<a class="tag {{.Class}}" href="{{.Href}}" title="Filter by {{.Text}}" data-testid="tag">{{.Text}}</a>{{end}}</div></td>
+    <td class="detail" data-testid="detail">url:{{with .ListURL}} <a href="{{.}}" rel="noopener noreferrer" data-testid="list-url">{{.}}</a>{{end}}<br>replicas: {{.Replicas}}<br>image: {{.Image}}</td>
+  </tr>{{else}}<tr><td colspan="2" class="muted">{{if .Total}}No apps match this filter.{{else}}No apps yet.{{end}}</td></tr>{{end}}{{end}}
