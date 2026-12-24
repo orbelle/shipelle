@@ -517,6 +517,7 @@ func (f *Front) appAction(w http.ResponseWriter, r *http.Request, sess Session) 
 			return
 		}
 		req.Min, req.Max = int32(min), int32(max)
+		w = Slow(w, r)
 	case "restart", "stop":
 		if r.PostFormValue("confirm") != app {
 			f.failPage(w, http.StatusBadRequest, "Tick the box to confirm "+action+" of "+app+".", &sess)

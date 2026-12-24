@@ -58,9 +58,7 @@ func scaleApp(d deps, args []string, stdout, stderr io.Writer) int {
 	if code != 0 {
 		return code
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	res, err := c.Scale(ctx, app, *min, *max)
+	res, err := c.Scale(context.Background(), app, *min, *max)
 	return reportAction(stdout, stderr, *asJSON, label, app, fmt.Sprintf("scaled to %d-%d:", *min, *max), res, err)
 }
 

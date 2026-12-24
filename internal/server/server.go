@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/orbelle/shipelle/internal/arm"
+	"github.com/orbelle/shipelle/internal/front"
 	"github.com/orbelle/shipelle/internal/loganalytics"
 	"github.com/orbelle/shipelle/internal/secretname"
 )
@@ -128,14 +129,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/secrets/{name}", s.authed(s.set))
 	mux.HandleFunc("DELETE /v1/secrets/{name}", s.authed(s.unset))
 	mux.HandleFunc("POST /v1/secrets/deploy", s.kicks("api:secrets.deploy", s.authed(s.deployGlobalSecrets)))
-	mux.HandleFunc("POST /v1/apps/{app}/deploy", s.kicks("api:deploy", s.authed(s.deploy)))
-	mux.HandleFunc("POST /v1/apps/{app}/rollback", s.kicks("api:rollback", s.authed(s.rollback)))
-	mux.HandleFunc("POST /v1/apps/{app}/create", s.kicks("api:create", s.authed(s.createApp)))
+	mux.HandleFunc("POST /v1/apps/{app}/deploy", s.kicks("api:deploy", s.authed(slow(s.deploy))))
+	mux.HandleFunc("POST /v1/apps/{app}/rollback", s.kicks("api:rollback", s.authed(slow(s.rollback))))
+	mux.HandleFunc("POST /v1/apps/{app}/create", s.kicks("api:create", s.authed(slow(s.createApp))))
 	mux.HandleFunc("POST /v1/registry/token", s.authed(s.registryToken))
 	mux.HandleFunc("POST /v1/apps/{app}/tokens", s.authed(s.createToken))
 	mux.HandleFunc("GET /v1/apps/{app}/tokens", s.authed(s.listTokens))
 	mux.HandleFunc("DELETE /v1/apps/{app}/tokens/{id}", s.authed(s.revokeToken))
-	mux.HandleFunc("POST /v1/apps/{app}/scale", s.kicks("api:scale", s.authed(s.scale)))
+	mux.HandleFunc("POST /v1/apps/{app}/scale", s.kicks("api:scale", s.authed(slow(s.scale))))
 	mux.HandleFunc("POST /v1/apps/{app}/restart", s.kicks("api:restart", s.authed(s.restart)))
 	mux.HandleFunc("POST /v1/apps/{app}/stop", s.kicks("api:stop", s.authed(s.power("stop"))))
 	mux.HandleFunc("POST /v1/apps/{app}/start", s.kicks("api:start", s.authed(s.power("start"))))
@@ -146,7 +147,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/apps/{app}/volumes/{volume}", s.kicks("api:volumes.destroy", s.authed(s.destroyVolume)))
 	mux.HandleFunc("POST /v1/tests/{test}/start", s.authed(s.startTest))
 	mux.HandleFunc("GET /v1/tests/{test}/runs/{execution}", s.authed(s.testRun))
-	mux.HandleFunc("POST /v1/release", s.kicks("api:release", s.authed(s.release)))
+	mux.HandleFunc("POST /v1/release", s.kicks("api:release", s.authed(slow(s.release))))
 	mux.HandleFunc("POST /v1/domains/sync", s.authed(s.syncDomains))
 	mux.HandleFunc("POST /v1/checks/login", s.authed(s.checkLogin))
 	mux.HandleFunc("GET /download/{$}", s.downloadIndex)
@@ -207,6 +208,12 @@ func (s *Server) guard(developer bool, h func(http.ResponseWriter, *http.Request
 			}
 		}
 		h(w, r, caller)
+	}
+}
+
+func slow(h func(http.ResponseWriter, *http.Request, Caller)) func(http.ResponseWriter, *http.Request, Caller) {
+	return func(w http.ResponseWriter, r *http.Request, caller Caller) {
+		h(front.Slow(w, r), r, caller)
 	}
 }
 
