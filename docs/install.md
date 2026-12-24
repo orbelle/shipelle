@@ -189,7 +189,7 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_SERVER_CLERK_ISSUER` | Clerk's issuer address | Sign-in |
 | `SHIPELLE_SERVER_CLERK_CLI_CLIENT_ID` | The CLI application's client id | Sign-in |
 | `SHIPELLE_SERVER_CLERK_DASHBOARD_CLIENT_ID` | The dashboard application's client id | Dashboard |
-| `SHIPELLE_SERVER_ADMINS` | Comma-separated addresses | Who may change settings for everyone |
+| `SHIPELLE_SERVER_ADMINS` | Comma-separated addresses | The admins: who may change settings for everyone, and read and change the server's own secrets. Needed for [First sign-in](#9-first-sign-in) |
 | `SHIPELLE_SERVER_STORAGE_ACCOUNT` | Storage account name | Buckets and volumes |
 | `SHIPELLE_SERVER_ENTRA_TENANT_ID`, `SHIPELLE_SERVER_ENTRA_CLIENT_ID` | Tenant id, and the shared application's client id | Private apps. `shipelle db connect` and published services need the tenant id too |
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the second registration | `shipelle db connect` |
@@ -202,7 +202,15 @@ Never put a secret in an environment variable. The server exits with code 2 and 
 
 ## 9. First sign-in
 
-The vault is private, so its first secret goes in through shipelle itself.
+The vault is private, so its first secret goes in through shipelle itself. Only an admin may put it there: the server refuses its own secrets to everyone else, and to everyone while the environment has no admin.
+
+The first admin is named without shipelle. Set `SHIPELLE_SERVER_ADMINS` on the container app `<server-app>` to the address they sign in with, in your infrastructure code, the portal or the Azure CLI. Azure starts a new revision, and the server reads its admins as it starts:
+
+```sh
+az containerapp update --name <server-app> --resource-group <resource-group> --set-env-vars SHIPELLE_SERVER_ADMINS=<address>
+```
+
+Steps 2 and 3 are for that admin.
 
 1. `curl https://<domain>/healthz` answers with `"env":"<env>"` and the version.
 2. Install the CLI, which goes in `~/.local/bin`, and sign in:
@@ -272,4 +280,5 @@ To go back, release the earlier tag. If the new server starts but does not work,
 | `shipelle deploy` says the server names no registry pulled with an identity | The server app has no registry entry. See [The server](#8-the-server) |
 | A private app's sign-in fails with a consent message | Step 3 of [Entra](#4-entra) |
 | An app's address does not bind | The `*` TXT record is missing |
+| The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
 | The dashboard is off | The log line `dashboard off` gives the reason, usually the client secret |

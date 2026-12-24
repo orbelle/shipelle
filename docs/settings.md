@@ -46,7 +46,7 @@ The server takes no secret value from an environment variable or a file. A secre
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the Entra public client that `shipelle db connect` signs in with. | `shipelle db connect` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_SERVER` | Name of the env's Postgres flexible server that `shipelle db` uses. | The env's only Postgres server; with several, `shipelle db` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_ADMIN` | Entra principal name the server administers Postgres as. | The administrator whose object id is the server's identity. |
-| `SHIPELLE_SERVER_ADMINS` | Comma-separated email addresses of the admins, who may change the company setting. | Read from the vault secret `<self>--admins`; without either, no one may. |
+| `SHIPELLE_SERVER_ADMINS` | Comma-separated email addresses of the admins, who may change the company setting and use the server's own secrets. | Read from the vault secret `<self>--admins`; without either, no one may. |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids of the user-assigned identities an app may name in `identities` in `deploy/app.toml`. The server's own identity needs Managed Identity Operator on each. | No app may name one. |
 | `SHIPELLE_SERVER_DATA_APP` | Name of the data service app. | The `shipelle data` commands say that no data service is configured. |
 | `SHIPELLE_SERVER_DATA_AUDIENCE` | Entra audience of the data service. | `api://<tenant>/<SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX><SHIPELLE_SERVER_DATA_APP>`. |
@@ -88,7 +88,7 @@ So the server documents what it needs, refuses to start without it, and leaves h
 
 ## The server's own secrets
 
-The server reads its own secrets from the vault, each as `<self>--<name>`. Set one with shipelle itself, the value on stdin:
+The server reads its own secrets from the vault, each as `<self>--<name>`. Only an admin reads, lists or changes them, in the CLI and on the dashboard. Everyone else and every app token is refused with 403, and so is everyone while there is no admin: [install.md](install.md#9-first-sign-in) says how the first one is named. An admin sets one with shipelle itself, the value on stdin:
 
 ```sh
 shipelle secrets set <self> clerk-client-secret --stage < <file>

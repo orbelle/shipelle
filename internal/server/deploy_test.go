@@ -53,12 +53,13 @@ func newDeployAPI(t *testing.T, self string, opts ...func(*Server)) (*apiEnv, *a
 	cfg := is.config()
 	cfg.Subscription, cfg.ResourceGroup = "11111111-2222-3333-4444-555555555555", "dev-rg"
 	s := &Server{
-		Env:   "dev",
-		Auth:  NewAuthenticator(cfg, is.srv.Client()),
-		Vault: Vault{URL: fv.URL(), Tokens: staticTokens("vault-tok"), HTTP: fv.Client(), RecoverWait: time.Millisecond},
-		ARM:   arm.Client{BaseURL: az.URL, Scope: Scope(cfg), Tokens: staticTokens("arm-tok"), HTTP: az.Client()},
-		Log:   slog.New(slog.NewJSONHandler(logs, nil)),
-		Self:  self,
+		Env:    "dev",
+		Auth:   NewAuthenticator(cfg, is.srv.Client()),
+		Vault:  Vault{URL: fv.URL(), Tokens: staticTokens("vault-tok"), HTTP: fv.Client(), RecoverWait: time.Millisecond},
+		ARM:    arm.Client{BaseURL: az.URL, Scope: Scope(cfg), Tokens: staticTokens("arm-tok"), HTTP: az.Client()},
+		Log:    slog.New(slog.NewJSONHandler(logs, nil)),
+		Self:   self,
+		Admins: []string{"admin@example.com"},
 	}
 	for _, o := range opts {
 		o(s)

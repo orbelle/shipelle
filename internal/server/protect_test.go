@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/golang-jwt/jwt/v5"
+
 	"github.com/orbelle/shipelle/internal/apps"
 	"github.com/orbelle/shipelle/internal/azfake"
 )
@@ -22,7 +24,7 @@ func TestProtectedAppsRefuseEveryChange(t *testing.T) {
 		for name, def := range defs {
 			az.ARM[appsPath+name] = def
 		}
-		tok := e.is.sign("k1", claims(nil))
+		tok := e.is.sign("k1", claims(func(c jwt.MapClaims) { c["email"] = "admin@example.com" }))
 		toml := strings.Replace(helloTOML, `name = "hello"`, `name = "`+app+`"`, 1)
 		verbs := []struct{ method, path, body string }{
 			{"DELETE", "/v1/apps/" + app, `{"confirm":"` + app + `"}`},

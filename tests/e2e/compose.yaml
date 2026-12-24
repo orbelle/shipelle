@@ -44,6 +44,7 @@ services:
       SHIPELLE_SERVER_LOGS_URL: http://fakeazure:8090/logs
       SHIPELLE_SERVER_PUBLIC_URL: http://127.0.0.1:18080
       CONTAINER_APP_NAME: shipelle
+      SHIPELLE_SERVER_ADMINS: admin@example.com
       SHIPELLE_SERVER_STORAGE_ACCOUNT: e2estorage
       SHIPELLE_SERVER_REGISTRY: exampleregistry.azurecr.io
       SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN: example.com
