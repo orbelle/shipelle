@@ -207,8 +207,31 @@ func TestDeployPrivateBindsWhenItOpens(t *testing.T) {
 		t.Fatalf("the opened app: %v", ingressOf(open))
 	}
 	uris, _ := g.state()
-	if got := strings.Join(uris, ","); got != otherURI+","+appHostCB+","+callback {
+	if got := strings.Join(uris, ","); got != otherURI+","+appHostCB {
 		t.Fatalf("callbacks: %s", got)
+	}
+}
+
+func TestDeployPrivateDropsDefaultDomainCallback(t *testing.T) {
+	for name, env := range map[string]string{
+		"default domain only": `{"name":"dev-cae","properties":{"defaultDomain":"example.westeurope.azurecontainerapps.io"}}`,
+		"same DNS suffix":     suffixEnv,
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newFakeGraph(t, otherURI, callback)
+			e, az := newDeployAPI(t, "shipelle", withEntra(g), withDomains(certID, ""))
+			e.fv.secrets[DefaultEntraSecret] = "entra-secret"
+			az.ARM[certID] = certJSON
+			az.ARM[envID] = env
+			az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"private"},"properties":{"latestRevisionName":"hello--d1","configuration":{"ingress":{"external":true}}}}`
+			if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML, "v2")); code != 200 {
+				t.Fatalf("deploy: %d %s", code, body)
+			}
+			uris, patches := g.state()
+			if got := strings.Join(uris, ","); got != otherURI+","+appHostCB || len(patches) != 1 {
+				t.Fatalf("callbacks: %s after %d patches", got, len(patches))
+			}
+		})
 	}
 }
 
@@ -305,7 +328,8 @@ func TestSyncDomains(t *testing.T) {
 
 func TestSyncDomainsRegistersPrivateCallbacks(t *testing.T) {
 	cb := func(app string) string { return "https://" + app + ".shipelle.example.org/.auth/login/aad/callback" }
-	g := newFakeGraph(t, otherURI, cb("done"))
+	azureCB := func(app string) string { return strings.Replace(callback, "hello", app, 1) }
+	g := newFakeGraph(t, otherURI, cb("done"), azureCB("stale"), cb("stale"), azureCB("bare"), azureCB("web"))
 	e, az := newDeployAPI(t, "shipelle", withEntra(g), withDomains(certID, ""))
 	az.ARM[certID] = certJSON
 	app := func(name, access string, bound bool) string {
@@ -313,10 +337,10 @@ func TestSyncDomainsRegistersPrivateCallbacks(t *testing.T) {
 		if bound {
 			domains = `[{"name":"` + name + `.shipelle.example.org","bindingType":"SniEnabled","certificateId":"` + certID + `"}]`
 		}
-		return `{"name":"` + name + `","tags":{"ManagedBy":"shipelle","Access":"` + access + `"},"properties":{"configuration":{"ingress":{"external":true,"customDomains":` + domains + `}}}}`
+		return `{"name":"` + name + `","tags":{"ManagedBy":"shipelle","Access":"` + access + `"},"properties":{"environmentId":"` + envID + `","configuration":{"ingress":{"external":true,"customDomains":` + domains + `}}}}`
 	}
 	list := azfake.GroupPath + "/providers/Microsoft.App/containerApps"
-	az.ARM[list] = `{"value":[` + strings.Join([]string{app("fresh", "private", false), app("bare", "private", true), app("done", "private", true), app("web", "public", false)}, ",") + `]}`
+	az.ARM[list] = `{"value":[` + strings.Join([]string{app("fresh", "private", false), app("bare", "private", true), app("done", "private", true), app("stale", "private", true), app("web", "public", false)}, ",") + `]}`
 	for _, n := range []string{"fresh", "web"} {
 		az.ARM[appsPath+n] = "{}"
 	}
@@ -338,11 +362,11 @@ func TestSyncDomainsRegistersPrivateCallbacks(t *testing.T) {
 		return strings.Join(got, ","), res.Failed
 	}
 	got, failed := sync()
-	if failed != 0 || got != "bare=unchanged/registered,done=unchanged/present,fresh=bound/registered,web=bound/" {
+	if failed != 0 || got != "bare=unchanged/registered,done=unchanged/present,fresh=bound/registered,stale=unchanged/registered,web=bound/" {
 		t.Fatalf("first sync: %s failed %d", got, failed)
 	}
 	uris, patches := g.state()
-	if strings.Join(uris, ",") != strings.Join([]string{otherURI, cb("done"), cb("bare"), cb("fresh")}, ",") || len(patches) != 2 {
+	if strings.Join(uris, ",") != strings.Join([]string{otherURI, cb("done"), cb("stale"), azureCB("web"), cb("bare"), cb("fresh")}, ",") || len(patches) != 3 {
 		t.Fatalf("redirect URIs %v after %d patches", uris, len(patches))
 	}
 	var writes []string
@@ -352,15 +376,15 @@ func TestSyncDomainsRegistersPrivateCallbacks(t *testing.T) {
 	if strings.Join(writes, ",") != "PATCH fresh,PATCH web" {
 		t.Fatalf("ARM writes: %v", writes)
 	}
-	az.ARM[list] = `{"value":[` + strings.Join([]string{app("fresh", "private", true), app("bare", "private", true), app("done", "private", true), app("web", "public", true)}, ",") + `]}`
+	az.ARM[list] = `{"value":[` + strings.Join([]string{app("fresh", "private", true), app("bare", "private", true), app("done", "private", true), app("stale", "private", true), app("web", "public", true)}, ",") + `]}`
 	got, failed = sync()
-	if failed != 0 || got != "bare=unchanged/present,done=unchanged/present,fresh=unchanged/present,web=unchanged/" {
+	if failed != 0 || got != "bare=unchanged/present,done=unchanged/present,fresh=unchanged/present,stale=unchanged/present,web=unchanged/" {
 		t.Fatalf("second sync: %s failed %d", got, failed)
 	}
-	if _, again := g.state(); len(again) != 2 || len(az.Writes()) != 2 {
+	if _, again := g.state(); len(again) != 3 || len(az.Writes()) != 2 {
 		t.Fatalf("the second sync wrote: %d graph patches, %d ARM writes", len(again), len(az.Writes()))
 	}
-	if !strings.Contains(e.logs.String(), `"callbacks":["bare","fresh"]`) {
+	if !strings.Contains(e.logs.String(), `"callbacks":["bare","fresh","stale"]`) {
 		t.Fatalf("audit lacks the registered callbacks:\n%s", e.logs.String())
 	}
 }
@@ -369,7 +393,7 @@ func TestSyncDomainsCallbackFailure(t *testing.T) {
 	g := newFakeGraph(t)
 	e, az := newDeployAPI(t, "shipelle", withEntra(g), withDomains(certID, ""), func(s *Server) { s.Entra.Graph.Tokens = staticTokens("wrong") })
 	az.ARM[certID] = certJSON
-	az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = `{"value":[{"name":"priv","tags":{"ManagedBy":"shipelle","Access":"private"},"properties":{"configuration":{"ingress":{"external":true,"customDomains":[{"name":"priv.shipelle.example.org","bindingType":"SniEnabled","certificateId":"` + certID + `"}]}}}}]}`
+	az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = `{"value":[{"name":"priv","tags":{"ManagedBy":"shipelle","Access":"private"},"properties":{"environmentId":"` + envID + `","configuration":{"ingress":{"external":true,"customDomains":[{"name":"priv.shipelle.example.org","bindingType":"SniEnabled","certificateId":"` + certID + `"}]}}}}]}`
 	code, body := e.call(t, "POST", "/v1/domains/sync", e.is.sign("k1", claims(nil)), "")
 	if code != 200 || !strings.Contains(body, `"failed":1`) || !strings.Contains(body, "registering the sign-in callback") {
 		t.Fatalf("sync: %d %s", code, body)
