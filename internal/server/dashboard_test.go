@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -17,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/cryptotest"
 	"time"
 
 	"github.com/orbelle/shipelle/internal/arm"
@@ -373,6 +376,58 @@ func get(t *testing.T, url string) (*http.Response, string) {
 	return resp, string(b)
 }
 
+func devSession(s *front.Sessions, c *http.Cookie) error {
+	if c == nil {
+		return errors.New("no session cookie")
+	}
+	got, ok := peek(s, c.Value)
+	if !ok {
+		return fmt.Errorf("the session cookie is not a sealed session: %q", c.Value)
+	}
+	want := front.Session{Email: "dev@example.com", UserID: "user_dev", SID: "session_dev", Refresh: "rt_1", CSRF: got.CSRF, Expires: got.Expires}
+	if got != want {
+		return fmt.Errorf("the session cookie holds %+v, want %+v", got, want)
+	}
+	if csrf, err := base64.RawURLEncoding.DecodeString(got.CSRF); err != nil || len(csrf) != 32 {
+		return fmt.Errorf("the CSRF token is not 32 random bytes: %q", got.CSRF)
+	}
+	return nil
+}
+
+func TestDevSession(t *testing.T) {
+	cryptotest.SetGlobalRandom(t, 1)
+	s := testSessions(t, fakeAPIKey)
+	id := Identity{UserID: "user_dev", Email: "dev@example.com", SessionID: "session_dev", RefreshToken: "rt_1", Expires: time.Now()}
+	seal := func(id Identity) *http.Cookie {
+		c, err := sealed(t, s, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	good := seal(id)
+	for !strings.Contains(good.Value, "dev") {
+		good = seal(id)
+	}
+	if err := devSession(s, good); err != nil {
+		t.Errorf("a sealed session whose value happens to hold the code was refused: %v", err)
+	}
+	inside := id
+	inside.SessionID = "dev"
+	for name, c := range map[string]*http.Cookie{
+		"no cookie":              nil,
+		"empty value":            {Name: sessionCookie},
+		"the code alone":         {Name: sessionCookie, Value: "dev"},
+		"the code before":        {Name: sessionCookie, Value: "dev." + good.Value},
+		"the code after":         {Name: sessionCookie, Value: good.Value + "dev"},
+		"the code in the sealed": seal(inside),
+	} {
+		if devSession(s, c) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 func TestDashboardSignIn(t *testing.T) {
 	e := newDashboard(t)
 	r := e.do(t, "GET", "/", nil, nil, "")
@@ -397,8 +452,11 @@ func TestDashboardSignIn(t *testing.T) {
 		t.Fatalf("callback: %d %s", r.code, r.body)
 	}
 	strictCookie(t, c)
-	if c.Path != "/" || c.MaxAge <= 0 || strings.Contains(c.Value, "dev") {
+	if c.Path != "/" || c.MaxAge <= 0 {
 		t.Fatalf("session cookie: %+v", c)
+	}
+	if err := devSession(e.ui.Front.Sessions, c); err != nil {
+		t.Fatal(err)
 	}
 	if cleared := r.cookies[stateCookie]; cleared == nil || cleared.MaxAge >= 0 {
 		t.Fatalf("state cookie not cleared: %+v", cleared)
