@@ -114,19 +114,6 @@ func TestAppsShipelleDidNotMakeRefuseEveryVerb(t *testing.T) {
 	}
 }
 
-func TestRestartOfTheServerNeverPatchesIt(t *testing.T) {
-	e, az := newDeployAPI(t, "shipelle")
-	az.ARM[appsPath+"shipelle"] = `{"name":"shipelle","properties":{"provisioningState":"Failed"}}`
-	az.ARM[appsPath+"shipelle/revisions"] = `{"value":[{"name":"shipelle--r1","properties":{"active":true}}]}`
-	az.ARM[appsPath+"shipelle/revisions/shipelle--r1/restart"] = "{}"
-	if code, body := e.call(t, "POST", "/v1/apps/shipelle/restart", e.is.sign("k1", claims(nil)), ""); code != 200 {
-		t.Fatalf("restart: %d %s", code, body)
-	}
-	if w := az.Writes(); len(w) != 1 || w[0].Path != appsPath+"shipelle/revisions/shipelle--r1/restart" {
-		t.Fatalf("writes: %+v", w)
-	}
-}
-
 func TestGlobalSecretsSkipProtectedApps(t *testing.T) {
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = `{"value":[

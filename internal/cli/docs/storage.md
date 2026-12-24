@@ -33,4 +33,4 @@ shipelle storage destroy web-uploads --confirm web-uploads
 ```
 
 - `shipelle storage list` shows each bucket shipelle made, its app, when and by whom (`--json` for agents).
-- `shipelle storage destroy <bucket>` revokes the bucket's key, deletes the bucket and every object in it, and removes the four secrets from its app with a new revision. shipelle neither lists nor destroys a container it did not make. It needs the bucket's name typed at a prompt, or `--confirm <bucket>`.
+- `shipelle storage destroy <bucket>` revokes the bucket's key, deletes the bucket and every object in it, and removes the four secrets from its app with a new revision. shipelle neither lists nor destroys a container it did not make. It refuses, and changes nothing, when the app is protected (see `shipelle help apps`). It needs the bucket's name typed at a prompt, or `--confirm <bucket>`.
