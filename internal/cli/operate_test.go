@@ -56,3 +56,25 @@ func TestRestartRecovered(t *testing.T) {
 		t.Fatalf("plain: %d %q", code, out)
 	}
 }
+
+type noDeadline struct {
+	t    *testing.T
+	next http.RoundTripper
+}
+
+func (n noDeadline) RoundTrip(r *http.Request) (*http.Response, error) {
+	if _, ok := r.Context().Deadline(); ok && r.Method == http.MethodPost {
+		n.t.Errorf("%s %s gives up before the server answers", r.Method, r.URL.Path)
+	}
+	return n.next.RoundTrip(r)
+}
+
+func TestScaleAndCreateWaitForTheServer(t *testing.T) {
+	for _, args := range [][]string{{"scale", "web", "--min", "1", "--max", "1"}, {"apps", "create", "web"}} {
+		d := operateServer(t, 200, `{"app":"web","state":"done"}`)
+		d.http = &http.Client{Transport: noDeadline{t, d.http.Transport}}
+		if code, _, errOut := runCmd(d, args...); code != 0 {
+			t.Errorf("%v: %d %s", args, code, errOut)
+		}
+	}
+}

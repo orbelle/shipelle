@@ -43,9 +43,7 @@ func createApp(d deps, args []string, stdout, stderr io.Writer) int {
 	if code != 0 {
 		return code
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	res, err := c.CreateApp(ctx, app)
+	res, err := c.CreateApp(context.Background(), app)
 	if errors.Is(err, client.ErrNotFound) {
 		fmt.Fprintf(stderr, "shipelle: the shipelle server in env %s does not serve apps create yet: it needs a newer shipelle server release\n", label)
 		return 1
