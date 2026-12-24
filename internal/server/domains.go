@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -103,11 +104,11 @@ const (
 	callbackNoRegistration = "no registration"
 )
 
-func (s *Server) syncCallback(ctx context.Context, app string, ad appDomain) (string, error) {
+func (s *Server) syncCallback(ctx context.Context, app, envID string, ad appDomain) (string, error) {
 	if !s.Entra.configured() {
 		return callbackNoRegistration, nil
 	}
-	changed, err := s.Entra.Graph.SetRedirects(ctx, s.Entra.ClientID, []string{callbackURI(app, ad.domain)}, nil)
+	changed, err := s.setCallback(ctx, app, envID, ad)
 	if err != nil {
 		return "", err
 	}
@@ -132,7 +133,9 @@ func (s *Server) syncDomains(w http.ResponseWriter, r *http.Request, caller Call
 		Name       string            `json:"name"`
 		Tags       map[string]string `json:"tags"`
 		Properties struct {
-			Configuration struct {
+			EnvironmentID        string `json:"environmentId"`
+			ManagedEnvironmentID string `json:"managedEnvironmentId"`
+			Configuration        struct {
 				Ingress *struct {
 					External      bool           `json:"external"`
 					CustomDomains []customDomain `json:"customDomains"`
@@ -179,7 +182,7 @@ func (s *Server) syncDomains(w http.ResponseWriter, r *http.Request, caller Call
 			res["state"] = "bound"
 		}
 		if a.Tags[accessTag] == appconfig.Private {
-			cb, err := s.syncCallback(r.Context(), a.Name, ad)
+			cb, err := s.syncCallback(r.Context(), a.Name, cmp.Or(a.Properties.EnvironmentID, a.Properties.ManagedEnvironmentID), ad)
 			if err != nil {
 				failed++
 				s.Log.Error("domains.sync", "caller", caller.Name, "app", a.Name, "error", err.Error())

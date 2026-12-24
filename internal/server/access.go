@@ -183,19 +183,22 @@ func (s *Server) putAuthConfig(ctx context.Context, app string) error {
 	return err
 }
 
-func (s *Server) enableSignIn(ctx context.Context, app, envID string, ad appDomain) error {
-	domain, others, err := s.envDomains(ctx, envID)
+func (s *Server) setCallback(ctx context.Context, app, envID string, ad appDomain) (bool, error) {
+	domain, stale, err := s.envDomains(ctx, envID)
 	if err != nil {
-		return err
+		return false, err
 	}
+	if ad.on() {
+		domain, stale = ad.domain, append(stale, domain)
+	}
+	return s.Entra.Graph.SetRedirects(ctx, s.Entra.ClientID, []string{callbackURI(app, domain)}, callbacks(app, stale))
+}
+
+func (s *Server) enableSignIn(ctx context.Context, app, envID string, ad appDomain) error {
 	if err := s.putAuthConfig(ctx, app); err != nil {
 		return err
 	}
-	want := []string{callbackURI(app, domain)}
-	if ad.on() {
-		want = append([]string{callbackURI(app, ad.domain)}, want...)
-	}
-	_, err = s.Entra.Graph.SetRedirects(ctx, s.Entra.ClientID, want, callbacks(app, others))
+	_, err := s.setCallback(ctx, app, envID, ad)
 	return err
 }
 
