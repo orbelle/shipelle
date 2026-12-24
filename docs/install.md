@@ -14,7 +14,7 @@ One environment is one subscription (or at least one resource group), one Contai
 |---|---|---|
 | `<env>` | `dev` | Letters, digits, `.`, `_` and `-`. The environment's name. The CLI shows it, and `[env.dev]` in an app's `deploy/app.toml` refers to it |
 | `<domain>` | `shipelle.example.com` | The server answers at this name, and each app at `<app>.<domain>`. You must control its DNS |
-| `<email-domain>` | `example.com` | Only verified addresses at this one domain may sign in |
+| `<email-domain>` | `example.com` | Only verified addresses at this one domain may sign in. `SHIPELLE_SERVER_DEPLOYERS` says what each person may then do |
 | `<server-app>` | `shipelle` | The server's container app name. Its own secrets in the vault are named `<server-app>--<secret>`. 2 to 32 lowercase letters, digits and single hyphens, starting with a letter |
 | `<region>` | `australiaeast` | One region. Check first that your subscription may create Postgres there |
 
@@ -189,7 +189,8 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_SERVER_CLERK_ISSUER` | Clerk's issuer address | Sign-in |
 | `SHIPELLE_SERVER_CLERK_CLI_CLIENT_ID` | The CLI application's client id | Sign-in |
 | `SHIPELLE_SERVER_CLERK_DASHBOARD_CLIENT_ID` | The dashboard application's client id | Dashboard |
-| `SHIPELLE_SERVER_ADMINS` | Comma-separated addresses | The admins: who may change settings for everyone, and read and change the server's own secrets. Needed for [First sign-in](#9-first-sign-in) |
+| `SHIPELLE_SERVER_DEPLOYERS` | Comma-separated `<address>=<level>` | Who may use the environment. See [People](#people) |
+| `SHIPELLE_SERVER_ADMINS` | Comma-separated addresses | The admins, when `SHIPELLE_SERVER_DEPLOYERS` is unset: who may change settings for everyone, and read and change the server's own secrets. One of the two is needed for [First sign-in](#9-first-sign-in) |
 | `SHIPELLE_SERVER_STORAGE_ACCOUNT` | Storage account name | Buckets and volumes |
 | `SHIPELLE_SERVER_ENTRA_TENANT_ID`, `SHIPELLE_SERVER_ENTRA_CLIENT_ID` | Tenant id, and the shared application's client id | Private apps. `shipelle db connect` and published services need the tenant id too |
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the second registration | `shipelle db connect` |
@@ -198,13 +199,25 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_WILDCARD_CERTIFICATE_ID` | Resource id of the certificate on the environment | `<app>.<domain>` |
 | `SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX` | A short prefix of your choice | Apps published as services to other apps. Each also needs a single-tenant Entra application with the identifier `api://<tenant id>/<prefix><app>` |
 
+### People
+
+Set `SHIPELLE_SERVER_DEPLOYERS` to name the people of the environment with a level each, for example `ann@example.com=admin,bob@example.com=deployer,cat@example.com=reader`. While it is unset, everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins.
+
+| Level | May |
+|---|---|
+| `reader` | See apps, their status and logs, the names of secrets, databases, buckets, volumes, tokens and settings. It changes nothing and reads no secret value |
+| `deployer` | Also create, deploy, scale, stop and destroy apps, read and set their secrets, open sessions in apps and databases, and make app tokens |
+| `admin` | Also run `shipelle release`, change the company setting, and read and change the server's own secrets |
+
+Each level includes the one before it. Everyone who is not on the list is refused, and `SHIPELLE_SERVER_ADMINS` is not used, so give at least one person the level `admin`. The app tokens a person made stop working when they leave the list or become a reader. The list is only in the container app's environment: change it there, and Azure starts a new revision that reads it.
+
 Never put a secret in an environment variable. The server exits with code 2 and names every required variable that is missing.
 
 ## 9. First sign-in
 
 The vault is private, so its first secret goes in through shipelle itself. Only an admin may put it there: the server refuses its own secrets to everyone else, and to everyone while the environment has no admin.
 
-The first admin is named without shipelle. Set `SHIPELLE_SERVER_ADMINS` on the container app `<server-app>` to the address they sign in with, in your infrastructure code, the portal or the Azure CLI. Azure starts a new revision, and the server reads its admins as it starts:
+The first admin is named without shipelle. When you set `SHIPELLE_SERVER_DEPLOYERS`, it is a person there with the level `admin`. Otherwise set `SHIPELLE_SERVER_ADMINS` on the container app `<server-app>` to the address they sign in with, in your infrastructure code, the portal or the Azure CLI. Azure starts a new revision, and the server reads its admins as it starts:
 
 ```sh
 az containerapp update --name <server-app> --resource-group <resource-group> --set-env-vars SHIPELLE_SERVER_ADMINS=<address>
@@ -281,4 +294,5 @@ To go back, release the earlier tag. If the new server starts but does not work,
 | A private app's sign-in fails with a consent message | Step 3 of [Entra](#4-entra) |
 | An app's address does not bind | The `*` TXT record is missing |
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
+| A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |
 | The dashboard is off | The log line `dashboard off` gives the reason, usually the client secret |

@@ -38,7 +38,7 @@ Shipelle does what fly.io does, under the same names, unless this list says othe
 | Public by default when a service is declared | Private, behind the organisation's sign-in, unless the app says public or internal | The apps are a company's own |
 | WireGuard to the private network | Through the server: exec, proxy, db connect | The server is the only way in, and it records who came |
 | Volumes belong to one machine | Volumes are shared by an app's replicas | Azure Files |
-| Secrets are write-only | A signed-in developer may read them, except the server's own, and each read is recorded; agents see them masked | Teams hand secrets between stores and people |
+| Secrets are write-only | A person who may deploy may read them, except the server's own, and each read is recorded; agents see them masked | Teams hand secrets between stores and people |
 | Remote builders | The developer or pipeline builds and pushes | Not decided against; later |
 | Tigris object storage | Azure Blob storage | The platform |
 
@@ -54,8 +54,9 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 ## Access
 
 - People sign in with the environment's sign-in instance, and only with a verified address in the operator's domain.
+- An operator may name the people of an environment in Azure, each as a reader, a deployer or an admin. A reader changes nothing and reads no secret value, a deployer runs the apps, and an admin also releases the server. Everyone else is refused. While no one is named, everyone who signs in may do all of it.
 - Only an admin reads or changes the server's own secrets. The first admin is named in Azure, not through shipelle.
-- A pipeline uses a token for one app, which can do only what its scope names.
+- A pipeline uses a token for one app, which can do only what its scope names, and only while the person who made it may deploy.
 - The server records every change with who asked. It never records a value of a secret.
 - Every command runs without a prompt and takes --json, so agents and pipelines use it as people do.
 

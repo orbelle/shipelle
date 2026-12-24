@@ -302,7 +302,7 @@ func checkTokenRouteTable(t *testing.T, scope string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	routes := regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+) ([^"]+)", (?:s\.kicks\("[^"]+", )?s\.(?:authed|reader)\(`).FindAllStringSubmatch(string(src), -1)
+	routes := regexp.MustCompile(`mux\.HandleFunc\("([A-Z]+) ([^"]+)", (?:s\.kicks\("[^"]+", )?s\.(?:reader|deployer|admin)\(`).FindAllStringSubmatch(string(src), -1)
 	if len(routes) < 40 {
 		t.Fatalf("found only %d guarded routes", len(routes))
 	}

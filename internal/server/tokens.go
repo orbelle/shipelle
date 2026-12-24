@@ -211,6 +211,9 @@ func (s *Server) identifyDeployToken(ctx context.Context, header string) (Caller
 	if err != nil || !s.now().Before(exp) {
 		return caller, unauthorized("shipelle deploy token " + id + " expired at " + t.Expires + ": create a new one with shipelle tokens create " + t.App)
 	}
+	if err := s.allow(t.CreatedBy, Deployer); err != nil {
+		return caller, unauthorized("shipelle deploy token " + id + " stopped working with the rights of the person who made it: " + err.Error())
+	}
 	if !cached {
 		s.rememberDeployToken(id, t)
 	}

@@ -12,7 +12,7 @@ import (
 
 const (
 	AdminsSecret = "admins"
-	noAdmin      = "this environment has no admin, so no one may change the company setting or use the server's own secrets; name the first admin in SHIPELLE_SERVER_ADMINS on the server's container app, in Azure (docs/install.md)"
+	noAdmin      = "this environment has no admin, so no one may change the company setting or use the server's own secrets; name the first admin in SHIPELLE_SERVER_ADMINS on the server's container app, in Azure, or give a person the level admin in SHIPELLE_SERVER_DEPLOYERS there when that is set (docs/install.md)"
 )
 
 func ParseAdmins(raw string) []string {
@@ -30,6 +30,16 @@ func ParseAdmins(raw string) []string {
 }
 
 func AdminsFromVault(ctx context.Context, cfg Config, v Vault) ([]string, string) {
+	if cfg.People != nil {
+		admins := cfg.peopleAdmins()
+		switch {
+		case len(admins) == 0:
+			return admins, PeopleSetting + " names no admin: " + noAdmin
+		case cfg.Admins != "":
+			return admins, "SHIPELLE_SERVER_ADMINS is not used while " + PeopleSetting + " is set: the admins are the people with the level admin there"
+		}
+		return admins, ""
+	}
 	if cfg.Admins != "" {
 		return ParseAdmins(cfg.Admins), ""
 	}
