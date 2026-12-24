@@ -25,7 +25,50 @@ This document is the only statement of how Shipelle behaves. Where the code, hel
 - The server says which environment it is. The CLI refuses a server whose answer differs from the name it was asked for.
 - Each environment has its own sign-in instance, and the CLI keeps one sign-in for each.
 - An app is the same in every environment: one deploy/app.toml, with [env.NAME] for what differs. The same image digest moves from one environment to the next.
-- An environment may be guarded. A guarded environment takes a deploy only of an image digest already healthy in the environment before it, approved by a person other than the one who asked. Production is guarded.
+- An environment may be guarded. Except in an emergency, a guarded environment takes a deploy only of an image digest already healthy in the environment before it, approved by a person other than the one who asked. Production is guarded. [Guarded environments](#guarded-environments) says how.
+
+## Guarded environments
+
+Guarded environments are not yet in Shipelle. This is how they behave.
+
+- An operator makes an environment guarded in Azure, not through shipelle, by giving its server the name and the public key of the environment before it. No shipelle command changes either.
+- A guarded server takes no deploy of an app, except in an emergency, while the environment before it, its public key or the people of the guarded environment are not named.
+- The servers never call each other. The CLI carries what one says to the other.
+- The guard is on each deploy of an app: its image digest and its deploy/app.toml. A change that keeps the image, such as a secret or a scale, needs no approval. Nor does putting back a revision that was healthy in the guarded environment itself.
+- shipelle release is not guarded. It changes the server, which keeps the guard, and only an admin may run it.
+
+### The proof that a digest was healthy
+
+| Question | Answer |
+|---|---|
+| What is the evidence? | A health proof: a signed statement that names the environment that made it, the guarded environment it is for, the app, the image digest, the revision, when it was made and when it ends. It holds no secret |
+| Who makes it? | The server of the environment before the guarded one, when a person who may deploy there, or the app's deploy token, asks. It makes one only while the app's serving revision runs that digest and is healthy, and it records who asked |
+| What signs it? | A private key that this server makes and keeps in its own Key Vault. No shipelle command reads or sets the key, not even for an admin. An admin may have the server replace it. Commands show only the public key |
+| How is it verified? | The guarded server checks the signature with the public key the operator gave it, and that the proof names the environment before it, itself, the app and the digest, and has not ended. It checks when the deploy is requested and again when it is approved |
+| When does it end? | 24 hours after it was made, or at once when the operator takes its public key from the guarded server. While the digest is still healthy, a new proof can be made |
+
+- A server that deploys a tag finds its digest first, and the app runs that digest. A tag that moves later changes nothing.
+- The image is copied to the guarded environment's registry with its digest unchanged. The guarded server refuses a digest that its own registry does not hold.
+- A proof says what was true when it was made. If the digest fails in the earlier environment afterwards, the guarded server does not learn of it, which is why a proof is short-lived.
+- Whoever administers the earlier environment in Azure can reach its key. The guard trusts them for the proof, and still needs the approval.
+
+### The approval
+
+- **Request.** shipelle deploy to a guarded environment makes a request instead of a deploy. The CLI gets the proof from the environment before it with the sign-in it keeps there, or reads it from the file --proof names, so a pipeline with a token for each environment can fetch it in an earlier step with shipelle prove. The command asks nothing and does not wait: it prints the request's ID, digest and end, with --json too, says that nothing is deployed yet, and exits 0. Without a valid proof it exits 1 and makes no request.
+- **Who may ask.** A person who may deploy in the guarded environment, or the app's deploy token. A token's request counts as asked by the person who made the token.
+- **Who may approve.** Any other person named as a deployer or an admin of the guarded environment. The server refuses the person who asked, whatever their level, and refuses a token and an agent.
+- **How.** shipelle requests lists the open requests, and shows for one the digest, who asked, the proof and what changes in deploy/app.toml. shipelle approve ID, or shipelle refuse ID, answers it without a prompt. The person who asked may only refuse.
+- **What follows.** Approving deploys exactly the digest and the deploy/app.toml of the request, then waits for health and puts the last healthy revision back as any deploy does. An approval is used once: a deploy that fails needs a new request.
+- **When a request ends.** When it is answered, when its proof ends, or when a newer request or an emergency deploy for the same app takes its place. It outlives a restart of the server.
+- **What is recorded.** For a request: who asked, the token if there was one, when, the app, the digest, the SHA-256 of deploy/app.toml, and the proof's environment, revision and times. For an answer: the request's ID, who answered, when, whether they approved or refused, and for an approval the new and the previous revision. A refused attempt to approve is recorded with its reason.
+
+### An emergency
+
+- The guard can be passed, for one deploy of one app at a time. It is never switched off through shipelle.
+- Only a person named as an admin of the guarded environment may pass it, alone, without a proof or an approval. The server refuses everyone else, a token and an agent.
+- The admin runs shipelle deploy with --emergency and --reason TEXT. There is no prompt, and without a reason the command is refused. The image is still named by a digest or tag in the environment's own registry, and the deploy still waits for health and puts the last healthy revision back.
+- The server records who did it, when, the app, the digest, the SHA-256 of deploy/app.toml, the reason as it was written, that there was no proof and no approval, and the new and the previous revision. It records the attempt before it changes anything, and deploys nothing if it cannot.
+- shipelle status and the dashboard show that the app runs an emergency deploy, by whom and why, until an approved deploy takes its place.
 
 ## Fly.io is the reference
 
@@ -42,7 +85,7 @@ Shipelle does what fly.io does, under the same names, unless this list says othe
 | Remote builders | The developer or pipeline builds and pushes | Not decided against; later |
 | Tigris object storage | Azure Blob storage | The platform |
 
-In Shipelle and not in fly.io: the register of internal APIs, attach, data sets, tokens that may only write secrets, and marking a secret as operator only.
+In Shipelle and not in fly.io: the register of internal APIs, attach, data sets, tokens that may only write secrets, marking a secret as operator only, and guarded environments with their proofs, requests, approvals and emergency deploys.
 
 ## Apps
 
@@ -55,7 +98,7 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 
 - People sign in with the environment's sign-in instance, and only with a verified address in the operator's domain.
 - An operator may name the people of an environment in Azure, each as a reader, a deployer or an admin. A reader changes nothing and reads no secret value, a deployer runs the apps, and an admin also releases the server. Everyone else is refused. While no one is named, everyone who signs in may do all of it.
-- Only an admin reads or changes the server's own secrets. The first admin is named in Azure, not through shipelle.
+- Only an admin reads or changes the server's own secrets, except the key that signs health proofs, which no one reads or sets through shipelle. The first admin is named in Azure, not through shipelle.
 - A pipeline uses a token for one app, which can do only what its scope names, and only while the person who made it may deploy.
 - The server records every change with who asked. It never records a value of a secret.
 - Every command runs without a prompt and takes --json, so agents and pipelines use it as people do.
