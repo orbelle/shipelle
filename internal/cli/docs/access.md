@@ -17,4 +17,4 @@ An agent checks the live dashboard without a person signing in, with the dashboa
 - **The checks**, from the shipelle repo:
   - `scripts/agent-check.sh <base-url> <app>` loads the pages with the key and proves the refusals, one `ok` or `FAILED` line each.
   - `scripts/agent-browse.sh <base-url> <app>` reads the app's Secrets table and Settings in a real browser (Playwright from `tests/e2e/browser`) and saves screenshots. For example, `scripts/agent-browse.sh https://shipelle.example.com hello`.
-- **Revoke:** rotate the key: stage a new one with `shipelle secrets set shipelle AGENT_KEY --stage`, the value on stdin, where `shipelle` stands for the shipelle server's own app. The server reads it when it next starts. Anyone holding the key is the agent until then.
+- **Revoke:** an admin of the server rotates the key: stage a new one with `shipelle secrets set shipelle AGENT_KEY --stage`, the value on stdin, where `shipelle` stands for the shipelle server's own app. The server reads it when it next starts. Anyone holding the key is the agent until then.

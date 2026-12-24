@@ -197,7 +197,7 @@ func TestSyncRefuses(t *testing.T) {
 	if code, _ := e.call(t, "POST", "/v1/apps/web/secrets/sync", tok, string(raw)); code != 400 {
 		t.Errorf("101 names: %d", code)
 	}
-	if code, body := e.call(t, "POST", "/v1/apps/shipelle/secrets/sync", tok, `{"names":[]}`); code != 409 || !strings.Contains(body, "shipelle server itself") {
+	if code, body := e.call(t, "POST", "/v1/apps/shipelle/secrets/sync", tok, `{"names":[]}`); code != 403 || !strings.Contains(body, "for its admins only") {
 		t.Errorf("self: %d %s", code, body)
 	}
 	reader := e.is.sign("k1", claims(outsider))

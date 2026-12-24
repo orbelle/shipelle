@@ -1037,11 +1037,12 @@ func TestSecretsOfOwnApp(t *testing.T) {
 	is := newIssuer(t)
 	fv := newFakeVault(t)
 	s := &Server{
-		Env:   "dev",
-		Auth:  NewAuthenticator(is.config(), is.srv.Client()),
-		Vault: Vault{URL: fv.URL(), Tokens: staticTokens("vault-tok"), HTTP: fv.Client(), RecoverWait: time.Millisecond},
-		Log:   slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)),
-		Self:  "shipelle",
+		Env:    "dev",
+		Auth:   NewAuthenticator(is.config(), is.srv.Client()),
+		Vault:  Vault{URL: fv.URL(), Tokens: staticTokens("vault-tok"), HTTP: fv.Client(), RecoverWait: time.Millisecond},
+		Log:    slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)),
+		Self:   "shipelle",
+		Admins: []string{"dev@example.com"},
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)

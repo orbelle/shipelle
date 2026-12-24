@@ -96,6 +96,9 @@ func (d DashActions) GetSecretAccess(ctx context.Context, c *dashpb.Caller, scop
 	if err := checkScope(scope); err != nil {
 		return nil, err
 	}
+	if err := d.S.maySecretsOf(callerFrom(c), scope); err != nil {
+		return nil, grpcError(err)
+	}
 	a, err := d.S.scopeAccess(ctx, scope)
 	if err != nil {
 		return nil, grpcError(err)
@@ -108,7 +111,11 @@ func (d DashActions) SetSecretAccess(ctx context.Context, c *dashpb.Caller, scop
 		return nil, err
 	}
 	caller := callerFrom(c)
-	a, err := d.S.changeAccess(ctx, caller, scope, AccessChange{Default: def, OperatorOnly: operatorOnly, All: all})
+	var a ScopeAccess
+	err := d.S.maySecretsOf(caller, scope)
+	if err == nil {
+		a, err = d.S.changeAccess(ctx, caller, scope, AccessChange{Default: def, OperatorOnly: operatorOnly, All: all})
+	}
 	if err != nil {
 		d.S.Log.Warn("secrets.access refused", "caller", caller.Name, "oid", caller.OID, "env", d.S.Env, "app", scope, "reason", err.Error(), "via", "dashboard")
 		return nil, grpcError(err)

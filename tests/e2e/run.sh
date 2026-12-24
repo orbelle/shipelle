@@ -231,7 +231,9 @@ expect_out "shipelle v9.9.9 is current with the shipelle server" "second shipell
 [ "$(old apps 2>&1 >/dev/null)" = "" ] || fail "the updated shipelle still prints a notice"
 
 step "dashboard: the Clerk dashboard client secret is the shipelle server's own app secret"
-expect_out '^CLERK_CLIENT_SECRET  *sha256:' "shipelle secrets list" "$shipelle" secrets list shipelle
+expect_out '^CLERK_CLIENT_SECRET  *sha256:' "shipelle secrets list" env E2E_EMAIL=admin@example.com "$shipelle" secrets list shipelle
+if out="$("$shipelle" secrets list shipelle 2>&1)"; then fail "the server's own secrets listed for a person who is not an admin"; fi
+grep -q "for its admins only" <<<"$out" || fail "own secrets refusal: $out"
 
 step "shipelle check login: the headless Clerk check through the shipelle server"
 out="$("$shipelle" check login 2>&1)" || fail "shipelle check login: $out"

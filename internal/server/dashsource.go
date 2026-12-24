@@ -65,7 +65,7 @@ func (s *Server) DashboardSource(ctx context.Context) ([]*dashpb.AppDetail, erro
 		var own []string
 		prefix := c.App.Name + "--"
 		for _, n := range names {
-			if rest, ok := strings.CutPrefix(n, prefix); ok {
+			if rest, ok := strings.CutPrefix(n, prefix); ok && c.App.Name != s.Self {
 				own = append(own, rest)
 			}
 		}

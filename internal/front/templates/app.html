@@ -1,7 +1,7 @@
 {{define "content"}}{{with .Data}}<p><a href="/">Apps</a></p>
 <div id="state" data-testid="state">{{template "state" .}}</div>
 <h2>Secrets</h2>
-{{if .SecretsError}}<p class="error">{{.SecretsError}}</p>{{else if and .Access (not .Access.Error)}}{{template "access" .Access}}{{else if .Secrets}}{{with .Access}}<p class="error" data-testid="access-error">{{.Error}}</p>{{end}}<ul class="names" data-testid="secrets">{{range .Secrets}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="muted">No secrets.</p>{{end}}
+{{if .SecretsError}}<p class="error">{{.SecretsError}}</p>{{else if and .Access (not .Access.Error)}}{{template "access" .Access}}{{else if or .Access .Secrets}}{{with .Access}}<p class="error" data-testid="access-error">{{.Error}}</p>{{end}}{{with .Secrets}}<ul class="names" data-testid="secrets">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{else}}<p class="muted">No secrets.</p>{{end}}
 <h2>Logs</h2>
 <form method="get" action="/apps/{{.App.Name}}/logs" class="toolbar" data-testid="logs-form">
   <label>Last <select name="since">{{$since := .Since}}{{range .Windows}}<option value="{{.}}"{{if eq . $since}} selected{{end}}>{{.}}</option>{{end}}</select></label>
