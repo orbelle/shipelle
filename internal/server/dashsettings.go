@@ -51,7 +51,11 @@ func (d DashActions) GetSettings(ctx context.Context, c *dashpb.Caller) (*dashpb
 
 func (d DashActions) SetUserSetting(ctx context.Context, c *dashpb.Caller, agents string) (*dashpb.Settings, error) {
 	caller := callerFrom(c)
-	if _, err := d.S.changeUserSetting(ctx, caller, agents); err != nil {
+	err := d.S.allow(caller.Name, Deployer)
+	if err == nil {
+		_, err = d.S.changeUserSetting(ctx, caller, agents)
+	}
+	if err != nil {
 		d.S.Log.Warn("settings.change refused", "caller", caller.Name, "oid", caller.OID, "env", d.S.Env, "setting", "user.agents", "reason", err.Error(), "via", "dashboard")
 		return nil, grpcError(err)
 	}
@@ -112,7 +116,10 @@ func (d DashActions) SetSecretAccess(ctx context.Context, c *dashpb.Caller, scop
 	}
 	caller := callerFrom(c)
 	var a ScopeAccess
-	err := d.S.maySecretsOf(caller, scope)
+	err := d.S.allow(caller.Name, Deployer)
+	if err == nil {
+		err = d.S.maySecretsOf(caller, scope)
+	}
 	if err == nil {
 		a, err = d.S.changeAccess(ctx, caller, scope, AccessChange{Default: def, OperatorOnly: operatorOnly, All: all})
 	}

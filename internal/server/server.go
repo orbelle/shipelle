@@ -49,6 +49,7 @@ type Server struct {
 	ExportPolicy  ExportPolicy
 	Storage       Storage
 	Admins        []string
+	People        map[string]Level
 	Images        ImageCheck
 	AppIdentities map[string]string
 }
@@ -87,69 +88,69 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/env", s.reader(s.envInfo))
 	mux.HandleFunc("GET /v1/apps", s.reader(s.apps))
 	mux.HandleFunc("GET /v1/databases", s.reader(s.databases))
-	mux.HandleFunc("POST /v1/databases/{db}", s.authed(s.createDatabase))
-	mux.HandleFunc("POST /v1/databases/{db}/attach", s.authed(s.attachDatabase))
-	mux.HandleFunc("POST /v1/databases/{db}/detach", s.authed(s.detachDatabase))
-	mux.HandleFunc("GET /v1/databases/{db}/users", s.authed(s.listDatabaseUsers))
-	mux.HandleFunc("POST /v1/databases/{db}/users", s.authed(s.addDatabaseUser))
-	mux.HandleFunc("PUT /v1/databases/{db}/users/{who}", s.authed(s.setDatabaseUserRole))
-	mux.HandleFunc("DELETE /v1/databases/{db}/users/{who}", s.authed(s.removeDatabaseUser))
-	mux.HandleFunc("GET /v1/databases/{db}/connect", s.authed(s.connectDatabase))
+	mux.HandleFunc("POST /v1/databases/{db}", s.deployer(s.createDatabase))
+	mux.HandleFunc("POST /v1/databases/{db}/attach", s.deployer(s.attachDatabase))
+	mux.HandleFunc("POST /v1/databases/{db}/detach", s.deployer(s.detachDatabase))
+	mux.HandleFunc("GET /v1/databases/{db}/users", s.reader(s.listDatabaseUsers))
+	mux.HandleFunc("POST /v1/databases/{db}/users", s.deployer(s.addDatabaseUser))
+	mux.HandleFunc("PUT /v1/databases/{db}/users/{who}", s.deployer(s.setDatabaseUserRole))
+	mux.HandleFunc("DELETE /v1/databases/{db}/users/{who}", s.deployer(s.removeDatabaseUser))
+	mux.HandleFunc("GET /v1/databases/{db}/connect", s.deployer(s.connectDatabase))
 	mux.HandleFunc("GET /v1/storage", s.reader(s.listStorage))
-	mux.HandleFunc("POST /v1/storage/{bucket}", s.kicks("api:storage.create", s.authed(s.createStorage)))
-	mux.HandleFunc("DELETE /v1/storage/{bucket}", s.kicks("api:storage.destroy", s.authed(s.destroyStorage)))
+	mux.HandleFunc("POST /v1/storage/{bucket}", s.kicks("api:storage.create", s.deployer(s.createStorage)))
+	mux.HandleFunc("DELETE /v1/storage/{bucket}", s.kicks("api:storage.destroy", s.deployer(s.destroyStorage)))
 	mux.HandleFunc("GET /v1/data", s.reader(s.dataSets))
 	mux.HandleFunc("GET /v1/data/attachments", s.serviceAttachments)
 	mux.HandleFunc("GET /v1/services", s.reader(s.listServices))
 	mux.HandleFunc("GET /v1/services/{service}", s.reader(s.describeService))
 	mux.HandleFunc("GET /v1/services/{service}/{dataset}", s.reader(s.describeServiceDataset))
-	mux.HandleFunc("POST /v1/services/{service}/attach", s.authed(s.attachService))
-	mux.HandleFunc("POST /v1/services/{service}/detach", s.authed(s.detachService))
-	mux.HandleFunc("/v1/proxy/{service}/{app}/{path...}", s.authed(s.proxy))
+	mux.HandleFunc("POST /v1/services/{service}/attach", s.deployer(s.attachService))
+	mux.HandleFunc("POST /v1/services/{service}/detach", s.deployer(s.detachService))
+	mux.HandleFunc("/v1/proxy/{service}/{app}/{path...}", s.deployer(s.proxy))
 	mux.HandleFunc("GET /v1/data/{dataset}", s.reader(s.dataSet))
-	mux.HandleFunc("POST /v1/data/{dataset}/attach", s.authed(s.attachData))
-	mux.HandleFunc("POST /v1/data/{dataset}/detach", s.authed(s.detachData))
+	mux.HandleFunc("POST /v1/data/{dataset}/attach", s.deployer(s.attachData))
+	mux.HandleFunc("POST /v1/data/{dataset}/detach", s.deployer(s.detachData))
 	mux.HandleFunc("GET /v1/apps/{app}", s.reader(s.status))
 	mux.HandleFunc("GET /v1/apps/{app}/logs", s.reader(s.logs))
 	mux.HandleFunc("GET /v1/apps/{app}/secrets", s.reader(s.secretsOf(s.list)))
-	mux.HandleFunc("GET /v1/apps/{app}/secrets-export", s.authed(s.secretsOf(s.exportSecrets)))
-	mux.HandleFunc("GET /v1/apps/{app}/secrets-access", s.authed(s.secretsOf(s.getAccess)))
-	mux.HandleFunc("PUT /v1/apps/{app}/secrets-access", s.authed(s.secretsOf(s.putAccess)))
-	mux.HandleFunc("GET /v1/apps/{app}/secrets/{name}", s.authed(s.secretsOf(s.get)))
-	mux.HandleFunc("PUT /v1/apps/{app}/secrets/{name}", s.kicks("api:secrets.set", s.authed(s.secretsOf(s.set))))
-	mux.HandleFunc("DELETE /v1/apps/{app}/secrets/{name}", s.kicks("api:secrets.unset", s.authed(s.secretsOf(s.unset))))
-	mux.HandleFunc("POST /v1/apps/{app}/secrets/sync", s.kicks("api:secrets.sync", s.authed(s.secretsOf(s.syncSecrets))))
-	mux.HandleFunc("POST /v1/apps/{app}/secrets/deploy", s.kicks("api:secrets.deploy", s.authed(s.deploySecrets)))
+	mux.HandleFunc("GET /v1/apps/{app}/secrets-export", s.deployer(s.secretsOf(s.exportSecrets)))
+	mux.HandleFunc("GET /v1/apps/{app}/secrets-access", s.reader(s.secretsOf(s.getAccess)))
+	mux.HandleFunc("PUT /v1/apps/{app}/secrets-access", s.deployer(s.secretsOf(s.putAccess)))
+	mux.HandleFunc("GET /v1/apps/{app}/secrets/{name}", s.deployer(s.secretsOf(s.get)))
+	mux.HandleFunc("PUT /v1/apps/{app}/secrets/{name}", s.kicks("api:secrets.set", s.deployer(s.secretsOf(s.set))))
+	mux.HandleFunc("DELETE /v1/apps/{app}/secrets/{name}", s.kicks("api:secrets.unset", s.deployer(s.secretsOf(s.unset))))
+	mux.HandleFunc("POST /v1/apps/{app}/secrets/sync", s.kicks("api:secrets.sync", s.deployer(s.secretsOf(s.syncSecrets))))
+	mux.HandleFunc("POST /v1/apps/{app}/secrets/deploy", s.kicks("api:secrets.deploy", s.deployer(s.deploySecrets)))
 	mux.HandleFunc("GET /v1/secrets", s.reader(s.list))
-	mux.HandleFunc("GET /v1/secrets-export", s.authed(s.exportSecrets))
-	mux.HandleFunc("GET /v1/secrets-access", s.authed(s.getAccess))
-	mux.HandleFunc("PUT /v1/secrets-access", s.authed(s.putAccess))
-	mux.HandleFunc("GET /v1/settings", s.authed(s.settingsView))
-	mux.HandleFunc("GET /v1/secrets/{name}", s.authed(s.get))
-	mux.HandleFunc("PUT /v1/secrets/{name}", s.authed(s.set))
-	mux.HandleFunc("DELETE /v1/secrets/{name}", s.authed(s.unset))
-	mux.HandleFunc("POST /v1/secrets/deploy", s.kicks("api:secrets.deploy", s.authed(s.deployGlobalSecrets)))
-	mux.HandleFunc("POST /v1/apps/{app}/deploy", s.kicks("api:deploy", s.authed(slow(s.deploy))))
-	mux.HandleFunc("POST /v1/apps/{app}/rollback", s.kicks("api:rollback", s.authed(slow(s.rollback))))
-	mux.HandleFunc("POST /v1/apps/{app}/create", s.kicks("api:create", s.authed(slow(s.createApp))))
-	mux.HandleFunc("POST /v1/registry/token", s.authed(s.registryToken))
-	mux.HandleFunc("POST /v1/apps/{app}/tokens", s.authed(s.createToken))
-	mux.HandleFunc("GET /v1/apps/{app}/tokens", s.authed(s.listTokens))
-	mux.HandleFunc("DELETE /v1/apps/{app}/tokens/{id}", s.authed(s.revokeToken))
-	mux.HandleFunc("POST /v1/apps/{app}/scale", s.kicks("api:scale", s.authed(slow(s.scale))))
-	mux.HandleFunc("POST /v1/apps/{app}/restart", s.kicks("api:restart", s.authed(s.restart)))
-	mux.HandleFunc("POST /v1/apps/{app}/stop", s.kicks("api:stop", s.authed(s.power("stop"))))
-	mux.HandleFunc("POST /v1/apps/{app}/start", s.kicks("api:start", s.authed(s.power("start"))))
-	mux.HandleFunc("DELETE /v1/apps/{app}", s.kicks("api:destroy", s.authed(s.destroy)))
-	mux.HandleFunc("GET /v1/apps/{app}/exec", s.authed(s.exec))
-	mux.HandleFunc("GET /v1/apps/{app}/volumes", s.authed(s.listVolumes))
-	mux.HandleFunc("POST /v1/apps/{app}/volumes", s.kicks("api:volumes.create", s.authed(s.createVolume)))
-	mux.HandleFunc("DELETE /v1/apps/{app}/volumes/{volume}", s.kicks("api:volumes.destroy", s.authed(s.destroyVolume)))
-	mux.HandleFunc("POST /v1/tests/{test}/start", s.authed(s.startTest))
-	mux.HandleFunc("GET /v1/tests/{test}/runs/{execution}", s.authed(s.testRun))
-	mux.HandleFunc("POST /v1/release", s.kicks("api:release", s.authed(slow(s.release))))
-	mux.HandleFunc("POST /v1/domains/sync", s.authed(s.syncDomains))
-	mux.HandleFunc("POST /v1/checks/login", s.authed(s.checkLogin))
+	mux.HandleFunc("GET /v1/secrets-export", s.deployer(s.exportSecrets))
+	mux.HandleFunc("GET /v1/secrets-access", s.reader(s.getAccess))
+	mux.HandleFunc("PUT /v1/secrets-access", s.deployer(s.putAccess))
+	mux.HandleFunc("GET /v1/settings", s.reader(s.settingsView))
+	mux.HandleFunc("GET /v1/secrets/{name}", s.deployer(s.get))
+	mux.HandleFunc("PUT /v1/secrets/{name}", s.deployer(s.set))
+	mux.HandleFunc("DELETE /v1/secrets/{name}", s.deployer(s.unset))
+	mux.HandleFunc("POST /v1/secrets/deploy", s.kicks("api:secrets.deploy", s.deployer(s.deployGlobalSecrets)))
+	mux.HandleFunc("POST /v1/apps/{app}/deploy", s.kicks("api:deploy", s.deployer(slow(s.deploy))))
+	mux.HandleFunc("POST /v1/apps/{app}/rollback", s.kicks("api:rollback", s.deployer(slow(s.rollback))))
+	mux.HandleFunc("POST /v1/apps/{app}/create", s.kicks("api:create", s.deployer(slow(s.createApp))))
+	mux.HandleFunc("POST /v1/registry/token", s.deployer(s.registryToken))
+	mux.HandleFunc("POST /v1/apps/{app}/tokens", s.deployer(s.createToken))
+	mux.HandleFunc("GET /v1/apps/{app}/tokens", s.reader(s.listTokens))
+	mux.HandleFunc("DELETE /v1/apps/{app}/tokens/{id}", s.deployer(s.revokeToken))
+	mux.HandleFunc("POST /v1/apps/{app}/scale", s.kicks("api:scale", s.deployer(slow(s.scale))))
+	mux.HandleFunc("POST /v1/apps/{app}/restart", s.kicks("api:restart", s.deployer(s.restart)))
+	mux.HandleFunc("POST /v1/apps/{app}/stop", s.kicks("api:stop", s.deployer(s.power("stop"))))
+	mux.HandleFunc("POST /v1/apps/{app}/start", s.kicks("api:start", s.deployer(s.power("start"))))
+	mux.HandleFunc("DELETE /v1/apps/{app}", s.kicks("api:destroy", s.deployer(s.destroy)))
+	mux.HandleFunc("GET /v1/apps/{app}/exec", s.deployer(s.exec))
+	mux.HandleFunc("GET /v1/apps/{app}/volumes", s.reader(s.listVolumes))
+	mux.HandleFunc("POST /v1/apps/{app}/volumes", s.kicks("api:volumes.create", s.deployer(s.createVolume)))
+	mux.HandleFunc("DELETE /v1/apps/{app}/volumes/{volume}", s.kicks("api:volumes.destroy", s.deployer(s.destroyVolume)))
+	mux.HandleFunc("POST /v1/tests/{test}/start", s.deployer(s.startTest))
+	mux.HandleFunc("GET /v1/tests/{test}/runs/{execution}", s.reader(s.testRun))
+	mux.HandleFunc("POST /v1/release", s.kicks("api:release", s.admin(slow(s.release))))
+	mux.HandleFunc("POST /v1/domains/sync", s.deployer(s.syncDomains))
+	mux.HandleFunc("POST /v1/checks/login", s.reader(s.checkLogin))
 	mux.HandleFunc("GET /download/{$}", s.downloadIndex)
 	mux.HandleFunc("GET /download/{file}", s.download)
 	mux.HandleFunc("GET /download/{version}/{file}", s.downloadVersion)
@@ -167,15 +168,19 @@ func versioned(version string, next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) authed(h func(http.ResponseWriter, *http.Request, Caller)) http.HandlerFunc {
-	return s.guard(true, h)
-}
-
 func (s *Server) reader(h func(http.ResponseWriter, *http.Request, Caller)) http.HandlerFunc {
-	return s.guard(false, h)
+	return s.guard(Reader, h)
 }
 
-func (s *Server) guard(developer bool, h func(http.ResponseWriter, *http.Request, Caller)) http.HandlerFunc {
+func (s *Server) deployer(h func(http.ResponseWriter, *http.Request, Caller)) http.HandlerFunc {
+	return s.guard(Deployer, h)
+}
+
+func (s *Server) admin(h func(http.ResponseWriter, *http.Request, Caller)) http.HandlerFunc {
+	return s.guard(Admin, h)
+}
+
+func (s *Server) guard(need Level, h func(http.ResponseWriter, *http.Request, Caller)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var caller Caller
 		var err error
@@ -186,8 +191,8 @@ func (s *Server) guard(developer bool, h func(http.ResponseWriter, *http.Request
 			}
 		} else {
 			caller, err = s.Auth.Identify(r)
-			if err == nil && developer {
-				err = caller.RequireDeveloper()
+			if err == nil {
+				err = s.allow(caller.Name, need)
 			}
 			caller.Agent = agentTool(r.Header.Get(AgentHeader))
 		}

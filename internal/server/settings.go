@@ -208,7 +208,7 @@ func (s *Server) changeCompanySetting(ctx context.Context, caller Caller, def st
 		return old, err
 	}
 	if !s.IsAdmin(caller.Name) {
-		return old, &AuthError{Status: http.StatusForbidden, Reason: "only an admin changes the company setting; " + caller.Name + " is not one (the admins are the shipelle server's SHIPELLE_SERVER_ADMINS, or its own secret admins)"}
+		return old, &AuthError{Status: http.StatusForbidden, Reason: "only an admin changes the company setting; " + caller.Name + " is not one (the admins are the people with the level admin in the shipelle server's SHIPELLE_SERVER_DEPLOYERS or, when that is unset, its SHIPELLE_SERVER_ADMINS or its own secret admins)"}
 	}
 	c := old
 	if def != "" {

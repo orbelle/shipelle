@@ -32,6 +32,9 @@ func run(getenv func(string) string, stderr io.Writer) int {
 		return 2
 	}
 	log.Info("shipelle-server build", "build", buildinfo.String())
+	if cfg.People == nil {
+		log.Warn("shipelle people", "note", server.PeopleSetting+" is unset: "+server.EveryoneMay)
+	}
 	cred, err := server.Credential(cfg)
 	if err != nil {
 		fmt.Fprintf(stderr, "shipelle-server: managed identity: %v\n", err)
@@ -66,6 +69,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 	s := &server.Server{
 		Env:      cfg.Env,
 		Admins:   admins,
+		People:   cfg.People,
 		Auth:     authn,
 		Vault:    vault,
 		ARM:      arm.Client{BaseURL: cfg.ARMURL, Scope: server.Scope(cfg), Tokens: server.FromCredential(cred, server.ARMScope), HTTP: hc},

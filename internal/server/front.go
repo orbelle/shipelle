@@ -68,5 +68,6 @@ func (s *Server) dashboard(mux *http.ServeMux) {
 	if f.DestroyWait == 0 {
 		f.DestroyWait = s.Storage.inUseFor() + 2*destroyWriteSlack
 	}
+	f.Admit = func(email string) error { return s.allow(email, Reader) }
 	f.Register(mux)
 }

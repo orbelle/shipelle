@@ -60,6 +60,7 @@ type Front struct {
 	SignIn      SignIn
 	Sessions    *Sessions
 	AgentKey    AgentKey
+	Admit       func(email string) error
 	Backend     dashpb.DashboardClient
 	Install     func() *InstallPanel
 	Log         *slog.Logger
@@ -229,6 +230,18 @@ func (f *Front) agentSession(w http.ResponseWriter, r *http.Request) (Session, b
 	return Session{Email: agentShown, UserID: "agent-key", Agent: true}, true
 }
 
+func (f *Front) admitted(w http.ResponseWriter, r *http.Request, sess Session) bool {
+	if f.Admit == nil {
+		return true
+	}
+	err := f.Admit(sess.Email)
+	if err != nil {
+		f.log().Warn("denied", "caller", sess.Email, "oid", sess.UserID, "method", r.Method, "path", r.URL.Path, "status", http.StatusForbidden, "reason", err.Error(), "via", "dashboard")
+		f.failPage(w, http.StatusForbidden, err.Error(), &sess)
+	}
+	return err == nil
+}
+
 func (f *Front) signedIn(h func(http.ResponseWriter, *http.Request, Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "" {
@@ -246,7 +259,9 @@ func (f *Front) signedIn(h func(http.ResponseWriter, *http.Request, Session)) ht
 			f.failPage(w, http.StatusUnauthorized, "You are signed out. Sign in again.", nil)
 			return
 		}
-		h(w, r, sess)
+		if f.admitted(w, r, sess) {
+			h(w, r, sess)
+		}
 	}
 }
 
@@ -269,7 +284,9 @@ func (f *Front) home(w http.ResponseWriter, r *http.Request) {
 		f.render(w, http.StatusOK, "signin.html", page{Title: "Sign in", Data: f.Domain})
 		return
 	}
-	f.appList(w, r, sess)
+	if f.admitted(w, r, sess) {
+		f.appList(w, r, sess)
+	}
 }
 
 func grpcHTTP(err error) (int, string) {

@@ -53,6 +53,7 @@ type Config struct {
 	CacheDatabase          string
 	CacheDSN               string
 	Admins                 string
+	People                 map[string]Level
 	AppIdentities          string
 }
 
@@ -137,6 +138,11 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	c.Admins = strings.TrimSpace(getenv("SHIPELLE_SERVER_ADMINS"))
+	people, err := ParsePeople(getenv(PeopleSetting))
+	if err != nil {
+		return Config{}, err
+	}
+	c.People = people
 	c.AppIdentities = strings.TrimSpace(getenv(AppIdentitiesSetting))
 	if _, err := ParseAppIdentities(c.AppIdentities); err != nil {
 		return Config{}, err
