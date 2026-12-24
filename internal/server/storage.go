@@ -376,6 +376,12 @@ func (s *Server) destroyStorage(w http.ResponseWriter, r *http.Request, caller C
 		s.storageFail(w, "storage.destroy", b.App, caller, &storageRefusal{http.StatusConflict, "bucket " + name + " was not made by shipelle: shipelle does not destroy it"})
 		return
 	}
+	if b.App != "" {
+		if err := s.refuseIfProtected(ctx, "destroy the bucket of", b.App); err != nil {
+			s.storageFail(w, "storage.destroy", b.App, caller, err)
+			return
+		}
+	}
 	if err := s.revokeBucketSAS(ctx, acct, name); err != nil {
 		s.storageFail(w, "storage.destroy", b.App, caller, err)
 		return
