@@ -170,7 +170,10 @@ A container app named `<server-app>` in the environment:
 | Revision mode | Single |
 | Tags | `Environment=<env>`, `Protected=true` |
 
-If your infrastructure code owns this app, have it ignore changes to the image after the first install, or `shipelle release` and your code will undo each other.
+If your infrastructure code owns this app, choose one of two ways to update it. With a mix of both, `shipelle release` and your code undo each other.
+
+- **The code updates the server.** It holds the tag and the digest, and does not ignore changes to the image. You update by changing them in the code, and never run `shipelle release`.
+- **`shipelle release` updates the server.** The code sets the image once and ignores changes to the image after the first install.
 
 When the app exists, bind `<domain>` to it with the certificate from the section before last.
 
@@ -278,12 +281,17 @@ The install is done when every row you chose works. A part that is missing or mi
 
 1. Read the new version's section in [releases.md](releases.md), and that of each version you skip. Make the changes to settings, rights and resources that they name.
 2. Import the new release into your registry, as in [The image](#7-the-image).
-3. `shipelle release vX.Y.Z`. The server changes only its own image. The old version keeps serving until the new one is healthy.
+3. `shipelle release vX.Y.Z`. The server sets its own image to the tag and the digest that your registry gives for it, and changes nothing else. The old version keeps serving until the new one is healthy.
 4. `shipelle update` brings each person's CLI to the server's version.
+
+If your infrastructure code owns the server app, choose one of two ways for step 3, the same as in [The server](#8-the-server):
+
+- **The code updates the server.** It holds the tag and the digest, and does not ignore changes to the image. Change both in the code and apply it, and never run `shipelle release`.
+- **`shipelle release` updates the server.** The code ignores changes to the image after the first install, and step 3 is as written.
 
 Going back one version is supported, unless the section of the newer version in [releases.md](releases.md) says otherwise. That section also says what going back loses. Going back further is not promised.
 
-To go back, release the tag of the version before. If the new server starts but does not work, it cannot do that for you: set the server app's image to the earlier digest in Azure.
+To go back, release the tag of the version before, or, when your code updates the server, put the earlier tag and digest back in the code. If the new server starts but does not work, it cannot release for you: set the server app's image to the earlier tag and digest in Azure.
 
 ## 12. Known problems
 

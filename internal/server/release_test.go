@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -13,10 +14,16 @@ import (
 	"github.com/orbelle/shipelle/internal/auth"
 )
 
+const (
+	oldDigest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	newDigest = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+)
+
 type fakeACR struct {
 	mu        sync.Mutex
 	srv       *httptest.Server
 	images    map[string]bool
+	digest    string
 	exchange  int
 	manifest  int
 	clientIDs []string
@@ -27,7 +34,7 @@ type fakeACR struct {
 }
 
 func newFakeACR(t *testing.T, images ...string) *fakeACR {
-	f := &fakeACR{images: map[string]bool{}}
+	f := &fakeACR{images: map[string]bool{}, digest: newDigest}
 	for _, i := range images {
 		f.images[i] = true
 	}
@@ -70,6 +77,9 @@ func newFakeACR(t *testing.T, images ...string) *fakeACR {
 				w.WriteHeader(404)
 				return
 			}
+			if f.digest != "" {
+				w.Header().Set("Docker-Content-Digest", f.digest)
+			}
 			w.WriteHeader(200)
 		default:
 			w.WriteHeader(405)
@@ -101,7 +111,7 @@ func TestReleasePatchesOnlyItsOwnImage(t *testing.T) {
 	e, fa := newReleaseAPI(t, acr)
 	tok := e.is.sign("k1", claims(nil))
 	code, body := e.call(t, "POST", "/v1/release", tok, `{"tag":"v0.1.40"}`)
-	if code != 200 || !strings.Contains(body, `"to":"reg.azurecr.io/shipelle:v0.1.40"`) || !strings.Contains(body, `"from":"reg.azurecr.io/shipelle:v0.1.37"`) || !strings.Contains(body, `"app":"web"`) {
+	if code != 200 || !strings.Contains(body, `"to":"reg.azurecr.io/shipelle:v0.1.40@`+newDigest+`"`) || !strings.Contains(body, `"from":"reg.azurecr.io/shipelle:v0.1.37"`) || !strings.Contains(body, `"app":"web"`) {
 		t.Fatalf("release: %d %s", code, body)
 	}
 	if got := strings.Join(fa.calls, ","); got != "GET /providers/Microsoft.App/containerApps/web,PATCH /providers/Microsoft.App/containerApps/web" {
@@ -124,10 +134,10 @@ func TestReleasePatchesOnlyItsOwnImage(t *testing.T) {
 	}
 	cs := tmpl["containers"].([]any)
 	first, second := cs[0].(map[string]any), cs[1].(map[string]any)
-	if len(cs) != 2 || first["image"] != "reg.azurecr.io/shipelle:v0.1.40" || first["name"] != "shipelle" || first["command"].([]any)[0] != "/shipelle-server" || len(first["env"].([]any)) != 1 || second["image"] != "reg.azurecr.io/side:v1" {
+	if len(cs) != 2 || first["image"] != "reg.azurecr.io/shipelle:v0.1.40@"+newDigest || first["name"] != "shipelle" || first["command"].([]any)[0] != "/shipelle-server" || len(first["env"].([]any)) != 1 || second["image"] != "reg.azurecr.io/side:v1" {
 		t.Fatalf("containers not preserved: %s", fa.bodies[1])
 	}
-	if !strings.Contains(e.logs.String(), `"msg":"app.release","caller":"dev@example.com"`) || !strings.Contains(e.logs.String(), `"to":"reg.azurecr.io/shipelle:v0.1.40"`) {
+	if !strings.Contains(e.logs.String(), `"msg":"app.release","caller":"dev@example.com"`) || !strings.Contains(e.logs.String(), `"to":"reg.azurecr.io/shipelle:v0.1.40@`+newDigest+`"`) {
 		t.Fatalf("no audit line:\n%s", e.logs.String())
 	}
 }
@@ -192,6 +202,81 @@ func TestReleaseFailsClosedWhenRegistryUnreadable(t *testing.T) {
 	}
 }
 
+func TestReleaseRefusesATagWithoutAValidDigest(t *testing.T) {
+	for name, digest := range map[string]string{
+		"none":      "",
+		"short":     "sha256:abcd",
+		"long":      newDigest + "2",
+		"uppercase": "sha256:" + strings.Repeat("A", 64),
+		"sha512":    "sha512:" + strings.Repeat("a", 128),
+	} {
+		acr := newFakeACR(t, "shipelle:v0.1.40")
+		acr.digest = digest
+		e, fa := newReleaseAPI(t, acr)
+		code, body := e.call(t, "POST", "/v1/release", e.is.sign("k1", claims(nil)), `{"tag":"v0.1.40"}`)
+		if code != 502 || !strings.Contains(body, "image reg.azurecr.io/shipelle:v0.1.40 cannot be pinned: the registry gave no valid sha256 digest for the tag; nothing released") {
+			t.Errorf("%s: %d %s", name, code, body)
+		}
+		if strings.Join(fa.calls, ",") != "GET /providers/Microsoft.App/containerApps/web" {
+			t.Errorf("%s: ARM calls %v", name, fa.calls)
+		}
+		if !strings.Contains(e.logs.String(), `"msg":"app.release refused"`) || strings.Contains(e.logs.String(), `"msg":"app.release","caller"`) {
+			t.Errorf("%s: logs:\n%s", name, e.logs.String())
+		}
+	}
+}
+
+func TestReleaseWorksFromATagADigestOrBoth(t *testing.T) {
+	for _, from := range []string{
+		"reg.azurecr.io/shipelle:v0.1.37",
+		"reg.azurecr.io/shipelle@" + oldDigest,
+		"reg.azurecr.io/shipelle:v0.1.37@" + oldDigest,
+	} {
+		e, fa := newReleaseAPI(t, newFakeACR(t, "shipelle:v0.1.40"))
+		fa.image = from
+		code, body := e.call(t, "POST", "/v1/release", e.is.sign("k1", claims(nil)), `{"tag":"v0.1.40"}`)
+		if code != 200 || !strings.Contains(body, `"from":"`+from+`"`) {
+			t.Errorf("from %s: %d %s", from, code, body)
+			continue
+		}
+		if len(fa.bodies) != 2 || !strings.Contains(fa.bodies[1], `"image":"reg.azurecr.io/shipelle:v0.1.40@`+newDigest+`"`) {
+			t.Errorf("from %s: patches %v", from, fa.bodies)
+		}
+	}
+}
+
+func TestDocsSayReleaseKeepsTheDigest(t *testing.T) {
+	b, err := os.ReadFile("../../docs/install.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	install, settings := string(b), settingsDoc(t)
+	server, update := docSection(install, "8. The server"), docSection(install, "11. Update and go back")
+	for name, c := range map[string]struct{ section, want string }{
+		"settings.md":        {docSection(settings, "Running a server"), "sets the image of the server's own app to the tag and the digest"},
+		"install.md, update": {update, "sets its own image to the tag and the digest"},
+	} {
+		if !strings.Contains(c.section, c.want) {
+			t.Errorf("%s lacks %q", name, c.want)
+		}
+	}
+	for name, section := range map[string]string{"8": server, "11": update} {
+		for _, want := range []string{
+			"If your infrastructure code owns ",
+			"choose one of two ways",
+			"- **The code updates the server.** ",
+			"holds the tag and the digest, and does not ignore changes to the image",
+			"never run `shipelle release`",
+			"- **`shipelle release` updates the server.** ",
+			"ignores changes to the image after the first install",
+		} {
+			if !strings.Contains(section, want) {
+				t.Errorf("section %s of install.md lacks %q", name, want)
+			}
+		}
+	}
+}
+
 func TestReleaseNeedsThePullIdentity(t *testing.T) {
 	app := serverApp{}
 	if _, _, ok := app.pullClient("reg.azurecr.io"); ok {
@@ -253,7 +338,7 @@ func TestServerImage(t *testing.T) {
 
 func TestImageCheckTokenError(t *testing.T) {
 	c := ImageCheck{Tokens: func(string) auth.TokenSource { return tokenError{errors.New("no identity endpoint")} }}
-	if err := c.Present(context.Background(), "reg.azurecr.io", "cid", "shipelle", "v1.0.0"); err == nil || !strings.Contains(err.Error(), "no identity endpoint") || errors.Is(err, errImageAbsent) {
+	if _, err := c.Digest(context.Background(), "reg.azurecr.io", "cid", "shipelle", "v1.0.0"); err == nil || !strings.Contains(err.Error(), "no identity endpoint") || errors.Is(err, errImageAbsent) {
 		t.Fatalf("token error: %v", err)
 	}
 }

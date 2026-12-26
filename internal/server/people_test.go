@@ -114,7 +114,7 @@ func TestOnlyAnAdminReleases(t *testing.T) {
 	if code != 403 || !strings.Contains(body, "dev@example.com has the level deployer in env dev, and this needs the level admin") || len(fa.calls) != 0 {
 		t.Fatalf("a deployer's release: %d %s, calls %v", code, body, fa.calls)
 	}
-	if code, body := e.call(t, "POST", "/v1/release", e.is.person("boss@example.com"), `{"tag":"v0.1.40"}`); code != 200 || !strings.Contains(body, `"to":"reg.azurecr.io/shipelle:v0.1.40"`) {
+	if code, body := e.call(t, "POST", "/v1/release", e.is.person("boss@example.com"), `{"tag":"v0.1.40"}`); code != 200 || !strings.Contains(body, `"to":"reg.azurecr.io/shipelle:v0.1.40@`+newDigest+`"`) {
 		t.Fatalf("an admin's release: %d %s", code, body)
 	}
 }

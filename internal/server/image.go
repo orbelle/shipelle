@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
@@ -17,7 +18,11 @@ import (
 
 const RegistryScope = "https://containerregistry.azure.net/.default"
 
-var errImageAbsent = errors.New("not in the registry")
+var (
+	errImageAbsent = errors.New("not in the registry")
+	errNoDigest    = errors.New("the registry gave no valid sha256 digest for the tag")
+	manifestDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+)
 
 var manifestTypes = strings.Join([]string{
 	"application/vnd.oci.image.index.v1+json",
@@ -58,50 +63,54 @@ func (c ImageCheck) client() *http.Client {
 	return http.DefaultClient
 }
 
-func (c ImageCheck) Present(ctx context.Context, server, clientID, repo, tag string) error {
+func (c ImageCheck) Digest(ctx context.Context, server, clientID, repo, tag string) (string, error) {
 	if c.Tokens == nil {
-		return errors.New("this shipelle server has no registry check configured")
+		return "", errors.New("this shipelle server has no registry check configured")
 	}
 	aad, err := c.Tokens(clientID).Token(ctx)
 	if err != nil {
-		return fmt.Errorf("pull identity token: %w", err)
+		return "", fmt.Errorf("pull identity token: %w", err)
 	}
 	var exchanged struct {
 		RefreshToken string `json:"refresh_token"`
 	}
 	if err := c.form(ctx, server, "/oauth2/exchange", url.Values{"grant_type": {"access_token"}, "service": {server}, "access_token": {aad}}, &exchanged); err != nil {
-		return err
+		return "", err
 	}
 	if exchanged.RefreshToken == "" {
-		return errors.New("registry token exchange: no refresh token")
+		return "", errors.New("registry token exchange: no refresh token")
 	}
 	var scoped struct {
 		AccessToken string `json:"access_token"`
 	}
 	if err := c.form(ctx, server, "/oauth2/token", url.Values{"grant_type": {"refresh_token"}, "service": {server}, "scope": {"repository:" + repo + ":pull"}, "refresh_token": {exchanged.RefreshToken}}, &scoped); err != nil {
-		return err
+		return "", err
 	}
 	if scoped.AccessToken == "" {
-		return errors.New("registry token: no access token")
+		return "", errors.New("registry token: no access token")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, c.base(server)+"/v2/"+repo+"/manifests/"+url.PathEscape(tag), nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+scoped.AccessToken)
 	req.Header.Set("Accept", manifestTypes)
 	resp, err := c.client().Do(req)
 	if err != nil {
-		return fmt.Errorf("registry manifest: %w", err)
+		return "", fmt.Errorf("registry manifest: %w", err)
 	}
 	resp.Body.Close()
 	switch resp.StatusCode {
 	case http.StatusOK:
-		return nil
+		digest := resp.Header.Get("Docker-Content-Digest")
+		if !manifestDigest.MatchString(digest) {
+			return "", errNoDigest
+		}
+		return digest, nil
 	case http.StatusNotFound:
-		return errImageAbsent
+		return "", errImageAbsent
 	default:
-		return fmt.Errorf("registry manifest: %s", resp.Status)
+		return "", fmt.Errorf("registry manifest: %s", resp.Status)
 	}
 }
 
