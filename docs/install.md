@@ -276,11 +276,14 @@ The install is done when every row you chose works. A part that is missing or mi
 
 ## 11. Update and go back
 
-1. Import the new release into your registry, as in [The image](#7-the-image).
-2. `shipelle release vX.Y.Z`. The server changes only its own image. The old version keeps serving until the new one is healthy.
-3. `shipelle update` brings each person's CLI to the server's version.
+1. Read the new version's section in [releases.md](releases.md), and that of each version you skip. Make the changes to settings, rights and resources that they name.
+2. Import the new release into your registry, as in [The image](#7-the-image).
+3. `shipelle release vX.Y.Z`. The server changes only its own image. The old version keeps serving until the new one is healthy.
+4. `shipelle update` brings each person's CLI to the server's version.
 
-To go back, release the earlier tag. If the new server starts but does not work, it cannot do that for you: set the server app's image to the earlier digest in Azure.
+Going back one version is supported, unless the section of the newer version in [releases.md](releases.md) says otherwise. That section also says what going back loses. Going back further is not promised.
+
+To go back, release the tag of the version before. If the new server starts but does not work, it cannot do that for you: set the server app's image to the earlier digest in Azure.
 
 ## 12. Known problems
 

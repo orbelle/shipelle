@@ -45,6 +45,8 @@ jobs:
           path: src
       - name: commit
         run: echo "SHA=$(git -C src rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: refuse a tag that docs/releases.md has no section for
+        run: workflow/scripts/release-section.sh "$VERSION" src/docs/releases.md
       - name: sign in to ghcr.io
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -77,7 +79,7 @@ jobs:
           echo "published $IMAGE:$VERSION@$digest"
           echo "DIGEST=$digest" >> "$GITHUB_ENV"
       - name: release notes
-        run: workflow/scripts/image-release.sh "$VERSION" "$IMAGE" "$DIGEST" "$RUNNER_TEMP/release"
+        run: workflow/scripts/image-release.sh "$VERSION" "$IMAGE" "$DIGEST" src/docs/releases.md "$RUNNER_TEMP/release"
       - name: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

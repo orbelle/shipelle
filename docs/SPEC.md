@@ -105,8 +105,10 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 
 ## Release and update
 
-- A release is one version tag on main and one image, published once and installed by digest.
+- A release is one version tag on the branch fresh, which releases are published from, and one image, published once and installed by digest.
+- Each version has a section in [releases.md](releases.md) that names the settings, rights and resources that changed, and what going back to the version before it loses. A version without one is not published. The release notes hold the image line and then that section.
 - An environment moves to a new version by changing its digest, or by shipelle release within the repository it already runs. A version that does not become healthy does not take over.
+- Going back one version is supported, unless the section of the newer version in releases.md says otherwise. Going back further is not promised.
 - The CLI updates itself from the server it uses. A CLI older or newer than its server by one minor version works with it.
 
 ## Names
