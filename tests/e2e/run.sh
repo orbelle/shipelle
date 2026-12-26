@@ -824,4 +824,6 @@ grep -q '"msg":"test.start".*"test":"control","job":"dev-isolation-job".*"contro
 if grep -q -e "hello from exec" -e "piped-one" -e "json-mode" -e "to-stderr" "$work/server.log"; then fail "exec content reached the server log"; fi
 if grep -q "ZTJlLXN0b3JhZ2Uta2V5LW5ldmVyLWxvZ2dlZA==" "$work/server.log"; then fail "the storage account key reached the server log"; fi
 
+. "$here/smallest.sh"
+
 echo "E2E PASS"
