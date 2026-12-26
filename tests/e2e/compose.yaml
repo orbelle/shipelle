@@ -20,7 +20,7 @@ services:
       retries: 30
 
   server:
-    build:
+    build: &shipelle
       context: ../..
       dockerfile: Dockerfile
       args:
@@ -59,3 +59,32 @@ services:
       SHIPELLE_SERVER_REFRESH_GAP: 2s
     ports:
       - "127.0.0.1:18080:8080"
+
+  smallest:
+    build: *shipelle
+    entrypoint: ["/shipelle-server"]
+    depends_on:
+      fakeazure:
+        condition: service_started
+    environment:
+      SHIPELLE_SERVER_VAULT_URL: http://fakeazure:8090/vault
+      SHIPELLE_SERVER_ENV: dev
+      AZURE_CLIENT_ID: mi-client
+      SHIPELLE_SERVER_SUBSCRIPTION: e2e-sub
+      SHIPELLE_SERVER_RESOURCE_GROUP: dev-e2e-rg
+      SHIPELLE_SERVER_PUBLIC_URL: http://127.0.0.1:18081
+      SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN: example.com
+      SHIPELLE_SERVER_REGISTRY: exampleregistry.azurecr.io
+      SHIPELLE_SERVER_CLERK_ISSUER: http://fakeazure:8090/clerk
+      SHIPELLE_SERVER_CLERK_CLI_CLIENT_ID: shipelle_cli_e2e
+      SHIPELLE_SERVER_CLERK_DASHBOARD_CLIENT_ID: shipelle_dashboard_e2e
+      SHIPELLE_WILDCARD_CERTIFICATE_ID: /subscriptions/e2e-sub/resourceGroups/dev-e2e-rg/providers/Microsoft.App/managedEnvironments/dev-e2e-cae/certificates/e2e-wildcard
+      SHIPELLE_SERVER_DEPLOYERS: admin@example.com=admin
+      CONTAINER_APP_NAME: shipelle
+      IDENTITY_ENDPOINT: http://fakeazure:8090/msi
+      IDENTITY_HEADER: e2e-identity-header
+      SHIPELLE_SERVER_ARM_URL: http://fakeazure:8090/arm
+      SHIPELLE_SERVER_REGISTRY_URL: http://fakeazure:8090/acr
+      SHIPELLE_SERVER_LOGS_URL: http://fakeazure:8090/logs
+    ports:
+      - "127.0.0.1:18081:8080"

@@ -210,6 +210,8 @@ const e2eAgentKey = "e2e0a9e47c3b51d6f8a2c4e6b8d0f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e
 const (
 	envsPath  = "/arm/subscriptions/e2e-sub/resourceGroups/dev-e2e-rg/providers/Microsoft.App/managedEnvironments"
 	workspace = "00000000-0000-0000-0000-00000000e2e0"
+
+	postgresServers = "/arm/subscriptions/e2e-sub/resourceGroups/dev-e2e-rg/providers/Microsoft.DBforPostgreSQL/flexibleServers"
 )
 
 func appJSON(name string, app *appState, latestReady string) map[string]any {
@@ -341,6 +343,14 @@ func (a *arm) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		e2eRegistry.serve(w, r)
+		return
+	}
+	if r.Method == http.MethodGet && r.URL.Path == postgresServers {
+		if r.URL.Query().Get("api-version") != "2024-08-01" {
+			writeJSON(w, 400, map[string]any{"error": map[string]string{"code": "MissingApiVersion"}})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"value": []any{}})
 		return
 	}
 	if r.URL.Query().Get("api-version") != "2024-03-01" {
@@ -641,7 +651,9 @@ func main() {
 		}
 		_, _ = w.Write([]byte(val))
 	})
-	log.Fatal(http.ListenAndServe(":8090", mux))
+	writes := &writeCounter{next: mux}
+	mux.HandleFunc("GET /debug/writes", writes.debug)
+	log.Fatal(http.ListenAndServe(":8090", writes))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
