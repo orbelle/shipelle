@@ -28,6 +28,7 @@ type fakeARM struct {
 	apps   map[string]bool
 	srv    *httptest.Server
 	delete int
+	image  string
 
 	provisioning string
 	opStatus     []string
@@ -39,7 +40,7 @@ type fakeARM struct {
 }
 
 func newFakeARM(t *testing.T) *fakeARM {
-	f := &fakeARM{apps: map[string]bool{"web": true}, suffixes: map[string]bool{"r2": true}}
+	f := &fakeARM{apps: map[string]bool{"web": true}, image: "reg.azurecr.io/shipelle:v0.1.37", suffixes: map[string]bool{"r2": true}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -78,7 +79,7 @@ func newFakeARM(t *testing.T) *fakeARM {
 		case r.Method == "GET" && rel == app && f.provisioning != "":
 			_, _ = w.Write([]byte(`{"tags":{"ManagedBy":"shipelle"},"properties":{"provisioningState":"` + f.provisioning + `","template":{"scale":{"minReplicas":0,"maxReplicas":2},"containers":[{"name":"web","image":"reg.azurecr.io/web:v1"}]}}}`))
 		case r.Method == "GET" && rel == app:
-			_, _ = w.Write([]byte(`{"tags":{"ManagedBy":"shipelle"},"identity":{"type":"UserAssigned","userAssignedIdentities":{"/subscriptions/p/resourcegroups/acr-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pull":{"clientId":"pull-client","principalId":"pull-principal"}}},"properties":{"configuration":{"registries":[{"server":"reg.azurecr.io","identity":"/subscriptions/p/resourceGroups/acr-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pull","passwordSecretRef":"","username":""}]},"template":{"containers":[{"name":"shipelle","image":"reg.azurecr.io/shipelle:v0.1.37","command":["/shipelle-server"],"env":[{"name":"SHIPELLE_SERVER_ENV","value":"dev"}]},{"name":"side","image":"reg.azurecr.io/side:v1"}]}}}`))
+			_, _ = w.Write([]byte(`{"tags":{"ManagedBy":"shipelle"},"identity":{"type":"UserAssigned","userAssignedIdentities":{"/subscriptions/p/resourcegroups/acr-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pull":{"clientId":"pull-client","principalId":"pull-principal"}}},"properties":{"configuration":{"registries":[{"server":"reg.azurecr.io","identity":"/subscriptions/p/resourceGroups/acr-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pull","passwordSecretRef":"","username":""}]},"template":{"containers":[{"name":"shipelle","image":"` + f.image + `","command":["/shipelle-server"],"env":[{"name":"SHIPELLE_SERVER_ENV","value":"dev"}]},{"name":"side","image":"reg.azurecr.io/side:v1"}]}}}`))
 		case r.Method == "GET" && strings.HasSuffix(rel, "/revisions"):
 			_, _ = w.Write([]byte(`{"value":[{"name":"web--r1","properties":{"active":false}},{"name":"web--r2","properties":{"active":true}},{"name":"web--r3","properties":{"active":true}}]}`))
 		case r.Method == "PATCH" && len(f.opStatus) > 0:

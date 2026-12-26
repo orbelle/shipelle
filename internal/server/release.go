@@ -79,15 +79,21 @@ func (s *Server) release(w http.ResponseWriter, r *http.Request, caller Caller) 
 		fail(w, http.StatusBadGateway, "app "+s.Self+" names no pull identity for registry "+host+", so the shipelle server cannot tell whether "+to+" is there; nothing released")
 		return
 	}
-	if err := s.Images.Present(r.Context(), server, clientID, repo, body.Tag); err != nil {
+	digest, err := s.Images.Digest(r.Context(), server, clientID, repo, body.Tag)
+	if err != nil {
 		s.Log.Error("app.release refused", "caller", caller.Name, "app", s.Self, "to", to, "error", err.Error())
 		if errors.Is(err, errImageAbsent) {
 			fail(w, http.StatusConflict, "image "+to+" is not in the registry: its tag build has not pushed it; nothing released")
 			return
 		}
+		if errors.Is(err, errNoDigest) {
+			fail(w, http.StatusBadGateway, "image "+to+" cannot be pinned: "+err.Error()+"; nothing released")
+			return
+		}
 		fail(w, http.StatusBadGateway, "could not tell whether image "+to+" is in the registry ("+err.Error()+"); nothing released")
 		return
 	}
+	to += "@" + digest
 	containers[0]["image"] = to
 	patch := map[string]any{"properties": map[string]any{"template": map[string]any{"containers": containers}}}
 	status, err := s.ARM.Do(r.Context(), http.MethodPatch, appPath(s.Self), appsAPI, patch, nil)
