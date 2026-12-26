@@ -3,12 +3,10 @@ package release
 import (
 	"os"
 	"regexp"
-	"slices"
-	"strings"
 	"testing"
 )
 
-func TestCIRunsOnPushesToMainAndFresh(t *testing.T) {
+func TestCIRunsOnPushesToMainAlone(t *testing.T) {
 	b, err := os.ReadFile("../../.github/workflows/ci.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -17,10 +15,7 @@ func TestCIRunsOnPushesToMainAndFresh(t *testing.T) {
 	if m == nil {
 		t.Fatal("ci.yml names no branches under on.push")
 	}
-	branches := strings.Split(m[1], ", ")
-	for _, want := range []string{"main", "fresh"} {
-		if !slices.Contains(branches, want) {
-			t.Errorf("ci.yml does not run on a push to %s: %v", want, branches)
-		}
+	if m[1] != "main" {
+		t.Errorf("ci.yml runs on pushes to [%s], want [main]", m[1])
 	}
 }
