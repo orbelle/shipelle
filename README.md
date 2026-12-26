@@ -39,7 +39,7 @@ The server is the image `ghcr.io/orbelle/shipelle`, run as `/shipelle-server` on
 
 ## How releases are published
 
-Each release is a `vX.Y.Z` tag on the branch `fresh`, which releases are published from. The tag runs `.github/workflows/image.yml`, which builds the image for linux/amd64, publishes it as `ghcr.io/orbelle/shipelle:vX.Y.Z`, and creates the GitHub release `vX.Y.Z`. The release notes start with the line `image: ghcr.io/orbelle/shipelle:vX.Y.Z@sha256:<digest>`, followed by the version's section of [docs/releases.md](docs/releases.md); without that section in the tagged commit, nothing is published. The asset `image.json` holds the image, tag and digest. Install a release by its digest, never by its tag alone. A tag is published once; there is no `latest` tag.
+Each release is a `vX.Y.Z` tag on the branch `main`, which releases are published from. The tag runs `.github/workflows/image.yml`, which builds the image for linux/amd64, publishes it as `ghcr.io/orbelle/shipelle:vX.Y.Z`, and creates the GitHub release `vX.Y.Z`. The release notes start with the line `image: ghcr.io/orbelle/shipelle:vX.Y.Z@sha256:<digest>`, followed by the version's section of [docs/releases.md](docs/releases.md); without that section in the tagged commit, nothing is published. The asset `image.json` holds the image, tag and digest. Install a release by its digest, never by its tag alone. A tag is published once; there is no `latest` tag.
 
 The image carries the CLI for every platform, so a server serves the CLI of its own version at `/download/`, with earlier versions at `/download/v<version>/`. No other channel publishes the CLI.
 

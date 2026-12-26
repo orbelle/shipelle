@@ -136,14 +136,32 @@ func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	}
 }
 
-func TestDocsSayReleasesAreOnFresh(t *testing.T) {
+func TestDocsSayReleasesAreOnMain(t *testing.T) {
 	for _, path := range []string{"README.md", "docs/SPEC.md"} {
 		doc := strings.ReplaceAll(readDoc(t, path), "`", "")
-		if !strings.Contains(doc, "tag on the branch fresh, which releases are published from") {
-			t.Errorf("%s does not say that a release tag is on the branch fresh", path)
+		if !strings.Contains(doc, "tag on the branch main, which releases are published from") {
+			t.Errorf("%s does not say that a release tag is on the branch main", path)
 		}
-		if strings.Contains(doc, "tag on main") {
-			t.Errorf("%s says that a release tag is on main", path)
+	}
+}
+
+func TestNoTrackedFileNamesTheRenamedBranch(t *testing.T) {
+	list := exec.Command("git", "ls-files", "-z")
+	list.Dir = filepath.Join("..", "..")
+	out, err := list.Output()
+	if err != nil {
+		t.Fatalf("git ls-files: %v", err)
+	}
+	names := strings.Split(strings.Trim(string(out), "\x00"), "\x00")
+	if len(names) < 100 {
+		t.Fatalf("git ls-files lists only %d files", len(names))
+	}
+	renamed := regexp.MustCompile(`(?i)\b(?:origin|heads)/fresh\b|\bfresh\W+branch|\bbranch(?:es)?\b[^.]*\bfresh\b`)
+	for _, name := range names {
+		for i, line := range strings.Split(readDoc(t, name), "\n") {
+			if renamed.MatchString(line) {
+				t.Errorf("%s:%d names the renamed branch: %s", name, i+1, strings.TrimSpace(line))
+			}
 		}
 	}
 }
