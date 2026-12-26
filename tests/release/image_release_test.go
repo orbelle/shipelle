@@ -12,6 +12,8 @@ import (
 
 const script = "../../scripts/image-release.sh"
 
+const releases = "testdata/releases.md"
+
 const workflow = "../../.github/workflows/image.yml"
 
 var digest = "sha256:" + strings.Repeat("0123456789abcdef", 4)
@@ -23,7 +25,7 @@ func notes(t *testing.T, args ...string) (string, error) {
 	}
 	dir := t.TempDir()
 	out := filepath.Join(dir, "release")
-	if _, err := exec.Command("bash", append([]string{script}, append(args, out)...)...).Output(); err != nil {
+	if _, err := exec.Command("bash", append([]string{script}, append(args, releases, out)...)...).Output(); err != nil {
 		if _, serr := os.Stat(out); serr == nil {
 			t.Errorf("%q: wrote %s on a refusal", args, out)
 		}
@@ -59,11 +61,11 @@ func TestNotesCarryTheReleaseLine(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", image, err)
 		}
-		want := "image: " + image + ":v0.1.139@" + digest + "\n"
+		want := "image: " + image + ":v0.1.139@" + digest + "\n\n## v0.1.139\n\n### Settings\n\n- New: `ONE`.\n"
 		if out != want {
 			t.Errorf("notes are %q, want %q", out, want)
 		}
-		if !regexp.MustCompile(`^image: ghcr\.io/[a-z0-9-]+/[a-z0-9._-]+:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}\n$`).MatchString(out) {
+		if !regexp.MustCompile(`^image: ghcr\.io/[a-z0-9-]+/[a-z0-9._-]+:v[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}\n`).MatchString(out) {
 			t.Errorf("notes %q do not hold the contract's release line", out)
 		}
 	}
@@ -82,6 +84,7 @@ func TestNotesRefuseWhatTheContractDoesNot(t *testing.T) {
 		"short digest":     {"v0.1.139", "ghcr.io/orbelle/shipelle", "sha256:abc"},
 		"upper digest":     {"v0.1.139", "ghcr.io/orbelle/shipelle", strings.ToUpper(digest)},
 		"no digest prefix": {"v0.1.139", "ghcr.io/orbelle/shipelle", strings.TrimPrefix(digest, "sha256:")},
+		"no section":       {"v0.1.13", "ghcr.io/orbelle/shipelle", digest},
 		"missing argument": {"v0.1.139", "ghcr.io/orbelle/shipelle"},
 	}
 	for name, args := range cases {
