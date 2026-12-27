@@ -4,6 +4,34 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+## v0.5.0
+
+### Settings
+
+- New: `SHIPELLE_SERVER_SANDBOX_GROUPS`, optional. It names the Azure sandbox groups of the environment, comma-separated, each as `<region>/<sandbox group>`. `shipelle apps` and the Apps page of the dashboard then show their sandboxes beside the apps. The server does not start with an entry it cannot read.
+- New: `SHIPELLE_SERVER_SANDBOX_URL`, optional. It replaces the address at which the server reads the sandboxes of every group. Without it, the server uses Azure's address for the region of each group. It does nothing while `SHIPELLE_SERVER_SANDBOX_GROUPS` is unset.
+- An install that sets neither behaves as before. [settings.md](settings.md#sandboxes) says more about both.
+- Changed: with groups set, the list of `shipelle apps --json` also holds an entry with `"kind": "sandbox"` for each sandbox, and one with `"kind": "unreadSandboxGroup"` for each group that could not be read. An app has no `kind`. A script that reads the list has to skip those entries.
+- Removed: nothing.
+
+This version only shows sandboxes: it creates, stops and removes none, and refuses a command that changes an app when it is given a sandbox's id. Azure offers the interface that shipelle reads them from as a preview, so it may change. Shipelle has been tested against a stand-in for Azure, and not yet against a real sandbox group.
+
+### Rights and resources
+
+Only when you set `SHIPELLE_SERVER_SANDBOX_GROUPS`; otherwise there is nothing to add or change.
+
+- New: the custom role Sandbox reader, with no actions and the one data action `Microsoft.App/sandboxGroups/sandboxes/read`. Assign it to the server's identity on each group that the setting names. [install.md](install.md#3-the-servers-rights) lists it with the other rights.
+- The built-in role Container Apps SandboxGroup Data Owner works in its place, but it permits more than is needed: also creating, deleting and running commands in sandboxes.
+- The groups are your own, in the resource group of the environment. Shipelle makes none.
+
+### Going back to v0.4.0
+
+- v0.4.0 ignores `SHIPELLE_SERVER_SANDBOX_GROUPS` and `SHIPELLE_SERVER_SANDBOX_URL`, and starts with them set. They can stay for the next update.
+- `shipelle apps` and the dashboard no longer show sandboxes. The sandboxes themselves are not touched.
+- v0.4.0 does not know a sandbox's id, and treats it as the name of an app.
+- v0.4.0 does not use the role Sandbox reader. You can remove it from the groups.
+- No app, secret or other data is lost.
+
 ## v0.4.0
 
 ### Settings

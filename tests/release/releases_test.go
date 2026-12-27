@@ -136,6 +136,48 @@ func TestV040SaysWhatChangedSinceV030(t *testing.T) {
 	}
 }
 
+func TestV050SaysWhatChangedSinceV040(t *testing.T) {
+	body := versionSections(t)["v0.5.0"]
+	settings, rest, ok := strings.Cut(body, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatalf("v0.5.0 does not say which rights and resources change: %q", body)
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.4.0\n")
+	if !ok {
+		t.Fatalf("v0.5.0 does not say what going back to v0.4.0 loses: %q", body)
+	}
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the settings of v0.5.0", settings, []string{
+			"- New: `SHIPELLE_SERVER_SANDBOX_GROUPS`, optional.",
+			"- New: `SHIPELLE_SERVER_SANDBOX_URL`, optional.",
+			"An install that sets neither behaves as before.",
+			"This version only shows sandboxes: it creates, stops and removes none",
+			"Azure offers the interface that shipelle reads them from as a preview",
+			"tested against a stand-in for Azure, and not yet against a real sandbox group",
+		}},
+		{"the rights and resources of v0.5.0", rights, []string{
+			"Only when you set `SHIPELLE_SERVER_SANDBOX_GROUPS`; otherwise there is nothing to add or change.",
+			"the custom role Sandbox reader, with no actions and the one data action `Microsoft.App/sandboxGroups/sandboxes/read`",
+			"on each group that the setting names",
+			"The built-in role Container Apps SandboxGroup Data Owner works in its place, but it permits more than is needed",
+		}},
+		{"going back to v0.4.0", back, []string{
+			"v0.4.0 ignores `SHIPELLE_SERVER_SANDBOX_GROUPS` and `SHIPELLE_SERVER_SANDBOX_URL`, and starts with them set.",
+			"`shipelle apps` and the dashboard no longer show sandboxes.",
+			"No app, secret or other data is lost.",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+}
+
 func TestWorkflowRefusesATagWithoutASectionBeforeItBuilds(t *testing.T) {
 	y := readWorkflow(t)
 	m := regexp.MustCompile(`(?m)^        run: (workflow/scripts/release-section\.sh .*)$`).FindStringSubmatchIndex(y)
