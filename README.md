@@ -39,7 +39,20 @@ The server is the image `ghcr.io/orbelle/shipelle`, run as `/shipelle-server` on
 
 ## How releases are published
 
-Each release is a `vX.Y.Z` tag on the branch `main`, which releases are published from. The tag runs `.github/workflows/image.yml`, which builds the image for linux/amd64, publishes it as `ghcr.io/orbelle/shipelle:vX.Y.Z`, and creates the GitHub release `vX.Y.Z`. The release notes start with the line `image: ghcr.io/orbelle/shipelle:vX.Y.Z@sha256:<digest>`, followed by the version's section of [docs/releases.md](docs/releases.md); without that section in the tagged commit, nothing is published. The asset `image.json` holds the image, tag and digest. Install a release by its digest, never by its tag alone. A tag is published once; there is no `latest` tag.
+Each release is a `vX.Y.Z` tag on the branch `main`, which releases are published from, and one image, `ghcr.io/orbelle/shipelle:vX.Y.Z`. The version is the section at the top of [docs/releases.md](docs/releases.md) in the released commit; without one, nothing is built or published. The image is built on a machine, and GitHub builds nothing. Pushing a branch or a tag publishes nothing.
+
+```sh
+scripts/release/build.sh <commit>
+scripts/release/publish.sh <commit>
+```
+
+`build.sh` builds the image for linux/amd64 from that commit alone, and keeps the archive, its sha256 and its digest in `~/.cache/shipelle-release/<commit>` (under `XDG_CACHE_HOME` when that is set). A build that stopped halfway is never used.
+
+`publish.sh` makes a draft release at the commit, uploads the archive and starts `.github/workflows/image.yml`. The workflow checks the sha256 and digest of the archive and pushes the image to ghcr.io with the token of its own run, so the machine needs no right to the registry. When the workflow has succeeded, `publish.sh` makes the release public, which sets the tag. If it stops at any point, run it again and it goes on from there. It refuses a tag, a draft, a public release or a pushed image that is of another commit or build, and never replaces a public release or a pushed image.
+
+The machine needs `git`, `jq`, `gh` signed in with write access to the repository, and Docker with buildx and the containerd image store, which can write an OCI archive. Its clone has this repository as `origin`. In a fork, set `GH_REPO=<owner>/<repository>` for both scripts.
+
+The release notes start with the line `image: ghcr.io/orbelle/shipelle:vX.Y.Z@sha256:<digest>`, followed by the version's section of docs/releases.md. The asset `image.json` holds the image, tag and digest; the archive stays beside it. Install a release by its digest, never by its tag alone. A tag is published once; there is no `latest` tag.
 
 The image carries the CLI for every platform, so a server serves the CLI of its own version at `/download/`, with earlier versions at `/download/v<version>/`. No other channel publishes the CLI.
 

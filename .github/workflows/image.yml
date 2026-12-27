@@ -1,12 +1,19 @@
 name: image
+run-name: image ${{ inputs.tag }} ${{ inputs.sha256 }}
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       tag:
-        description: An existing release tag vX.Y.Z to publish
+        description: The version vX.Y.Z of the draft release, given by scripts/release/publish.sh
+        required: true
+        type: string
+      sha256:
+        description: The sha256 of the archive in the draft
+        required: true
+        type: string
+      digest:
+        description: The digest of the image in the archive
         required: true
         type: string
 
@@ -15,75 +22,22 @@ permissions:
   packages: write
 
 concurrency:
-  group: image-${{ inputs.tag || github.ref }}
+  group: image-${{ inputs.tag }}
   cancel-in-progress: false
 
 jobs:
-  image:
+  push:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    env:
-      REF: ${{ github.ref }}
-      INPUT_TAG: ${{ inputs.tag }}
-      EVENT: ${{ github.event_name }}
-      REPO: ${{ github.repository }}
-      ACTOR: ${{ github.actor }}
     steps:
-      - name: version
-        run: |
-          set -euo pipefail
-          if [ "$EVENT" = workflow_dispatch ]; then tag=$INPUT_TAG; else tag=${REF#refs/tags/}; [ "refs/tags/$tag" = "$REF" ] || tag=$REF; fi
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $tag; only vX.Y.Z publishes an image" >&2; exit 1; }
-          echo "IMAGE=ghcr.io/${REPO,,}" >> "$GITHUB_ENV"
-          echo "VERSION=$tag" >> "$GITHUB_ENV"
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
         with:
-          path: workflow
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
-        with:
-          ref: refs/tags/${{ env.VERSION }}
-          path: src
-      - name: commit
-        run: echo "SHA=$(git -C src rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: refuse a tag that docs/releases.md has no section for
-        run: workflow/scripts/release-section.sh "$VERSION" src/docs/releases.md
-      - name: sign in to ghcr.io
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
-      - name: refuse a tag the registry already holds
-        run: |
-          set -euo pipefail
-          if out=$(docker manifest inspect "$IMAGE:$VERSION" 2>&1); then
-            echo "$IMAGE:$VERSION already exists; a release tag is never published twice" >&2
-            exit 1
-          fi
-          case "$out" in
-            *"manifest unknown"*|*"no such manifest"*|*"not found"*) echo "$IMAGE:$VERSION is new" ;;
-            *) echo "could not tell whether $IMAGE:$VERSION exists, so nothing is published: $out" >&2; exit 1 ;;
-          esac
-      - name: build
-        run: |
-          set -euo pipefail
-          docker build --platform linux/amd64 \
-            --build-arg "VERSION=$VERSION" --build-arg "COMMIT=$SHA" \
-            --label "org.opencontainers.image.source=https://github.com/$REPO" \
-            --label "org.opencontainers.image.version=$VERSION" \
-            --label "org.opencontainers.image.revision=$SHA" \
-            -t "$IMAGE:$VERSION" src
-      - name: push
-        run: |
-          set -euo pipefail
-          docker push "$IMAGE:$VERSION"
-          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r '.digest')
-          echo "published $IMAGE:$VERSION@$digest"
-          echo "DIGEST=$digest" >> "$GITHUB_ENV"
-      - name: release notes
-        run: workflow/scripts/image-release.sh "$VERSION" "$IMAGE" "$DIGEST" src/docs/releases.md "$RUNNER_TEMP/release"
-      - name: release
+          persist-credentials: false
+      - name: push the image of the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$VERSION" --repo "$REPO" --verify-tag --title "$VERSION" --notes-file "$RUNNER_TEMP/release/notes.md" "$RUNNER_TEMP/release/image.json"
-      - name: sign out of ghcr.io
-        if: always()
-        run: docker logout ghcr.io
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          SHA256: ${{ inputs.sha256 }}
+          DIGEST: ${{ inputs.digest }}
+        run: scripts/release/push.sh "$TAG" "$SHA256" "$DIGEST"

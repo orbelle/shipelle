@@ -6,5 +6,5 @@ tag=$1
 file=$2
 
 section=$(awk -v heading="## $tag" '/^## /{on = $0 == heading; if (on) found = 1} on; END {exit !found}' "$file") ||
-  { echo "docs/releases.md has no section \"## $tag\"; add it to the commit that is tagged" >&2; exit 1; }
+  { echo "docs/releases.md has no section \"## $tag\"; add it to the commit that is released" >&2; exit 1; }
 printf '%s\n' "$section"

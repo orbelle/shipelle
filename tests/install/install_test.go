@@ -314,8 +314,8 @@ func TestImageBuildsShipelleThroughBuildShipelle(t *testing.T) {
 	if c, err := os.ReadFile("../e2e/compose.yaml"); err != nil || !strings.Contains(string(c), "ARCHIVE_FROM: \"\"") {
 		t.Errorf("tests/e2e/compose.yaml does not turn the archive off: %v", err)
 	}
-	if img, err := os.ReadFile("../../.github/workflows/image.yml"); err != nil || strings.Contains(string(img), "ARCHIVE_") {
-		t.Errorf(".github/workflows/image.yml must keep the archive defaults: %v", err)
+	if img, err := os.ReadFile("../../scripts/release/build.sh"); err != nil || strings.Contains(string(img), "ARCHIVE_") {
+		t.Errorf("scripts/release/build.sh must keep the archive defaults: %v", err)
 	}
 }
 

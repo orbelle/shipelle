@@ -245,57 +245,6 @@ func TestV060SaysWhatChangedSinceV050(t *testing.T) {
 	}
 }
 
-func TestWorkflowRefusesATagWithoutASectionBeforeItBuilds(t *testing.T) {
-	y := readWorkflow(t)
-	m := regexp.MustCompile(`(?m)^        run: (workflow/scripts/release-section\.sh .*)$`).FindStringSubmatchIndex(y)
-	if m == nil {
-		t.Fatal("image.yml does not check for the section")
-	}
-	for _, later := range []string{"docker login", "docker build", "docker push", "gh release create"} {
-		if i := strings.Index(y, later); i < m[0] {
-			t.Errorf("image.yml runs %q before it checks for the section, or never", later)
-		}
-	}
-	if _, err := exec.LookPath("bash"); err != nil {
-		t.Skip("bash not installed")
-	}
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	section, err := os.ReadFile(releases)
-	if err != nil {
-		t.Fatal(err)
-	}
-	check := func(version string, held bool) (string, error) {
-		dir := t.TempDir()
-		if err := os.Symlink(root, filepath.Join(dir, "workflow")); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.MkdirAll(filepath.Join(dir, "src", "docs"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if held {
-			if err := os.WriteFile(filepath.Join(dir, "src", "docs", "releases.md"), section, 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		cmd := exec.Command("bash", "-e", "-c", y[m[2]:m[3]])
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "VERSION="+version)
-		out, err := cmd.CombinedOutput()
-		return string(out), err
-	}
-	if out, err := check("v0.1.139", true); err != nil {
-		t.Errorf("a tag with a section is refused: %v %s", err, out)
-	}
-	for version, held := range map[string]bool{"v0.1.13": true, "v0.1.141": true, "v0.1.139": false} {
-		if out, err := check(version, held); err == nil || !strings.Contains(out, `docs/releases.md has no section "## `+version+`"`) {
-			t.Errorf("%s without a section: %v %q", version, err, out)
-		}
-	}
-}
-
 func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	for _, path := range []string{"docs/install.md", "docs/SPEC.md"} {
 		doc := readDoc(t, path)

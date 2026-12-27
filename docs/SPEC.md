@@ -117,6 +117,7 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 ## Release and update
 
 - A release is one version tag on the branch main, which releases are published from, and one image, published once and installed by digest.
+- The image is built on a machine, from the released commit alone. GitHub builds nothing: it takes the archive, checks it and pushes it, and the release is made public only after that.
 - Each version has a section in [releases.md](releases.md) that names the settings, rights and resources that changed, and what going back to the version before it loses. A version without one is not published. The release notes hold the image line and then that section.
 - An environment moves to a new version by changing its digest, or by shipelle release within the repository it already runs, which sets the tag and its digest. A version that does not become healthy does not take over.
 - Going back one version is supported, unless the section of the newer version in releases.md says otherwise. Going back further is not promised.
