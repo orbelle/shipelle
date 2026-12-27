@@ -252,6 +252,7 @@ type destroyResult struct {
 	Repo    string
 	Tokens  []string
 	Volumes []string
+	Sandbox []string
 }
 
 type confirmError struct {
@@ -285,6 +286,14 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	if err != nil && !gone {
 		return destroyResult{}, err
 	}
+	boxes := []string{}
+	if gone || status == http.StatusNoContent {
+		var berr error
+		if boxes, berr = s.destroySandbox(ctx, app); berr != nil {
+			return destroyResult{}, berr
+		}
+		gone = gone && len(boxes) == 0
+	}
 	if private {
 		if err := s.dropCallback(ctx, app, existing.environment()); err != nil {
 			s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "sign-in callback removal", "error", err.Error())
@@ -302,8 +311,8 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	if gone && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && rerr == nil && len(revoked) == 0 && terr == nil && len(vols) == 0 && verr == nil {
 		return destroyResult{}, err
 	}
-	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols)
-	res := destroyResult{Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols}
+	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes)
+	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols}
 	var problems []string
 	if serr != nil {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "secrets removal", "secretsLeft", left, "error", serr.Error())
@@ -362,7 +371,7 @@ func (s *Server) destroy(w http.ResponseWriter, r *http.Request, caller Caller) 
 	if res.Gone {
 		st = "gone"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"app": app, "destroyed": true, "state": st, "secretsRemoved": res.Secrets, "repositoryRemoved": res.Repo, "tokensRevoked": res.Tokens, "volumesRemoved": res.Volumes})
+	writeJSON(w, http.StatusOK, map[string]any{"app": app, "destroyed": true, "state": st, "secretsRemoved": res.Secrets, "repositoryRemoved": res.Repo, "tokensRevoked": res.Tokens, "volumesRemoved": res.Volumes, "sandboxRemoved": res.Sandbox})
 }
 
 func (s *Server) dropAppSecrets(ctx context.Context, app string) (removed, left []string, err error) {

@@ -2,14 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:example:shipelle:app:v1",
   "title": "shipelle app configuration (deploy/app.toml), version 1",
-  "description": "One app's container app configuration, read by shipelle. [env.<name>] overrides the base for that environment.",
+  "description": "One app's configuration, read by shipelle: the same image runs as a container app or, with type sandbox, as an Azure sandbox. A sandbox takes version, name, type, image, cpu, memory, secrets, vars, tags and sandbox; every other setting is refused for it. [env.<name>] overrides the base for that environment.",
   "type": "object",
   "required": [
     "version",
     "name",
-    "image",
-    "port",
-    "health"
+    "image"
   ],
   "additionalProperties": false,
   "properties": {
@@ -18,6 +16,12 @@
     },
     "name": {
       "$ref": "#/$defs/name"
+    },
+    "type": {
+      "$ref": "#/$defs/type"
+    },
+    "sandbox": {
+      "$ref": "#/$defs/sandbox"
     },
     "image": {
       "$ref": "#/$defs/image"
@@ -87,8 +91,27 @@
   "$defs": {
     "name": {
       "type": "string",
-      "description": "The container app's name.",
+      "description": "The app's name. A container app has it as its name; a sandbox carries it in the label shipelle-app.",
       "pattern": "^[a-z][a-z0-9-]{0,30}[a-z0-9]$"
+    },
+    "type": {
+      "description": "What the image runs as: container (an Azure container app) or sandbox (an Azure sandbox in the environment's sandbox group). Default: container.",
+      "enum": [
+        "container",
+        "sandbox"
+      ]
+    },
+    "sandbox": {
+      "type": "object",
+      "description": "Settings that only type sandbox has.",
+      "additionalProperties": false,
+      "properties": {
+        "suspend_after": {
+          "type": "string",
+          "description": "Suspend the sandbox after this time without incoming traffic, a command, a shell or a file operation, such as 90s, 30m or 2h. Work inside the sandbox does not count. Default: it is never suspended.",
+          "pattern": "^[1-9][0-9]{0,4}[smh]$"
+        }
+      }
     },
     "image": {
       "type": "string",
@@ -97,25 +120,25 @@
     },
     "port": {
       "type": "integer",
-      "description": "The port the app serves on.",
+      "description": "The port the app serves on. A container app needs it; refused for a sandbox.",
       "minimum": 1,
       "maximum": 65535
     },
     "health": {
       "type": "string",
-      "description": "The HTTP path the startup and readiness probes call.",
+      "description": "The HTTP path the startup and readiness probes call. A container app needs it; refused for a sandbox.",
       "pattern": "^/"
     },
     "cpu": {
       "type": "number",
-      "description": "vCPU per replica.",
+      "description": "vCPU per replica, at most 4, or the cores of a sandbox, at most 16. Default: 0.5.",
       "minimum": 0.25,
-      "maximum": 4,
+      "maximum": 16,
       "multipleOf": 0.25
     },
     "memory": {
       "type": "string",
-      "description": "Memory per replica, in Gi.",
+      "description": "Memory per replica or of the sandbox, in Gi. Default: 2Gi for each vCPU.",
       "pattern": "^[0-9]+(\\.[0-9]+)?Gi$"
     },
     "scale": {
@@ -151,7 +174,7 @@
     },
     "secrets": {
       "type": "array",
-      "description": "Optional. Secret names also mounted as files in /mnt/secrets; each is read from the environment's vault as <name>--<secret>. Every secret of the app is an environment variable without being declared.",
+      "description": "Optional. Secret names also mounted as files in /mnt/secrets; each is read from the environment's vault as <name>--<secret>. Every secret of the app is an environment variable without being declared. A sandbox has the variables only, no files.",
       "uniqueItems": true,
       "items": {
         "type": "string",
@@ -247,7 +270,7 @@
     },
     "tags": {
       "type": "object",
-      "description": "The app's own key:value tags, such as group = \"acme\": shipelle deploy writes them to the app, the Apps list and shipelle apps show them beside the tags shipelle computes (active, access, health, protected), and a filter such as group:acme lists the apps that carry it. Lowercase; at most 10. A deploy without a tag removes it.",
+      "description": "The app's own key:value tags (labels, on a sandbox, where shipelle- may not start a key), such as group = \"acme\": shipelle deploy writes them to the app, the Apps list and shipelle apps show them beside the tags shipelle computes (active, access, health, protected), and a filter such as group:acme lists the apps that carry it. Lowercase; at most 10. A deploy without a tag removes it.",
       "maxProperties": 10,
       "propertyNames": {
         "pattern": "^[a-z][a-z0-9-]{0,30}$"
@@ -271,6 +294,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "type": {
+          "$ref": "#/$defs/type"
+        },
+        "sandbox": {
+          "$ref": "#/$defs/sandbox"
+        },
         "image": {
           "$ref": "#/$defs/image"
         },

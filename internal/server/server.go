@@ -143,7 +143,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/apps/{app}/restart", s.kicks("api:restart", s.deployer(s.restart)))
 	mux.HandleFunc("POST /v1/apps/{app}/stop", s.kicks("api:stop", s.deployer(s.power("stop"))))
 	mux.HandleFunc("POST /v1/apps/{app}/start", s.kicks("api:start", s.deployer(s.power("start"))))
-	mux.HandleFunc("DELETE /v1/apps/{app}", s.kicks("api:destroy", s.deployer(s.destroy)))
+	mux.HandleFunc("DELETE /v1/apps/{app}", s.kicks("api:destroy", s.deployer(slow(s.destroy))))
 	mux.HandleFunc("GET /v1/apps/{app}/exec", s.deployer(s.exec))
 	mux.HandleFunc("GET /v1/apps/{app}/volumes", s.reader(s.listVolumes))
 	mux.HandleFunc("POST /v1/apps/{app}/volumes", s.kicks("api:volumes.create", s.deployer(s.createVolume)))

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/BurntSushi/toml"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -24,6 +25,14 @@ import (
 var Schema []byte
 
 const File = "deploy/app.toml"
+
+const (
+	TypeContainer = "container"
+	TypeSandbox   = "sandbox"
+
+	SandboxTagPrefix = "shipelle-"
+	maxContainerCPU  = 4
+)
 
 const (
 	Public   = "public"
@@ -61,12 +70,18 @@ type Deploy struct {
 	ReleaseCommand []string `json:"release_command,omitempty"`
 }
 
+type Sandbox struct {
+	SuspendAfter string `json:"suspend_after,omitempty"`
+}
+
 type Config struct {
+	Type       string            `json:"type,omitempty"`
+	Sandbox    *Sandbox          `json:"sandbox,omitempty"`
 	Version    int               `json:"version"`
 	Name       string            `json:"name"`
 	Image      string            `json:"image"`
-	Port       int               `json:"port"`
-	Health     string            `json:"health"`
+	Port       int               `json:"port,omitempty"`
+	Health     string            `json:"health,omitempty"`
 	CPU        float64           `json:"cpu,omitempty"`
 	Memory     string            `json:"memory,omitempty"`
 	Scale      *Scale            `json:"scale,omitempty"`
@@ -85,6 +100,39 @@ type Config struct {
 }
 
 var ReservedTags = []string{"active", "access", "health", "protected", "order"}
+
+var containerOnly = []string{"port", "health", "scale", "access", "ingress", "database", "redis", "publish", "deploy", "ports", "mounts", "identities"}
+
+func (c Config) IsSandbox() bool { return c.Type == TypeSandbox }
+
+func (c Config) SuspendAfter() time.Duration {
+	if c.Sandbox == nil {
+		return 0
+	}
+	d, _ := time.ParseDuration(c.Sandbox.SuspendAfter)
+	return d
+}
+
+func checkType(merged map[string]any) Problems {
+	var p Problems
+	if merged["type"] == TypeSandbox {
+		for _, k := range containerOnly {
+			if _, named := merged[k]; named {
+				p = append(p, k+": only a container app has this setting: take it out for type sandbox")
+			}
+		}
+		return p
+	}
+	for _, k := range []string{"port", "health"} {
+		if _, named := merged[k]; !named {
+			p = append(p, k+": is missing, and a container app needs it")
+		}
+	}
+	if _, named := merged["sandbox"]; named {
+		p = append(p, "sandbox: only type sandbox has these settings: set type = \"sandbox\" or take them out")
+	}
+	return p
+}
 
 func (c Config) ReleaseCommand() []string {
 	if c.Deploy == nil {
@@ -173,6 +221,9 @@ func Parse(text, env string) (Config, error) {
 	if p := validate(sch, merged); p != nil {
 		return Config{}, p
 	}
+	if p := checkType(merged); p != nil {
+		return Config{}, p
+	}
 	var cfg Config
 	b, err := json.Marshal(merged)
 	if err != nil {
@@ -180,6 +231,9 @@ func Parse(text, env string) (Config, error) {
 	}
 	if err := json.Unmarshal(b, &cfg); err != nil {
 		return Config{}, err
+	}
+	if !cfg.IsSandbox() && cfg.CPU > maxContainerCPU {
+		return Config{}, Problems{fmt.Sprintf("cpu: %v is above %d, the most a container app has", cfg.CPU, maxContainerCPU)}
 	}
 	if cfg.Scale != nil && cfg.Scale.Max > 0 && cfg.Scale.Min > cfg.Scale.Max {
 		return Config{}, Problems{fmt.Sprintf("scale: min %d is above max %d", cfg.Scale.Min, cfg.Scale.Max)}
@@ -197,6 +251,11 @@ func Parse(text, env string) (Config, error) {
 	for _, k := range ReservedTags {
 		if _, ok := cfg.Tags[k]; ok {
 			return Config{}, Problems{fmt.Sprintf("tags: %s is a tag shipelle sets itself (or the filter's sort key): name the tag otherwise", k)}
+		}
+	}
+	for k := range cfg.Tags {
+		if cfg.IsSandbox() && strings.HasPrefix(k, SandboxTagPrefix) {
+			return Config{}, Problems{fmt.Sprintf("tags: %s starts with %s, which shipelle keeps for the labels it sets on a sandbox: name the tag otherwise", k, SandboxTagPrefix)}
 		}
 	}
 	if p := checkMounts(cfg.Mounts); p != nil {

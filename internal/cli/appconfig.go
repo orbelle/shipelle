@@ -73,8 +73,17 @@ func showConfig(d deps, args []string, stdout, stderr io.Writer) int {
 	row("env", orDash(name))
 	row("name", cfg.Name)
 	row("image", cfg.Image)
-	row("port", cfg.Port)
-	row("health", cfg.Health)
+	if cfg.IsSandbox() {
+		row("type", cfg.Type)
+		suspend := "never"
+		if d := cfg.SuspendAfter(); d > 0 {
+			suspend = "after " + cfg.Sandbox.SuspendAfter
+		}
+		row("suspend", suspend)
+	} else {
+		row("port", cfg.Port)
+		row("health", cfg.Health)
+	}
 	if cfg.CPU != 0 {
 		row("cpu", cfg.CPU)
 	}
@@ -84,7 +93,9 @@ func showConfig(d deps, args []string, stdout, stderr io.Writer) int {
 	if cfg.Scale != nil {
 		row("scale", fmt.Sprintf("%d-%d", cfg.Scale.Min, cfg.Scale.Max))
 	}
-	row("access", cfg.AccessType())
+	if !cfg.IsSandbox() {
+		row("access", cfg.AccessType())
+	}
 	if len(cfg.Secrets) > 0 {
 		row("secrets", strings.Join(cfg.Secrets, ", "))
 	}

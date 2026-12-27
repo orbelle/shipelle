@@ -12,10 +12,40 @@ shipelle status hello
 
 - `shipelle config` fails, naming the problem, if `deploy/app.toml` is not valid.
 - A secret named in the file's `secrets` list must be set before the deploy, or the deploy is refused with the missing names. `--stage` stores it without rolling a revision; the deploy gives it to the app.
-- `shipelle deploy --no-wait` returns once Azure has the request; `--timeout` bounds the wait.
+- `shipelle deploy --no-wait` returns once Azure has the request (not for a sandbox); `--timeout` bounds the wait.
 - A public or private app answers at `https://<app>.shipelle.example.com` (its own name under the environment's wildcard certificate) as soon as the deploy is healthy; `shipelle deploy` prints that URL. An internal app has none.
 - `shipelle status <app>` shows the revisions, which one serves, health and the URL; `shipelle logs <app>` shows what the app printed.
 - An app's database is never created by `shipelle deploy` (a `database` or `redis` in `deploy/app.toml` is refused). See "Databases, as fly mpg" below.
+
+## Sandboxes: the same image as an Azure sandbox
+
+An app runs as an Azure container app unless its file names the type `sandbox`. The same image then runs as an Azure sandbox, in the first sandbox group of the environment:
+
+```toml
+version = 1
+type = "sandbox"
+name = "worker"
+image = "worker"
+cpu = 4
+memory = "8Gi"
+
+[vars]
+QUEUE = "jobs"
+
+[sandbox]
+suspend_after = "30m"
+```
+
+- **Settings.** A sandbox has `version`, `name`, `type`, `image`, `cpu` (0.25 to 16 cores, default 0.5), `memory` (default 2Gi for each core), `secrets`, `vars`, `tags` and `[sandbox]`. `port`, `health`, `scale`, `access`, `ingress`, `database`, `redis`, `publish`, `[deploy]`, `[[ports]]`, `[[mounts]]` and `identities` are only for a container app: `shipelle config` and `shipelle deploy` refuse the file, name each one, and change nothing. `[sandbox]` is refused for a container app.
+- **One file for both.** `[env.<name>] type = "sandbox"` makes the app a sandbox in one environment only. Put the settings that only a container app has under the `[env.<name>]` of the environments where it is one.
+- **Suspending.** The sandbox is never suspended, unless `suspend_after` in `[sandbox]` gives a time such as `90s`, `30m` or `2h`. Azure then suspends it after that time without incoming traffic, a command, a shell or a file operation. A program that works or waits inside it does not count.
+- **The deploy.** `shipelle deploy` finds the digest of the tag, has Azure build a disk image from it, which takes a minute or more, and starts a sandbox. When the sandbox is running, the old one and its disk image are removed. When it does not come up within `--timeout`, it is removed, the old one stays, and the exit code is 1. Between the two, both run for a moment. `--no-wait` is refused, because the deploy is finished while `shipelle deploy` waits: if you stop it, the next deploy removes what it left.
+- **Running proves little.** Azure says that a sandbox is Running also when the program in it has ended, whatever its exit code, and shipelle cannot see the difference. Let the program report that it works.
+- **Secrets.** Every secret of the app is an environment variable, and there are no files in `/mnt/secrets`. A name in `secrets` must be set before the deploy. A changed secret reaches the sandbox with the next `shipelle deploy`: set it with `--stage`, because `shipelle secrets deploy` finds no container app to roll.
+- **Tags** are labels of the sandbox. A tag may not start with `shipelle-`: shipelle finds its own sandboxes by the labels `shipelle-env`, `shipelle-app` and `shipelle-revision`.
+- **What works on it.** `shipelle apps` lists it, and `shipelle destroy <app>` removes it with its disk images and the app's secrets. `status`, `logs`, `exec`, `stop`, `start`, `scale`, `restart`, `db attach` and the other commands for a running app answer that the app is not found.
+- **Changing the type.** An app is one or the other. A deploy that would change its type is refused until `shipelle destroy <app>` has removed it, which also removes its secrets.
+- The operator names the group in `SHIPELLE_SERVER_SANDBOX_GROUPS` and gives the server the rights for it. Without a group the deploy is refused and names that setting.
 
 ## Volumes, as fly [[mounts]]
 
