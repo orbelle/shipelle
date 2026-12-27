@@ -13,12 +13,14 @@ const (
 	sandboxAPIVersion = "2026-02-01-preview"
 )
 
+var sandboxClock = time.Now().UTC()
+
 func sandboxJSON(id, state, name string, age time.Duration) map[string]any {
 	return map[string]any{
 		"id": id, "state": state, "labels": map[string]string{"name": name},
 		"sourcesRef": map[string]any{"diskImage": map[string]any{"id": "e2e-image", "isPublic": false}},
 		"resources":  map[string]string{"cpu": "4000m", "memory": "8192Mi", "disk": "81920Mi"},
-		"ports":      []any{}, "createdAt": time.Now().UTC().Add(-age).Format("2006-01-02T15:04:05.000000-07:00"),
+		"ports":      []any{}, "createdAt": sandboxClock.Add(-age).Format("2006-01-02T15:04:05.000000-07:00"),
 		"region": "westeurope", "osType": "Linux",
 	}
 }
