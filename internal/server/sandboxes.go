@@ -50,5 +50,5 @@ func (s *Server) sandboxRefusal(ctx context.Context, app string) string {
 	if group == "" {
 		return ""
 	}
-	return app + " is a sandbox in group " + group + ", not an app: shipelle shows sandboxes and changes none"
+	return app + " is a sandbox in group " + group + ", not an app: shipelle changes only a sandbox that it deployed, by the name of its app"
 }

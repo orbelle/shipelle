@@ -52,7 +52,8 @@ Leave out what you do not want. The server starts without it and refuses only th
 | `shipelle storage` and `shipelle volumes` | Storage account, StorageV2 | Any redundancy. Reachable from the Container Apps environment and by whoever holds a bucket's key, shared key access on, public blob access off, TLS 1.2, and soft delete for blobs, containers and shares. Shared keys are needed because Azure Files mounts and bucket keys depend on them |
 | Private apps, which is the default access for an app | Entra application | See [Entra](#4-entra) |
 | `<app>.<domain>` addresses | Wildcard certificate on the Container Apps environment | See [DNS and certificate](#6-dns-and-certificate) |
-| Sandboxes shown beside the apps | Azure sandbox groups (`Microsoft.App/sandboxGroups`) | In the resource group of the environment. Shipelle shows the sandboxes in them and changes none |
+| Sandboxes shown beside the apps | Azure sandbox groups (`Microsoft.App/sandboxGroups`) | In the resource group of the environment. Shipelle shows the sandboxes in them |
+| Apps with `type = "sandbox"` | The first of those sandbox groups | The pull identity assigned to it as a user-assigned identity. Shipelle makes the disk images and sandboxes in it |
 | `shipelle test` | Two manually started Container Apps jobs | See [The test jobs](#the-test-jobs) |
 
 Shipelle does not use Redis, a deploy pipeline, a Front Door or a secret store of any other kind. Do not create them for shipelle.
@@ -74,6 +75,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 | Container Apps Jobs Operator | Each test job | `shipelle test` |
 | Managed Identity Operator | Each identity in `SHIPELLE_SERVER_APP_IDENTITIES` | Letting an app run as an identity you allow |
 | Sandbox reader (custom, below) | Each sandbox group in `SHIPELLE_SERVER_SANDBOX_GROUPS` | Showing its sandboxes |
+| Sandbox deployer (custom, below) | The first sandbox group in `SHIPELLE_SERVER_SANDBOX_GROUPS` | Only for apps with `type = "sandbox"`: making and removing their sandboxes and disk images |
 | Entra administrator of the Postgres server | The Postgres server, as principal type ServicePrincipal | `shipelle db` |
 
 Assign to the **pull** identity: AcrPull on the registry, and nothing else.
@@ -108,6 +110,17 @@ Sandbox reader
 ```
 
 The built-in role Container Apps SandboxGroup Data Owner works in its place, but it also permits creating, deleting and running commands in sandboxes.
+
+Sandbox deployer has no actions and five data actions. It is needed beside Sandbox reader, and only for apps with `type = "sandbox"`:
+
+```
+Sandbox deployer
+  Microsoft.App/sandboxGroups/sandboxes/write
+  Microsoft.App/sandboxGroups/sandboxes/delete
+  Microsoft.App/sandboxGroups/diskimages/read
+  Microsoft.App/sandboxGroups/diskimages/write
+  Microsoft.App/sandboxGroups/diskimages/delete
+```
 
 The server makes the registry's scope maps itself. The server never gets a right to assign roles.
 
@@ -209,7 +222,7 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_SERVER_ENTRA_TENANT_ID`, `SHIPELLE_SERVER_ENTRA_CLIENT_ID` | Tenant id, and the shared application's client id | Private apps. `shipelle db connect` and published services need the tenant id too |
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the second registration | `shipelle db connect` |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids | Identities apps may run as |
-| `SHIPELLE_SERVER_SANDBOX_GROUPS` | Comma-separated `<region>/<sandbox group>` | Sandboxes shown beside the apps |
+| `SHIPELLE_SERVER_SANDBOX_GROUPS` | Comma-separated `<region>/<sandbox group>` | Sandboxes shown beside the apps. Apps with `type = "sandbox"` run in the first group |
 | `SHIPELLE_SERVER_SMOKE_JOB`, `SHIPELLE_SERVER_ISOLATION_JOB` | Job names | `shipelle test` |
 | `SHIPELLE_WILDCARD_CERTIFICATE_ID` | Resource id of the certificate on the environment | `<app>.<domain>` |
 | `SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX` | A short prefix of your choice | Apps published as services to other apps. Each also needs a single-tenant Entra application with the identifier `api://<tenant id>/<prefix><app>` |
@@ -321,4 +334,6 @@ To go back, release the tag of the version before, or, when your code updates th
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
 | A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |
 | `shipelle apps` says a sandbox group could not be read | The server's identity lacks the role Sandbox reader on that group, or `SHIPELLE_SERVER_SANDBOX_GROUPS` gives the wrong region or name. See [Rights](#3-the-servers-rights) |
+| The deploy of a sandbox says there is no access to `diskimages` or `sandboxes` | The server's identity lacks the role Sandbox deployer on the first sandbox group. See [Rights](#3-the-servers-rights) |
+| The deploy of a sandbox fails while its disk image is built | The first sandbox group does not carry the pull identity, or that identity lacks AcrPull on the registry |
 | The dashboard is off | The log line `dashboard off` gives the reason, usually the client secret |

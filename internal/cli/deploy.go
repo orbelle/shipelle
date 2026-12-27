@@ -97,6 +97,29 @@ func rollBack(ctx context.Context, c client.Client, app, label string, res clien
 	return servingRevision{message: "the roll back failed (" + err.Error() + "); shipelle status " + app + " shows which revision serves"}, false
 }
 
+func deploySandbox(ctx context.Context, d deps, c client.Client, app, config, tag, source string, timeout time.Duration) (client.DeployResult, error) {
+	now := d.now
+	if now == nil {
+		now = time.Now
+	}
+	deadline := now().Add(timeout)
+	image, revision := "", ""
+	for {
+		res, err := c.DeploySandbox(ctx, app, config, tag, source, revision, max(deadline.Sub(now()), time.Second))
+		if err != nil {
+			return res, err
+		}
+		if image == "" {
+			image = res.Image
+		}
+		if res.State != client.DeployBuilding {
+			res.Image = image
+			return res, nil
+		}
+		revision = res.Revision
+	}
+}
+
 func deployUsage(stderr io.Writer) int {
 	fmt.Fprintln(stderr, "shipelle: usage: shipelle deploy (--image <app>:<tag> | --tag <image tag>) [--dir . | --config <file>] [--env NAME] [--no-wait] [--timeout 10m] [--json]")
 	return 2
@@ -157,6 +180,10 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "shipelle: --image is for app %s, but %s names app %s\n", imageApp, cf.label(), app)
 		return 2
 	}
+	if cfg.IsSandbox() && *noWait {
+		fmt.Fprintf(stderr, "shipelle: --no-wait is not for %s, which has type sandbox: its deploy is finished while shipelle waits\n", app)
+		return 2
+	}
 	c, label, code := d.openNamed(e, stderr)
 	if code != 0 {
 		return code
@@ -173,7 +200,12 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
-	res, err := c.DeployFrom(ctx, app, string(raw), *tag, source)
+	var res client.DeployResult
+	if cfg.IsSandbox() {
+		res, err = deploySandbox(ctx, d, c, app, string(raw), *tag, source, *timeout)
+	} else {
+		res, err = c.DeployFrom(ctx, app, string(raw), *tag, source)
+	}
 	var missing *client.MissingSecretsError
 	switch {
 	case errors.As(err, &missing):
@@ -190,6 +222,15 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	out := map[string]any{"env": label, "app": app, "image": res.Image, "revision": res.Revision, "previous": res.Previous, "created": res.Created, "deployed": true}
+	if cfg.IsSandbox() {
+		if *asJSON {
+			out["type"], out["sandbox"], out["group"] = cfg.Type, res.Sandbox, res.Group
+			printJSON(stdout, out)
+			return 0
+		}
+		fmt.Fprintf(stdout, "deployed %s to %s in env %s: sandbox %s in group %s is Running as %s, which does not prove that the program in it runs\n", res.Image, app, label, res.Sandbox, res.Group, res.Revision)
+		return 0
+	}
 	if *noWait {
 		if *asJSON {
 			printJSON(stdout, out)

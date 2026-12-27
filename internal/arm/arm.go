@@ -21,6 +21,8 @@ const Endpoint = "https://management.azure.com"
 
 var ErrNotFound = errors.New("not found")
 
+var ErrNoAccess = errors.New("no access")
+
 type Client struct {
 	BaseURL string
 	Scope   env.Scope
@@ -285,7 +287,7 @@ func (c Client) send(ctx context.Context, method, target, p string, body, out an
 	case http.StatusUnauthorized:
 		return resp.StatusCode, resp.Header, auth.ErrSignedOut
 	case http.StatusForbidden:
-		return resp.StatusCode, resp.Header, fmt.Errorf("no access to %s in env %s: ask the operator for %s access", p, c.Scope.Name, c.Scope.Name)
+		return resp.StatusCode, resp.Header, fmt.Errorf("%w to %s in env %s: ask the operator for %s access", ErrNoAccess, p, c.Scope.Name, c.Scope.Name)
 	case http.StatusNotFound:
 		return resp.StatusCode, resp.Header, fmt.Errorf("%s %w", p, ErrNotFound)
 	}

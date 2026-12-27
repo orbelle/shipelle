@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -399,7 +400,11 @@ type DeployResult struct {
 	Created  bool     `json:"created"`
 	Secrets  []string `json:"secrets"`
 	State    string   `json:"state"`
+	Sandbox  string   `json:"sandbox"`
+	Group    string   `json:"group"`
 }
+
+const DeployBuilding = "building"
 
 var ErrNothingHealthy = errors.New("no earlier revision is healthy")
 
@@ -439,14 +444,22 @@ func (c Client) Deploy(ctx context.Context, app, config, tag string) (DeployResu
 }
 
 func (c Client) DeployFrom(ctx context.Context, app, config, tag, source string) (DeployResult, error) {
+	body := map[string]any{"config": config, "tag": tag}
+	if source != "" {
+		body["source"] = source
+	}
+	return c.deploy(ctx, app, body)
+}
+
+func (c Client) DeploySandbox(ctx context.Context, app, config, tag, source, revision string, left time.Duration) (DeployResult, error) {
+	return c.deploy(ctx, app, map[string]any{"config": config, "tag": tag, "source": source, "revision": revision, "timeoutSeconds": int(math.Ceil(left.Seconds()))})
+}
+
+func (c Client) deploy(ctx context.Context, app string, body map[string]any) (DeployResult, error) {
 	var out DeployResult
 	p, err := appPath(app, "deploy")
 	if err != nil {
 		return out, err
-	}
-	body := map[string]string{"config": config, "tag": tag}
-	if source != "" {
-		body["source"] = source
 	}
 	resp, err := c.do(ctx, http.MethodPost, p, body)
 	if err != nil {

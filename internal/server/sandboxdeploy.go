@@ -1,0 +1,429 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/orbelle/shipelle/internal/appconfig"
+	"github.com/orbelle/shipelle/internal/arm"
+	"github.com/orbelle/shipelle/internal/sandboxes"
+	"github.com/orbelle/shipelle/internal/secretname"
+)
+
+const (
+	defaultSandboxTimeout = 10 * time.Minute
+	maxImageError         = 500
+)
+
+var (
+	sandboxStep    = 150 * time.Second
+	sandboxEvery   = 3 * time.Second
+	imageHeldTries = 10
+)
+
+var errNotYet = errors.New("not yet")
+
+type sandboxRequest struct {
+	cfg      appconfig.Config
+	tag      string
+	source   string
+	revision string
+	timeout  time.Duration
+}
+
+func hidden(err error) error {
+	var se *arm.StatusError
+	if !errors.As(err, &se) {
+		return err
+	}
+	return fmt.Errorf("%s %s: %s (the rest of Azure's answer is left out, because it may repeat the value of a secret)", se.Method, se.Path, se.StatusText)
+}
+
+func sandboxSize(cfg appconfig.Config) (cpu, memory string) {
+	cores := cfg.CPU
+	if cores == 0 {
+		cores = defaultCPU
+	}
+	gi, _ := strconv.ParseFloat(strings.TrimSuffix(memoryFor(cfg, cores), "Gi"), 64)
+	return strconv.Itoa(int(cores*1000)) + "m", strconv.Itoa(int(math.Round(gi*1024))) + "Mi"
+}
+
+func sandboxEnvironment(vars map[string]string, set appSecretSet) map[string]string {
+	out := map[string]string{}
+	for k, v := range vars {
+		out[k] = v
+	}
+	for _, c := range set.Config {
+		if name, ok := secretname.EnvName(c["name"]); ok {
+			out[name] = c["value"]
+		}
+	}
+	return out
+}
+
+func (s *Server) pullSource(ctx context.Context) (registry, identity, clientID string, err error) {
+	var self serverApp
+	if err := s.ARM.Get(ctx, appPath(s.Self), appsAPI, &self); err != nil {
+		return "", "", "", err
+	}
+	for _, reg := range self.Properties.Configuration.Registries {
+		if reg.Server != "" && reg.Identity != "" {
+			_, clientID, ok := self.pullClient(reg.Server)
+			if !ok {
+				return "", "", "", errors.New("the shipelle server (app " + s.Self + ") does not carry the identity it pulls with: see docs/install.md")
+			}
+			return reg.Server, reg.Identity, clientID, nil
+		}
+	}
+	return "", "", "", errors.New("the shipelle server (app " + s.Self + ") names no registry pulled with an identity: see docs/install.md")
+}
+
+func (s *Server) sandboxesOf(ctx context.Context, app string) ([]sandboxes.Sandbox, error) {
+	boxes, err := s.Sandboxes.Of(ctx, app)
+	if err != nil {
+		return nil, hidden(err)
+	}
+	return boxes, nil
+}
+
+func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Caller, req sandboxRequest) {
+	app := req.cfg.Name
+	if s.Sandboxes == nil {
+		fail(w, http.StatusConflict, "app "+app+" has type sandbox, but this shipelle server has no sandbox group: the operator sets "+sandboxes.Setting+" (docs/settings.md)")
+		return
+	}
+	if s.Self == "" {
+		fail(w, http.StatusConflict, "this shipelle server does not know its own app (CONTAINER_APP_NAME is unset), so it cannot find the registry and pull identity to deploy with")
+		return
+	}
+	ctx := context.WithoutCancel(r.Context())
+	refused := func(status int, step string, err error) {
+		s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "type", appconfig.TypeSandbox, "step", step, "error", err.Error())
+		fail(w, status, step+": "+err.Error())
+	}
+	if req.timeout <= 0 {
+		req.timeout = defaultSandboxTimeout
+	}
+	last := req.timeout <= sandboxStep
+	until := time.Now().Add(min(req.timeout, sandboxStep))
+
+	started := req.revision == ""
+	defer func() {
+		if !started {
+			s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "type", appconfig.TypeSandbox, "revision", req.revision, "error", s.dropRevision(ctx, app, req.revision, "", ""))
+		}
+	}()
+	if err := s.refuseIfProtected(ctx, "deploy", app); err != nil {
+		s.armFail(w, "app.deploy", app, caller, err)
+		return
+	}
+	switch err := s.ARM.Get(ctx, appPath(app), appsAPI, nil); {
+	case err == nil:
+		fail(w, http.StatusConflict, "app "+app+" is a container app in env "+s.Env+", and a sandbox would run beside it: deploy it without type sandbox, or run shipelle destroy "+app+" first, which also removes its secrets and volumes")
+		return
+	case !errors.Is(err, arm.ErrNotFound):
+		s.armFail(w, "app.deploy", app, caller, err)
+		return
+	}
+	names := append([]string{}, req.cfg.Secrets...)
+	sort.Strings(names)
+	for _, n := range names {
+		if _, ok := secretname.EnvName(n); !ok {
+			fail(w, http.StatusBadRequest, "secret "+n+" cannot be the name of an environment variable, and a sandbox has no secret files: name it otherwise")
+			return
+		}
+	}
+	if _, ok := s.declaredSecrets(ctx, w, "app.deploy", caller, app, names); !ok {
+		return
+	}
+	set, err := s.appSecrets(ctx, app)
+	if err != nil {
+		refused(http.StatusBadGateway, "reading the secrets", err)
+		return
+	}
+	registry, identity, clientID, err := s.pullSource(ctx)
+	if err != nil {
+		refused(http.StatusBadGateway, "finding the registry", err)
+		return
+	}
+	boxes, err := s.sandboxesOf(ctx, app)
+	if err != nil {
+		refused(http.StatusBadGateway, "reading the sandboxes", err)
+		return
+	}
+	images, err := s.Sandboxes.ImagesOf(ctx, app)
+	if err != nil {
+		refused(http.StatusBadGateway, "reading the disk images", err)
+		return
+	}
+
+	revision, image := req.revision, ""
+	var disk sandboxes.DiskImage
+	if revision == "" {
+		repo := req.cfg.Image
+		if req.source == "shipelle" {
+			registry, repo = s.Registry.Server, AppsRepoPrefix+app
+		}
+		digest, err := s.Images.Digest(ctx, registry, clientID, repo, req.tag)
+		if err != nil {
+			status := http.StatusBadGateway
+			if errors.Is(err, errImageAbsent) {
+				status = http.StatusConflict
+			}
+			refused(status, "finding the digest of "+registry+"/"+repo+":"+req.tag, err)
+			return
+		}
+		image = registry + "/" + repo + "@" + digest
+		revision = app + "--" + revisionSuffix(time.Now())
+		s.audit("app.deploy.build", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision)
+		if disk, err = s.Sandboxes.BuildImage(ctx, image, identity, s.Sandboxes.Labels(app, revision)); err == nil && disk.ID == "" {
+			err = errors.New("Azure gave the disk image no id")
+		}
+		if err != nil {
+			s.sandboxFailed(ctx, w, caller, app, revision, "", "", fmt.Errorf("building its disk image: %w", err))
+			return
+		}
+	} else {
+		for _, d := range images {
+			if d.Labels[sandboxes.RevisionLabel] == revision {
+				disk = d
+			}
+		}
+		if disk.ID == "" {
+			fail(w, http.StatusConflict, "no deploy "+revision+" of "+app+" is under way: run shipelle deploy again")
+			return
+		}
+	}
+
+	started = true
+	previous, box := "", sandboxes.Sandbox{}
+	for _, b := range boxes {
+		switch rev := b.Labels[sandboxes.RevisionLabel]; {
+		case rev == revision:
+			box = b
+		case rev < revision && rev > previous:
+			previous = rev
+		}
+	}
+	answer := map[string]any{"env": s.Env, "app": app, "type": appconfig.TypeSandbox, "image": image, "revision": revision, "previous": previous, "created": previous == "", "secrets": names, "group": s.Sandboxes.Home().Name}
+	unfinished := func(err error) {
+		if errors.Is(err, errNotYet) && !last {
+			answer["state"] = "building"
+			writeJSON(w, http.StatusOK, answer)
+			return
+		}
+		s.sandboxFailed(ctx, w, caller, app, revision, box.ID, disk.ID, err)
+	}
+
+	if err := waitUntil(until, func() (bool, string, error) { return s.imageReady(ctx, disk.ID) }); err != nil {
+		unfinished(fmt.Errorf("its disk image: %w", err))
+		return
+	}
+	if box.ID == "" {
+		labels := s.Sandboxes.Labels(app, revision)
+		for k, v := range req.cfg.Tags {
+			labels[k] = v
+		}
+		cpu, memory := sandboxSize(req.cfg)
+		box, err = s.Sandboxes.Create(ctx, sandboxes.New{
+			DiskImage: disk.ID, PullIdentity: identity, CPU: cpu, Memory: memory, Labels: labels,
+			Environment: sandboxEnvironment(req.cfg.Vars, set), SuspendAfter: req.cfg.SuspendAfter(),
+		})
+		if err == nil && box.ID == "" {
+			err = errors.New("Azure gave the sandbox no id")
+		}
+		if err != nil {
+			unfinished(fmt.Errorf("creating it: %w", hidden(err)))
+			return
+		}
+	}
+	if err := waitUntil(until, func() (bool, string, error) { return s.sandboxRuns(ctx, box.ID) }); err != nil {
+		unfinished(err)
+		return
+	}
+	newer, err := s.removeOlder(ctx, app, revision)
+	if newer != "" {
+		s.sandboxFailed(ctx, w, caller, app, revision, box.ID, disk.ID, errors.New("a newer deploy, "+newer+", took its place"))
+		return
+	}
+	if err != nil {
+		refused(http.StatusBadGateway, "sandbox "+box.ID+" of "+app+" runs as "+revision+", but what it replaces is not all removed (run shipelle deploy again)", err)
+		return
+	}
+	s.audit("app.deploy", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision, "previous", previous, "created", previous == "", "secrets", names, "sandbox", box.ID, "group", s.Sandboxes.Home().Name)
+	answer["state"], answer["sandbox"] = "done", box.ID
+	writeJSON(w, http.StatusOK, answer)
+}
+
+func waitUntil(until time.Time, ready func() (bool, string, error)) error {
+	for {
+		done, state, err := ready()
+		if done || err != nil {
+			return err
+		}
+		if !time.Now().Add(sandboxEvery).Before(until) {
+			return fmt.Errorf("%w in time: %s", errNotYet, state)
+		}
+		time.Sleep(sandboxEvery)
+	}
+}
+
+func (s *Server) imageReady(ctx context.Context, id string) (bool, string, error) {
+	d, err := s.Sandboxes.Image(ctx, id)
+	if err != nil {
+		return false, err.Error(), nil
+	}
+	if strings.EqualFold(d.Status.State, "Ready") {
+		return true, "", nil
+	}
+	if d.Status.Error != "" || strings.EqualFold(d.Status.State, "Failed") {
+		reason := d.Status.Error
+		if len(reason) > maxImageError {
+			reason = reason[:maxImageError]
+		}
+		return false, "", fmt.Errorf("Azure could not build it (state %s): %s", d.Status.State, reason)
+	}
+	return false, "its state is " + d.Status.State, nil
+}
+
+func (s *Server) sandboxRuns(ctx context.Context, id string) (bool, string, error) {
+	state, err := s.Sandboxes.State(ctx, id)
+	if err != nil {
+		return false, hidden(err).Error(), nil
+	}
+	switch strings.ToLower(state) {
+	case "running":
+		return true, "", nil
+	case "stopped", "stopping", "stopfailed", "failed", "disabled":
+		return false, "", errors.New("its state is " + state)
+	}
+	return false, "its state is " + state, nil
+}
+
+func (s *Server) sandboxFailed(ctx context.Context, w http.ResponseWriter, caller Caller, app, revision, boxID, imageID string, cause error) {
+	msg := "the sandbox " + revision + " did not come up: " + cause.Error() + "; " + s.dropRevision(ctx, app, revision, boxID, imageID)
+	s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "type", appconfig.TypeSandbox, "revision", revision, "error", msg)
+	fail(w, http.StatusBadGateway, msg)
+}
+
+func (s *Server) dropRevision(ctx context.Context, app, revision, boxID, imageID string) string {
+	boxes, err := s.sandboxesOf(ctx, app)
+	images, ierr := s.Sandboxes.ImagesOf(ctx, app)
+	err = errors.Join(err, ierr)
+	ids, diskIDs, kept := map[string]bool{}, map[string]bool{}, ""
+	if boxID != "" {
+		ids[boxID] = true
+	}
+	if imageID != "" {
+		diskIDs[imageID] = true
+	}
+	for _, b := range boxes {
+		if rev := b.Labels[sandboxes.RevisionLabel]; rev == revision {
+			ids[b.ID] = true
+		} else if rev > kept {
+			kept = rev
+		}
+	}
+	for _, d := range images {
+		if d.Labels[sandboxes.RevisionLabel] == revision {
+			diskIDs[d.ID] = true
+		}
+	}
+	msg := revision + " is removed"
+	if err = errors.Join(err, s.removeSandboxes(ctx, ids, diskIDs)); err != nil {
+		msg = revision + " is not all removed: " + err.Error()
+	}
+	if kept != "" {
+		msg += ", and sandbox " + kept + " stays"
+	}
+	return msg
+}
+
+func (s *Server) removeOlder(ctx context.Context, app, revision string) (newer string, err error) {
+	boxes, err := s.sandboxesOf(ctx, app)
+	if err != nil {
+		return "", err
+	}
+	images, err := s.Sandboxes.ImagesOf(ctx, app)
+	if err != nil {
+		return "", err
+	}
+	ids, diskIDs := map[string]bool{}, map[string]bool{}
+	for _, b := range boxes {
+		rev := b.Labels[sandboxes.RevisionLabel]
+		if rev > revision && strings.EqualFold(b.State, "Running") {
+			return rev, nil
+		}
+		if rev < revision {
+			ids[b.ID] = true
+		}
+	}
+	for _, d := range images {
+		if d.Labels[sandboxes.RevisionLabel] < revision {
+			diskIDs[d.ID] = true
+		}
+	}
+	return "", s.removeSandboxes(ctx, ids, diskIDs)
+}
+
+func (s *Server) removeSandboxes(ctx context.Context, boxes, images map[string]bool) error {
+	for id := range boxes {
+		if err := s.Sandboxes.Delete(ctx, id); err != nil && !errors.Is(err, arm.ErrNotFound) {
+			return hidden(err)
+		}
+	}
+	for id := range images {
+		if err := s.removeImage(ctx, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) removeImage(ctx context.Context, id string) error {
+	for try := 1; ; try++ {
+		err := s.Sandboxes.DeleteImage(ctx, id)
+		var se *arm.StatusError
+		switch {
+		case err == nil || errors.Is(err, arm.ErrNotFound):
+			return nil
+		case !errors.As(err, &se) || se.Status != http.StatusConflict || try == imageHeldTries:
+			return err
+		}
+		time.Sleep(sandboxEvery)
+	}
+}
+
+func (s *Server) destroySandbox(ctx context.Context, app string) ([]string, error) {
+	if s.Sandboxes == nil {
+		return []string{}, nil
+	}
+	boxes, err := s.sandboxesOf(ctx, app)
+	if err != nil {
+		return nil, fmt.Errorf("the sandboxes of %s could not be read, so nothing is removed: %w", app, err)
+	}
+	images, err := s.Sandboxes.ImagesOf(ctx, app)
+	if errors.Is(err, arm.ErrNoAccess) && len(boxes) == 0 {
+		return []string{}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("the disk images of %s could not be read, so nothing is removed: %w", app, err)
+	}
+	ids, diskIDs, removed := map[string]bool{}, map[string]bool{}, []string{}
+	for _, b := range boxes {
+		ids[b.ID] = true
+		removed = append(removed, b.ID)
+	}
+	for _, d := range images {
+		diskIDs[d.ID] = true
+		removed = append(removed, d.ID)
+	}
+	return removed, s.removeSandboxes(ctx, ids, diskIDs)
+}

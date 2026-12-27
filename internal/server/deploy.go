@@ -166,6 +166,9 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		Config string `json:"config"`
 		Tag    string `json:"tag"`
 		Source string `json:"source"`
+
+		Revision       string `json:"revision"`
+		TimeoutSeconds int    `json:"timeoutSeconds"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxDeployBody)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Config) == "" {
@@ -198,6 +201,14 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 	}
 	if msg := checkSecretNames(cfg.Secrets); msg != "" {
 		fail(w, http.StatusBadRequest, msg)
+		return
+	}
+	if cfg.IsSandbox() {
+		s.deploySandbox(w, r, caller, sandboxRequest{cfg: cfg, tag: body.Tag, source: body.Source, revision: body.Revision, timeout: time.Duration(body.TimeoutSeconds) * time.Second})
+		return
+	}
+	if s.Sandboxes != nil && s.Sandboxes.Runs(app) {
+		fail(w, http.StatusConflict, "app "+app+" runs as a sandbox in env "+s.Env+", and a container app would run beside it: deploy it with type = \"sandbox\", or run shipelle destroy "+app+" first, which also removes its secrets")
 		return
 	}
 	named, msg := s.namedIdentities(cfg.Identities)
