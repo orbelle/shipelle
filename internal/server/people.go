@@ -43,10 +43,14 @@ func ParsePeople(raw string) (map[string]Level, error) {
 		}
 		cut := strings.LastIndex(entry, "=")
 		if cut < 0 {
-			return nil, fmt.Errorf("%s: %q has no level: write <address>=<level>, with the level reader, deployer or admin", PeopleSetting, entry)
+			return nil, fmt.Errorf("%s: %q has no level: write <address>=<level>, or agent:<name>=<level> for an agent, with the level reader, deployer or admin", PeopleSetting, entry)
 		}
 		email, name := strings.TrimSpace(entry[:cut]), strings.TrimSpace(entry[cut+1:])
-		if at := strings.LastIndex(email, "@"); at < 1 || at == len(email)-1 || strings.ContainsAny(email, " \t\r\n;") {
+		if name, ok := strings.CutPrefix(email, AgentPrefix); ok {
+			if !isAgentName(name) {
+				return nil, fmt.Errorf("%s: %q is not the name of an agent: use up to 56 lowercase letters, digits and single hyphens after %s", PeopleSetting, email, AgentPrefix)
+			}
+		} else if at := strings.LastIndex(email, "@"); at < 1 || at == len(email)-1 || strings.ContainsAny(email, " \t\r\n;") {
 			return nil, fmt.Errorf("%s: %q is not one email address", PeopleSetting, email)
 		}
 		level, ok := levels[name]
@@ -77,6 +81,9 @@ func (c Config) peopleAdmins() []string {
 
 func (s *Server) allow(email string, need Level) error {
 	if s.People == nil {
+		if strings.HasPrefix(email, AgentPrefix) {
+			return &AuthError{Status: http.StatusForbidden, Reason: "no agent is admitted to env " + s.Env + " while " + PeopleSetting + " is unset: an operator names " + email + " there"}
+		}
 		return nil
 	}
 	level, ok := s.People[strings.ToLower(email)]

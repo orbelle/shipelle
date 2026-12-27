@@ -189,6 +189,11 @@ func (s *Server) guard(need Level, h func(http.ResponseWriter, *http.Request, Ca
 			if err == nil {
 				err = tokenAllows(r, caller)
 			}
+		} else if isAgentCredential(r.Header.Get("Authorization")) {
+			caller, err = s.identifyAgent(r.Context(), r.Header.Get("Authorization"))
+			if err == nil {
+				err = s.allow(caller.Name, need)
+			}
 		} else {
 			caller, err = s.Auth.Identify(r)
 			if err == nil {

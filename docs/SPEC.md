@@ -85,7 +85,7 @@ Shipelle does what fly.io does, under the same names, unless this list says othe
 | Remote builders | The developer or pipeline builds and pushes | Not decided against; later |
 | Tigris object storage | Azure Blob storage | The platform |
 
-In Shipelle and not in fly.io: the register of internal APIs, attach, data sets, tokens that may only write secrets, marking a secret as operator only, and guarded environments with their proofs, requests, approvals and emergency deploys.
+In Shipelle and not in fly.io: the register of internal APIs, attach, data sets, tokens that may only write secrets, marking a secret as operator only, agents that sign in under their own name with a level, and guarded environments with their proofs, requests, approvals and emergency deploys.
 
 ## Apps
 
@@ -99,6 +99,7 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - People sign in with the environment's sign-in instance, and only with a verified address in the operator's domain.
 - An operator may name the people of an environment in Azure, each as a reader, a deployer or an admin. A reader changes nothing and reads no secret value, a deployer runs the apps, and an admin also releases the server. Everyone else is refused. While no one is named, everyone who signs in may do all of it.
 - Only an admin reads or changes the server's own secrets, except the key that signs health proofs, which no one reads or sets through shipelle. The first admin is named in Azure, not through shipelle.
+- An agent signs in without a browser, as itself. An operator names it in the same list, with a level of its own, and gives it a credential of its own, which the server keeps in its Key Vault. It may do what its level allows, and the rules for agents and secret values hold for it. It is refused when it is taken off the list, and while no one is named.
 - A pipeline uses a token for one app, which can do only what its scope names, and only while the person who made it may deploy.
 - The server records every change with who asked. It never records a value of a secret.
 - Every command runs without a prompt and takes --json, so agents and pipelines use it as people do.

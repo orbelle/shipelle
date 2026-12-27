@@ -192,7 +192,7 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_SERVER_CLERK_ISSUER` | Clerk's issuer address | Sign-in |
 | `SHIPELLE_SERVER_CLERK_CLI_CLIENT_ID` | The CLI application's client id | Sign-in |
 | `SHIPELLE_SERVER_CLERK_DASHBOARD_CLIENT_ID` | The dashboard application's client id | Dashboard |
-| `SHIPELLE_SERVER_DEPLOYERS` | Comma-separated `<address>=<level>` | Who may use the environment. See [People](#people) |
+| `SHIPELLE_SERVER_DEPLOYERS` | Comma-separated `<address>=<level>`, and `agent:<name>=<level>` for an agent | Who may use the environment. See [People](#people) |
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated addresses | The admins, when `SHIPELLE_SERVER_DEPLOYERS` is unset: who may change settings for everyone, and read and change the server's own secrets. One of the two is needed for [First sign-in](#9-first-sign-in) |
 | `SHIPELLE_SERVER_STORAGE_ACCOUNT` | Storage account name | Buckets and volumes |
 | `SHIPELLE_SERVER_ENTRA_TENANT_ID`, `SHIPELLE_SERVER_ENTRA_CLIENT_ID` | Tenant id, and the shared application's client id | Private apps. `shipelle db connect` and published services need the tenant id too |
@@ -213,6 +213,8 @@ Set `SHIPELLE_SERVER_DEPLOYERS` to name the people of the environment with a lev
 | `admin` | Also run `shipelle release`, change the company setting, and read and change the server's own secrets |
 
 Each level includes the one before it. Everyone who is not on the list is refused, and `SHIPELLE_SERVER_ADMINS` is not used, so give at least one person the level `admin`. The app tokens a person made stop working when they leave the list or become a reader. The list is only in the container app's environment: change it there, and Azure starts a new revision that reads it.
+
+An agent that creates, deploys or removes apps by itself gets an entry of its own, such as `agent:deploy-bot=deployer`, and a credential that an admin stores: see [Agents that sign in](settings.md#agents-that-sign-in).
 
 Never put a secret in an environment variable. The server exits with code 2 and names every required variable that is missing.
 
@@ -245,7 +247,7 @@ Steps 2 and 3 are for that admin.
 
 4. Open `https://<domain>` and sign in.
 
-An agent cannot do steps 2 and 4: both need a person at a browser. If an agent is to check the dashboard later, store a random key of 32 or more characters the same way, as `agent-key`. It can only read, and like every secret of the server it counts from the next restart.
+An agent cannot do steps 2 and 4: both need a person at a browser. Once an admin has signed in, an agent can be given [a sign-in of its own](settings.md#agents-that-sign-in) for the CLI. If an agent is to check the dashboard later, store a random key of 32 or more characters the same way, as `agent-key`. It can only read, and it counts from the next restart.
 
 ## 10. Check the install
 
