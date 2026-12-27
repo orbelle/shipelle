@@ -13,7 +13,7 @@ type writeCounter struct {
 
 func (c *writeCounter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
-		for _, prefix := range []string{"/arm/", "/vault/", "/blob/", "/acr/"} {
+		for _, prefix := range []string{"/arm/", "/vault/", "/blob/", "/acr/", "/sandbox/"} {
 			if strings.HasPrefix(r.URL.Path, prefix) {
 				c.n.Add(1)
 			}

@@ -91,7 +91,7 @@ test('the apps list filters by a tag chip and by free text', async ({ page }) =>
   const chipsBox = (await page.getByTestId('filter-chips').boundingBox())!;
   expect(chipsBox.y).toBeGreaterThanOrEqual(inputBox.y + inputBox.height);
   await expect(page.getByTestId('filter-chips').getByTestId('filter-all')).toHaveText('Clear filter');
-  await expect(page.locator('thead th')).toHaveText(['App', 'URL / replicas / image']);
+  await expect(page.getByTestId('apps-scroll').locator('thead th')).toHaveText(['App', 'URL / replicas / image']);
   await expect(page.getByTestId('protected')).toHaveCount(0);
   const row = page.getByTestId('app-row').filter({ has: page.getByRole('link', { name: 'e2e-app', exact: true }) });
   await expect(row.getByTestId('detail')).toHaveText(/^url:\s*replicas: \d+\s*image: \S+e2e-app:1\.0\.0$/);
@@ -140,7 +140,7 @@ test('active:yes lists only apps running a replica now, and an address carries n
   await expect(row.getByTestId('tag').filter({ hasText: /^access:internal$/ })).toBeVisible();
   await expect(row.getByTestId('detail')).toHaveText(/^url:\s*replicas:/);
   await expect(row.getByTestId('list-url')).toHaveCount(0);
-  await expect(page.locator('tbody')).not.toContainText('private (Entra sign-in)');
+  await expect(page.getByTestId('rows')).not.toContainText('private (Entra sign-in)');
   const idle = async (on: boolean) => expect((await page.request.post(`${fake}/debug/app/e2e-app/idle?on=${on}`)).status()).toBe(204);
   await idle(true);
   try {

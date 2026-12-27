@@ -74,6 +74,29 @@ message Snapshot {
   int64 collected_unix_ms = 2;
   uint64 version = 3;
   string error = 4;
+  Sandboxes sandboxes = 5;
+}
+
+message Sandbox {
+  string id = 1;
+  string group = 2;
+  map<string, string> labels = 3;
+  string cpu = 4;
+  string memory = 5;
+  string disk = 6;
+  string state = 7;
+  int64 created_unix_ms = 8;
+}
+
+message UnreadSandboxGroup {
+  string group = 1;
+  string error = 2;
+}
+
+message Sandboxes {
+  repeated Sandbox list = 1;
+  repeated UnreadSandboxGroup unread = 2;
+  bool pending = 3;
 }
 
 message ListAppsRequest {}
@@ -136,6 +159,7 @@ message Change {
   int64 collected_unix_ms = 2;
   repeated string changed = 3;
   repeated string removed = 4;
+  bool sandboxes = 5;
 }
 
 message GetSettingsRequest {

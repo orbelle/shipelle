@@ -41,6 +41,24 @@ func (c Client) Do(ctx context.Context, method, rel, apiVersion string, body, ou
 	return c.request(ctx, method, c.BaseURL+p+"?api-version="+url.QueryEscape(apiVersion), p, body, out)
 }
 
+type listPage struct {
+	Value    []json.RawMessage
+	NextLink string
+}
+
+func (p *listPage) UnmarshalJSON(b []byte) error {
+	if bytes.HasPrefix(bytes.TrimSpace(b), []byte("[")) {
+		return json.Unmarshal(b, &p.Value)
+	}
+	var page struct {
+		Value    []json.RawMessage `json:"value"`
+		NextLink string            `json:"nextLink"`
+	}
+	err := json.Unmarshal(b, &page)
+	p.Value, p.NextLink = page.Value, page.NextLink
+	return err
+}
+
 func (c Client) List(ctx context.Context, rel, apiVersion string, each func(json.RawMessage) error) error {
 	p, err := c.Scope.Path(rel)
 	if err != nil {
@@ -48,10 +66,7 @@ func (c Client) List(ctx context.Context, rel, apiVersion string, each func(json
 	}
 	next := c.BaseURL + p + "?api-version=" + url.QueryEscape(apiVersion)
 	for next != "" {
-		var page struct {
-			Value    []json.RawMessage `json:"value"`
-			NextLink string            `json:"nextLink"`
-		}
+		var page listPage
 		if _, err := c.request(ctx, http.MethodGet, next, p, nil, &page); err != nil {
 			return err
 		}

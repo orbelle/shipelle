@@ -324,11 +324,17 @@ func (f *Front) appList(w http.ResponseWriter, r *http.Request, sess Session) {
 		list = append(list, appOf(a))
 	}
 	f.log().Info("apps.list", "caller", sess.Email, "oid", sess.UserID, "env", f.Env, "via", "dashboard", "collected", snap.GetCollectedUnixMs())
-	if r.URL.Query().Get("part") == "rows" {
-		f.fragment(w, "apps.html", "rows", buildAppList(list, r.URL.Query()), snap.GetCollectedUnixMs())
+	data := buildAppList(list, r.URL.Query())
+	data.Sandboxes = sandboxesOf(snap.GetSandboxes(), time.Now())
+	switch part := r.URL.Query().Get("part"); {
+	case part == "rows":
+		f.fragment(w, "apps.html", "rows", data, snap.GetCollectedUnixMs())
+		return
+	case part == "sandboxes" && data.Sandboxes != nil:
+		f.fragment(w, "apps.html", "sandboxes", data.Sandboxes, snap.GetCollectedUnixMs())
 		return
 	}
-	f.render(w, http.StatusOK, "apps.html", page{Title: "Apps", Me: sess.Email, CSRF: sess.CSRF, Notice: listNotice(r), Data: buildAppList(list, r.URL.Query()), Collected: fromMs(snap.GetCollectedUnixMs()), Stale: staleNote(snap), Live: true, Back: r.URL.RequestURI()})
+	f.render(w, http.StatusOK, "apps.html", page{Title: "Apps", Me: sess.Email, CSRF: sess.CSRF, Notice: listNotice(r), Data: data, Collected: fromMs(snap.GetCollectedUnixMs()), Stale: staleNote(snap), Live: true, Back: r.URL.RequestURI()})
 }
 
 func listNotice(r *http.Request) string {

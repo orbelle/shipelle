@@ -554,6 +554,7 @@ func main() {
 	mux.HandleFunc("/vault/", v.serve)
 	az := &arm{apps: map[string]*appState{"e2e-app": {Min: 0, Max: 1, Running: true, Tags: map[string]string{"ManagedBy": "shipelle", "ShipelleTag.group": "e2e"}}}}
 	mux.HandleFunc("/arm/", az.serve)
+	mux.HandleFunc("GET "+sandboxList, listSandboxes)
 	st := newBlobFake()
 	mux.HandleFunc("GET "+storageARM+"storageAccounts", st.arm)
 	mux.HandleFunc("GET "+storageAccountARM, st.arm)

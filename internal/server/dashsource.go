@@ -128,6 +128,9 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 		s.Log.Warn("app."+action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "reason", err.Error(), "via", "dashboard")
 		return "", grpcError(err)
 	}
+	if msg := s.sandboxRefusal(ctx, app); msg != "" {
+		return "", status.Error(codes.FailedPrecondition, msg)
+	}
 	var err error
 	switch action {
 	case "scale":

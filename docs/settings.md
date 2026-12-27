@@ -49,6 +49,8 @@ The server takes no secret value from an environment variable or a file. A secre
 | `SHIPELLE_SERVER_DEPLOYERS` | The people of the env, as comma-separated `<address>=<level>`, and its agents, as `agent:<name>=<level>`, with the level `reader`, `deployer` or `admin`: see [Who may do what](#who-may-do-what). The server does not start with an entry it cannot read. | No list: everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins. The server logs this at start. |
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated email addresses of the admins, who may change the company setting and use the server's own secrets. Not used while `SHIPELLE_SERVER_DEPLOYERS` is set: its people with the level `admin` are the admins. | Read from the vault secret `<self>--admins`; without either, no one may. |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids of the user-assigned identities an app may name in `identities` in `deploy/app.toml`. The server's own identity needs Managed Identity Operator on each. | No app may name one. |
+| `SHIPELLE_SERVER_SANDBOX_GROUPS` | Comma-separated Azure sandbox groups of the env, each as `<region>/<sandbox group>`, such as `australiaeast/workers`. The groups are in `SHIPELLE_SERVER_RESOURCE_GROUP`. `shipelle apps` and the dashboard then show their sandboxes. The server's identity needs a right on each group: see [Sandboxes](#sandboxes). The server does not start with an entry it cannot read. | No sandboxes are shown, and the server asks Azure for none. |
+| `SHIPELLE_SERVER_SANDBOX_URL` | Endpoint of the sandbox data plane, for every group. | `https://management.<region>.azuredevcompute.io`, with the region of each group. |
 | `SHIPELLE_SERVER_DATA_APP` | Name of the data service app. | The `shipelle data` commands say that no data service is configured. |
 | `SHIPELLE_SERVER_DATA_AUDIENCE` | Entra audience of the data service. | `api://<tenant>/<SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX><SHIPELLE_SERVER_DATA_APP>`. |
 | `SHIPELLE_SERVER_DATA_URL` | URL of the data service. | `https://` and the data app's own internal host name. |
@@ -149,6 +151,14 @@ An agent runs the CLI, or calls `/v1`, under its own name and level, with no bro
 - A collector reads every app every `SHIPELLE_SERVER_COLLECT_EVERY`, and after each change the server makes. Pages are drawn from what it collected, never from Azure directly, except an app's logs. When a collect fails, the pages keep the last good data and say so.
 - What it collects is kept in the database `SHIPELLE_SERVER_CACHE_DATABASE` on the env's Postgres, which the server creates itself. Without Postgres it is kept in memory and collected again after a restart. The log line `dashboard.cache` says which, `postgres` or `memory`, and `dashboard.collect` records each collect.
 - When the dashboard is off, `/` answers 404, the log line `dashboard off` gives the reason, and the CLI works as before.
+
+### Sandboxes
+
+With `SHIPELLE_SERVER_SANDBOX_GROUPS` set, `shipelle apps` and the Apps page show each sandbox in those groups with its id, group, labels, size, state and age, as far as Azure gives them. Shipelle only reads them: no command creates, stops or removes one, and a command that changes an app is refused for a sandbox's id. The server reads the groups again before each such command. For a group that it cannot read within 5 seconds it goes by the last list it has, so an app can still be changed while Azure does not answer for sandboxes.
+
+- **The right.** Give the server's identity, on each group, a custom role with only the data action `Microsoft.App/sandboxGroups/sandboxes/read`. The built-in role Container Apps SandboxGroup Data Owner works too, but it also permits creating, deleting and running commands in sandboxes, which shipelle does not need.
+- **A group that cannot be read.** The apps are still shown. `shipelle apps` and the Apps page name the group and the reason, and the server logs it as `sandboxes.list`.
+- The sandboxes are kept in memory only. After a restart the Apps page says that they have not been read, until the first collect.
 
 ### The agent key
 

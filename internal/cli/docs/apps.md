@@ -11,6 +11,7 @@ shipelle exec web -- env
 
 - `shipelle apps create <app>` sets an app up for its first `docker push` and `shipelle deploy --image` (see `shipelle help deploy`).
 - `shipelle apps` lists every app: image, revision, health, URLs and replicas. An app's URLs are every address it answers on: its custom domains (`https://<app>.shipelle.example.com` for a public or private app, where `shipelle.example.com` is the environment's domain, listed first) and the Azure default; an internal app shows `internal`. `--json` gives them as `urls` (scripts should read that, not the table). `shipelle status <app>` shows one app's revisions.
+- `shipelle apps` also lists the Azure sandboxes of the environment, in a table of their own, when the operator has named their groups: id, group, labels, CPU, memory, disk, state and age. With `--json` they follow the apps in the same list, each with `"kind": "sandbox"`; an app has no `kind`. A group that cannot be read is named with the reason, on stderr or as an entry with `"kind": "unreadSandboxGroup"`, and the exit code stays 0. shipelle changes no sandbox: a command for an app is refused for a sandbox's id.
 - `shipelle logs <app>` reads the app's console logs (`--since` up to 24h, `--tail` up to 1000); `--follow` keeps polling.
 - `shipelle scale <app> --min N --max M` sets replicas; `--min 0` scales to zero when idle, and the first request after that takes a few seconds. Azure applies a scale change as a new revision, so `shipelle scale` rolls one, as deploy does. `shipelle scale` and `shipelle deploy` wait up to a minute for Azure to apply the change: they say done, print Azure's error code and message when Azure fails it, or say it is still in progress. While Azure is still applying an earlier change, they answer "try again in 30s".
 - `shipelle status <app>` shows the app's provisioning: a failed change, or one still in progress after 10 minutes, gets a warning line with the remedy. `shipelle restart` on a failed app first re-applies its current scale, which clears the failure.
@@ -25,4 +26,5 @@ The dashboard, at the shipelle server's address, lists the apps under a filter: 
 
 - `active:yes` means at least one replica runs now, so an app scaled to zero is `active:no` until a request wakes it, as is a stopped one.
 - `access:`, `health:` (`healthy`, `unhealthy`, `failed` or `unknown`) and `protected:yes` are set by shipelle; the rest are the tags the app's own file gives it (see `shipelle help deploy`).
+- Sandboxes, when the environment has them, are in a table below the apps, which the filter does not change.
 - An open page follows changes by itself, and shows when its data was collected.

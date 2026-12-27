@@ -92,6 +92,7 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - shipelle deploy creates or updates the app, waits for the new revision to be healthy, and otherwise puts the last healthy revision back and says so.
 - An app has secrets, databases, volumes, object storage, extra internal ports, a release command and scaling, each through the CLI, with no infrastructure change.
 - An app may run as an identity the operator has allowed by name.
+- When the operator names the environment's Azure sandbox groups, shipelle apps and the dashboard show their sandboxes beside the apps, each marked as a sandbox. Shipelle changes no sandbox. A group that cannot be read is named with the reason.
 - An app may have its own domain, a list of its releases, a return to an earlier one, scheduled jobs, and scaling by requests. These are in fly.io and not yet in Shipelle.
 
 ## Access

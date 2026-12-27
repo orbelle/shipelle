@@ -87,6 +87,9 @@ func (s *Server) StartBackend(ctx context.Context, cfg Config, store dashback.St
 	b.Store = store.Name()
 	s.Log.Info("dashboard.cache", "store", b.Store)
 	c := &dashback.Collector{Source: s.DashboardSource, Store: store, Log: s.Log, Every: cfg.CollectEvery, Gap: cfg.RefreshGap}
+	if s.Sandboxes != nil {
+		c.Sandboxes = s.dashboardSandboxes
+	}
 	load, cancel := context.WithTimeout(ctx, 30*time.Second)
 	if err := c.Load(load); err != nil {
 		s.Log.Warn("dashboard.cache load", "error", err.Error())

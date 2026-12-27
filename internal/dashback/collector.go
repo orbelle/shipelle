@@ -59,15 +59,17 @@ type run struct {
 }
 
 type Collector struct {
-	Source Source
-	Store  Store
-	Log    *slog.Logger
-	Every  time.Duration
-	Gap    time.Duration
-	Now    func() time.Time
+	Source    Source
+	Sandboxes func(ctx context.Context) *dashpb.Sandboxes
+	Store     Store
+	Log       *slog.Logger
+	Every     time.Duration
+	Gap       time.Duration
+	Now       func() time.Time
 
 	mu          sync.Mutex
 	state       map[string]Entry
+	sandboxes   *dashpb.Sandboxes
 	collectedAt time.Time
 	version     uint64
 	lastErr     string
@@ -232,6 +234,11 @@ func (c *Collector) collect(parent context.Context, r *run, reason string) {
 	ctx, cancel := context.WithTimeout(parent, collectLimit)
 	details, err := c.Source(ctx)
 	cancel()
+	var boxes *dashpb.Sandboxes
+	if err == nil && c.Sandboxes != nil {
+		boxes = c.Sandboxes(parent)
+	}
+	boxesChanged := false
 	finished := c.now()
 	col := Collection{ID: r.id, Reason: reason, Started: started, Finished: finished}
 	c.mu.Lock()
@@ -262,7 +269,9 @@ func (c *Collector) collect(parent context.Context, r *run, reason string) {
 		}
 		sort.Strings(col.Removed)
 		col.Apps = len(seen)
-		if len(col.Changed) > 0 || len(col.Removed) > 0 {
+		boxesChanged = !proto.Equal(c.sandboxes, boxes)
+		c.sandboxes = boxes
+		if len(col.Changed) > 0 || len(col.Removed) > 0 || boxesChanged {
 			c.version++
 		}
 		col.Version = c.version
@@ -285,7 +294,7 @@ func (c *Collector) collect(parent context.Context, r *run, reason string) {
 	}
 	c.mu.Lock()
 	if col.Err == "" {
-		ch := &dashpb.Change{Version: col.Version, CollectedUnixMs: finished.UnixMilli(), Removed: col.Removed}
+		ch := &dashpb.Change{Version: col.Version, CollectedUnixMs: finished.UnixMilli(), Removed: col.Removed, Sandboxes: boxesChanged}
 		for _, e := range col.Changed {
 			ch.Changed = append(ch.Changed, e.Detail.GetApp().GetName())
 		}
@@ -333,6 +342,12 @@ func (c *Collector) Snapshot() *dashpb.Snapshot {
 	out := &dashpb.Snapshot{Version: c.version, Error: c.lastErr}
 	if !c.collectedAt.IsZero() {
 		out.CollectedUnixMs = c.collectedAt.UnixMilli()
+	}
+	if c.Sandboxes != nil {
+		out.Sandboxes = c.sandboxes
+		if out.Sandboxes == nil {
+			out.Sandboxes = &dashpb.Sandboxes{Pending: true}
+		}
 	}
 	for _, e := range c.state {
 		out.Apps = append(out.Apps, e.Detail.GetApp())
