@@ -23,9 +23,9 @@ const (
 )
 
 var (
-	sandboxStep    = 150 * time.Second
-	sandboxEvery   = 3 * time.Second
-	imageHeldTries = 10
+	sandboxStep  = 150 * time.Second
+	sandboxEvery = 3 * time.Second
+	heldTries    = 10
 )
 
 var errNotYet = errors.New("not yet")
@@ -153,7 +153,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 			s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "type", appconfig.TypeSandbox, "revision", revision, "error", s.dropRevision(ctx, app, revision, "", ""))
 		}
 	}()
-	if err := s.refuseIfProtected(ctx, "deploy", app); err != nil {
+	if _, err := asSandbox(s.refuseIfProtected(ctx, "deploy", app)); err != nil {
 		s.armFail(w, "app.deploy", app, caller, err)
 		return
 	}
@@ -391,27 +391,42 @@ func (s *Server) removeOlder(ctx context.Context, app, revision string) (newer s
 }
 
 func (s *Server) removeSandboxes(ctx context.Context, boxes, images map[string]bool) error {
+	var snapshots []string
+	if len(boxes) > 0 {
+		var err error
+		snapshots, err = s.Sandboxes.SnapshotsOf(ctx, boxes)
+		if errors.Is(err, arm.ErrNoAccess) {
+			s.Log.Warn("sandboxes.snapshots", "env", s.Env, "group", s.Sandboxes.Home().Name, "error", err.Error())
+		} else if err != nil {
+			return hidden(err)
+		}
+	}
 	for id := range boxes {
 		if err := s.Sandboxes.Delete(ctx, id); err != nil && !errors.Is(err, arm.ErrNotFound) {
 			return hidden(err)
 		}
 	}
+	for _, id := range snapshots {
+		if err := removeHeld(ctx, id, s.Sandboxes.DeleteSnapshot); err != nil {
+			return err
+		}
+	}
 	for id := range images {
-		if err := s.removeImage(ctx, id); err != nil {
+		if err := removeHeld(ctx, id, s.Sandboxes.DeleteImage); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Server) removeImage(ctx context.Context, id string) error {
+func removeHeld(ctx context.Context, id string, remove func(context.Context, string) error) error {
 	for try := 1; ; try++ {
-		err := s.Sandboxes.DeleteImage(ctx, id)
+		err := remove(ctx, id)
 		var se *arm.StatusError
 		switch {
 		case err == nil || errors.Is(err, arm.ErrNotFound):
 			return nil
-		case !errors.As(err, &se) || se.Status != http.StatusConflict || try == imageHeldTries:
+		case !errors.As(err, &se) || se.Status != http.StatusConflict || try == heldTries:
 			return err
 		}
 		time.Sleep(sandboxEvery)

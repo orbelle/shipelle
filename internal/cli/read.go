@@ -157,6 +157,10 @@ func showStatus(d deps, args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		return appFail(stderr, name, label, err)
 	}
+	if st.Sandbox != nil {
+		printSandboxStatus(d, st, *asJSON, stdout)
+		return 0
+	}
 	if *asJSON {
 		printJSON(stdout, st)
 		return 0

@@ -207,7 +207,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		s.deploySandbox(w, r, caller, sandboxRequest{cfg: cfg, tag: body.Tag, source: body.Source, revision: body.Revision, timeout: time.Duration(body.TimeoutSeconds) * time.Second})
 		return
 	}
-	if s.Sandboxes != nil && s.Sandboxes.Runs(app) {
+	if s.runsAsSandbox(app) {
 		fail(w, http.StatusConflict, "app "+app+" runs as a sandbox in env "+s.Env+", and a container app would run beside it: deploy it with type = \"sandbox\", or run shipelle destroy "+app+" first, which also removes its secrets")
 		return
 	}

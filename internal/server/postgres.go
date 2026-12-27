@@ -296,6 +296,7 @@ func (s *Server) managedApp(w http.ResponseWriter, r *http.Request, caller Calle
 	}
 	var a dbApp
 	if err := s.ARM.Get(r.Context(), appPath(app), appsAPI, &a); err != nil {
+		err = s.orSandbox(r.Context(), verb, app, err)
 		if errors.Is(err, arm.ErrNotFound) {
 			fail(w, http.StatusNotFound, "app "+app+" not found in env "+s.Env+": shipelle deploy it first")
 			return a, false

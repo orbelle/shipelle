@@ -1,7 +1,9 @@
 package main
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -206,4 +208,39 @@ func (g *fakeRegistry) pushManifest(w http.ResponseWriter, r *http.Request) {
 	g.repos[repo] = true
 	g.pushed = append(g.pushed, repo+":"+r.PathValue("tag"))
 	w.WriteHeader(201)
+}
+
+func (g *fakeRegistry) pullLogin(w http.ResponseWriter, r *http.Request) {
+	if r.PostFormValue("grant_type") != "access_token" || r.PostFormValue("service") != "exampleregistry.azurecr.io" || r.PostFormValue("access_token") != "mi:"+pullClient+":https://containerregistry.azure.net" {
+		writeJSON(w, 401, map[string]any{"errors": []map[string]string{{"code": "UNAUTHORIZED"}}})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"refresh_token": "acr-pull"})
+}
+
+func (g *fakeRegistry) pullToken(w http.ResponseWriter, r *http.Request) {
+	repo, pull := strings.CutSuffix(strings.TrimPrefix(r.PostFormValue("scope"), "repository:"), ":pull")
+	if !pull || r.PostFormValue("grant_type") != "refresh_token" || r.PostFormValue("refresh_token") != "acr-pull" {
+		writeJSON(w, 401, map[string]any{"errors": []map[string]string{{"code": "UNAUTHORIZED"}}})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"access_token": "acr-pull:" + repo})
+}
+
+func (g *fakeRegistry) manifest(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	repo := r.PathValue("repo") + "/" + r.PathValue("name")
+	switch {
+	case r.Header.Get("Authorization") != "Bearer acr-pull:"+repo:
+		w.WriteHeader(401)
+	case !g.repos[repo]:
+		w.WriteHeader(404)
+	default:
+		w.Header().Set("Docker-Content-Digest", imageDigest(repo, r.PathValue("tag")))
+	}
+}
+
+func imageDigest(repo, tag string) string {
+	return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(repo+":"+tag)))
 }

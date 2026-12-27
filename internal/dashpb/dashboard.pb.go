@@ -562,6 +562,7 @@ type Sandbox struct {
 	Disk          string                 `protobuf:"bytes,6,opt,name=disk,proto3" json:"disk,omitempty"`
 	State         string                 `protobuf:"bytes,7,opt,name=state,proto3" json:"state,omitempty"`
 	CreatedUnixMs int64                  `protobuf:"varint,8,opt,name=created_unix_ms,json=createdUnixMs,proto3" json:"created_unix_ms,omitempty"`
+	App           string                 `protobuf:"bytes,9,opt,name=app,proto3" json:"app,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -649,6 +650,13 @@ func (x *Sandbox) GetCreatedUnixMs() int64 {
 		return x.CreatedUnixMs
 	}
 	return 0
+}
+
+func (x *Sandbox) GetApp() string {
+	if x != nil {
+		return x.App
+	}
+	return ""
 }
 
 type UnreadSandboxGroup struct {
@@ -1937,7 +1945,7 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\x11collected_unix_ms\x18\x02 \x01(\x03R\x0fcollectedUnixMs\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\x04R\aversion\x12\x14\n" +
 	"\x05error\x18\x04 \x01(\tR\x05error\x12>\n" +
-	"\tsandboxes\x18\x05 \x01(\v2 .shipelle.dashboard.v1.SandboxesR\tsandboxes\"\xaa\x02\n" +
+	"\tsandboxes\x18\x05 \x01(\v2 .shipelle.dashboard.v1.SandboxesR\tsandboxes\"\xbc\x02\n" +
 	"\aSandbox\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05group\x18\x02 \x01(\tR\x05group\x12B\n" +
@@ -1946,7 +1954,8 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\x06memory\x18\x05 \x01(\tR\x06memory\x12\x12\n" +
 	"\x04disk\x18\x06 \x01(\tR\x04disk\x12\x14\n" +
 	"\x05state\x18\a \x01(\tR\x05state\x12&\n" +
-	"\x0fcreated_unix_ms\x18\b \x01(\x03R\rcreatedUnixMs\x1a9\n" +
+	"\x0fcreated_unix_ms\x18\b \x01(\x03R\rcreatedUnixMs\x12\x10\n" +
+	"\x03app\x18\t \x01(\tR\x03app\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"@\n" +

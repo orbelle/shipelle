@@ -22,7 +22,7 @@ func (sandboxToken) Token(context.Context) (string, error) {
 func sandboxReader(t *testing.T) *sandboxes.Reader {
 	t.Helper()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET "+sandboxList, listSandboxes)
+	mux.HandleFunc(sandboxGroupPath, newSandboxFake().serve)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	groups, err := sandboxes.ParseGroups("westeurope/" + sandboxGroup)
@@ -75,5 +75,81 @@ func TestTheEndToEndRunShowsBothSandboxes(t *testing.T) {
 				t.Errorf("%s lacks %q", file, want)
 			}
 		}
+	}
+}
+
+func TestADeployedSandboxLivesUntilItIsRemoved(t *testing.T) {
+	r, ctx := sandboxReader(t), context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func(id string, want ...string) {
+		t.Helper()
+		for _, w := range want {
+			got, err := r.State(ctx, id)
+			if must(err); got != w {
+				t.Fatalf("state %s, want %s", got, w)
+			}
+		}
+	}
+	image := "exampleregistry.azurecr.io/apps/e2e-box@" + imageDigest("apps/e2e-box", "v1")
+	disk, err := r.BuildImage(ctx, image, pullIdentity, map[string]string{"a": "b"})
+	must(err)
+	if _, err := r.Create(ctx, sandboxes.New{DiskImage: disk.ID}); err == nil {
+		t.Fatal("a sandbox runs from an image that is not built")
+	}
+	for _, want := range []string{"Building", "Ready"} {
+		if d, err := r.Image(ctx, disk.ID); err != nil || d.Status.State != want || d.Image.Base != image {
+			t.Fatalf("%+v %v, want %s", d, err, want)
+		}
+	}
+	box, err := r.Create(ctx, sandboxes.New{DiskImage: disk.ID, CPU: "1000m", Memory: "2048Mi", Environment: map[string]string{"MODE": "e2e"}})
+	must(err)
+	state(box.ID, "Creating", "Running")
+	ran, err := r.Run(ctx, box.ID, []string{"sh", "-c", "echo $MODE; echo oops >&2; exit 3"})
+	if must(err); ran.ExitCode != 3 || ran.Stdout != "e2e\n" || ran.Stderr != "oops\n" {
+		t.Fatalf("%+v", ran)
+	}
+	must(r.Stop(ctx, box.ID))
+	state(box.ID, "Stopping", "Stopped")
+	if _, err := r.Run(ctx, box.ID, []string{"true"}); err == nil {
+		t.Fatal("a stopped sandbox runs a command")
+	}
+	must(r.Resume(ctx, box.ID))
+	state(box.ID, "Creating", "Running")
+	if r.DeleteImage(ctx, disk.ID) == nil {
+		t.Fatal("an image in use is deleted")
+	}
+	snaps, err := r.SnapshotsOf(ctx, map[string]bool{box.ID: true})
+	if must(err); len(snaps) != 1 {
+		t.Fatalf("snapshots %v", snaps)
+	}
+	must(r.Delete(ctx, box.ID))
+	if r.DeleteImage(ctx, disk.ID) == nil {
+		t.Fatal("the image of a snapshot is deleted")
+	}
+	must(r.DeleteSnapshot(ctx, snaps[0]))
+	must(r.DeleteImage(ctx, disk.ID))
+}
+
+func TestTheEndToEndRunCoversTheLifeOfASandbox(t *testing.T) {
+	run, err := os.ReadFile("../run.sh")
+	if err != nil || !strings.Contains(string(run), "\n. \"$here/sandbox.sh\"\n") {
+		t.Fatalf("run.sh does not run sandbox.sh: %v", err)
+	}
+	b, err := os.ReadFile("../sandbox.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := 0
+	for _, want := range []string{"deploy --image e2e-box:v1", `status e2e-box`, "deploy --image e2e-box:v2", "exec e2e-box -- sh", "stop e2e-box", "start e2e-box", "destroy e2e-box --confirm e2e-box", `= "$boxes_before" ]`} {
+		i := strings.Index(string(b)[at:], want)
+		if i < 0 {
+			t.Fatalf("sandbox.sh lacks %q after the steps before it", want)
+		}
+		at += i
 	}
 }

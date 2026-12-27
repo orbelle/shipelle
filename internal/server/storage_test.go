@@ -138,7 +138,7 @@ type storageEnv struct {
 	key  string
 }
 
-func newStorageAPI(t *testing.T) *storageEnv {
+func newStorageAPI(t *testing.T, opts ...func(*Server)) *storageEnv {
 	key := make([]byte, 64)
 	if _, err := rand.Read(key); err != nil {
 		t.Fatal(err)
@@ -163,6 +163,9 @@ func newStorageAPI(t *testing.T) *storageEnv {
 		Storage: Storage{Account: testAccount, HTTP: blob.srv.Client(), Now: func() time.Time {
 			return time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
 		}},
+	}
+	for _, o := range opts {
+		o(s)
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)

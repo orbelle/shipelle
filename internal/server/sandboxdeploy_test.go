@@ -47,6 +47,9 @@ type fakeSandboxGroup struct {
 	held    int
 	n       int
 	message string
+	power   []string
+	ran     string
+	slow    time.Duration
 }
 
 func newFakeSandboxGroup(t *testing.T) *fakeSandboxGroup {
@@ -69,6 +72,10 @@ func (f *fakeSandboxGroup) add(kind, id, app, revision, disk string) {
 	if kind == "sandboxes" {
 		it["state"] = "Running"
 		it["disk"] = disk
+		it["resources"] = map[string]any{"cpu": "4000m", "memory": "8192Mi", "disk": "81920Mi"}
+		it["createdAt"] = "2026-12-27T09:22:02Z"
+	} else {
+		it["image"] = map[string]any{"base": "reg.example/" + app + "@sha256:" + revision}
 	}
 	f.items[kind+"/"+id] = it
 }
@@ -87,6 +94,23 @@ func (f *fakeSandboxGroup) serve(w http.ResponseWriter, r *http.Request) {
 	if status := f.refuse[r.Method+" "+kind]; status != 0 {
 		w.WriteHeader(status)
 		_, _ = fmt.Fprintf(w, `{"error":{"code":"Refused","message":%q}}`, f.message)
+		return
+	}
+	id, action, _ := strings.Cut(id, "/")
+	if box := f.items["sandboxes/"+id]; r.Method == "POST" && action != "" && box != nil {
+		f.bodies[action] = append(f.bodies[action], raw)
+		switch action {
+		case "stop":
+			box["state"], f.state = "Stopping", append([]string{}, f.power...)
+			f.items["snapshots/snap-"+id] = map[string]any{"id": "snap-" + id, "sandboxId": id}
+		case "resume":
+			box["state"], f.state = "Creating", append([]string{}, f.power...)
+		case "executeCommand":
+			time.Sleep(f.slow)
+			_, _ = w.Write([]byte(f.ran))
+			return
+		}
+		_, _ = w.Write([]byte("{}"))
 		return
 	}
 	switch {

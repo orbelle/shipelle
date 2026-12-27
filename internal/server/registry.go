@@ -44,6 +44,13 @@ func (r Registry) dataURL() string {
 	return "https://" + r.Server
 }
 
+func (r Registry) URLOf(server string) string {
+	if sameRegistry(server, r.Server) {
+		return r.dataURL()
+	}
+	return "https://" + server
+}
+
 func (r Registry) client() *http.Client {
 	if r.HTTP != nil {
 		return r.HTTP

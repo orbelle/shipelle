@@ -98,7 +98,10 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - shipelle deploy runs a sandbox from the image's digest in the first sandbox group that the operator names, and ends well only when Azure says that the sandbox is running. The old sandbox is removed after that. A new one that does not come up is removed, and the old one stays.
 - Running is Azure's word for the sandbox, not for the program in it: a program that has ended leaves the sandbox running.
 - A sandbox is never suspended or deleted by Azure's idle rules, unless the file asks for a suspend after a time.
-- shipelle destroy removes the app's sandbox and the disk images made for it. No other command that changes a running app works on a sandbox yet: logs, exec, stop, start, scale and restart are for container apps.
+- shipelle status, exec, stop, start and destroy work on an app that runs as a sandbox as on any other app, with the same levels and the same record of who did it. The dashboard shows its state, and stops and starts it.
+- Stop keeps the sandbox, and it stays listed as stopped. Destroy leaves nothing of it: the sandbox, its snapshots and the disk images made for it are removed.
+- exec runs one command in a sandbox. It opens no shell there, and shipelle logs does not show what the program printed: Azure gives both only over connections whose messages it does not document. The commands say so.
+- scale, restart and every other command for something that a sandbox does not have are refused with the reason, and nothing is changed.
 - An app may have its own domain, a list of its releases, a return to an earlier one, scheduled jobs, and scaling by requests. These are in fly.io and not yet in Shipelle.
 
 ## Access

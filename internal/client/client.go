@@ -101,11 +101,22 @@ func retryError(resp *http.Response) *RetryError {
 	return &RetryError{Status: resp.StatusCode, RetryAfter: time.Duration(secs) * time.Second, Message: e.Error, Code: e.Code}
 }
 
+type SandboxError struct {
+	Message string
+}
+
+func (e *SandboxError) Error() string {
+	return "shipelle server: " + e.Message
+}
+
 func (c Client) serverError(resp *http.Response) error {
 	var e struct {
 		Error string `json:"error"`
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&e)
+	if resp.Header.Get("X-Shipelle-Sandbox") != "" {
+		return &SandboxError{Message: e.Error}
+	}
 	switch resp.StatusCode {
 	case http.StatusUnauthorized:
 		return auth.SignedOut(c.EnvName, fmt.Errorf("%w (shipelle server: %s)", auth.ErrSignedOut, e.Error))
@@ -371,7 +382,7 @@ func (c Client) Sync(ctx context.Context, app string, names []string) (SyncResul
 }
 
 func (c Client) conflictOr(resp *http.Response) error {
-	if resp.StatusCode == http.StatusConflict {
+	if resp.StatusCode == http.StatusConflict && resp.Header.Get("X-Shipelle-Sandbox") == "" {
 		var e struct {
 			Error   string   `json:"error"`
 			Missing []string `json:"missing"`
@@ -587,6 +598,34 @@ func (c Client) Exec(ctx context.Context, app string, o ExecOptions) (*ExecSessi
 	return &ExecSession{Conn: conn, Revision: resp.Header.Get("X-Shipelle-Revision"), Replica: resp.Header.Get("X-Shipelle-Replica"), Container: resp.Header.Get("X-Shipelle-Container")}, nil
 }
 
+type SandboxRun struct {
+	Sandbox  string `json:"sandbox"`
+	Revision string `json:"revision"`
+	ExitCode int    `json:"exitCode"`
+	Stdout   string `json:"stdout"`
+	Stderr   string `json:"stderr"`
+}
+
+func (c Client) RunInSandbox(ctx context.Context, app string, command []string) (SandboxRun, error) {
+	var out SandboxRun
+	p, err := appPath(app, "exec")
+	if err != nil {
+		return out, err
+	}
+	resp, err := c.do(ctx, http.MethodPost, p, map[string]any{"command": command})
+	if err != nil {
+		return out, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return out, c.serverError(resp)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return out, fmt.Errorf("shipelle server: the answer broke off, so the command's exit code is unknown: %w", err)
+	}
+	return out, nil
+}
+
 type TestStart struct {
 	Test      string    `json:"test"`
 	Job       string    `json:"job"`
@@ -714,6 +753,10 @@ type Status struct {
 	Ports       []Port            `json:"ports,omitempty"`
 
 	Provisioning Provisioning `json:"provisioning"`
+
+	Type     string   `json:"type,omitempty"`
+	Revision string   `json:"revision,omitempty"`
+	Sandbox  *Sandbox `json:"sandbox,omitempty"`
 }
 
 type Provisioning struct {

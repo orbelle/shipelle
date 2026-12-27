@@ -1,6 +1,7 @@
 package front
 
 import (
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 type sandboxRow struct {
 	ID      string
+	App     string
 	Group   string
 	Labels  []string
 	Size    string
@@ -40,7 +42,7 @@ func sandboxesOf(s *dashpb.Sandboxes, now time.Time) *sandboxList {
 	}
 	for _, b := range s.GetList() {
 		created := fromMs(b.GetCreatedUnixMs())
-		r := sandboxRow{ID: b.GetId(), Group: b.GetGroup(), State: b.GetState(), Created: created, Age: age.Of(created, now)}
+		r := sandboxRow{ID: b.GetId(), App: b.GetApp(), Group: b.GetGroup(), State: b.GetState(), Created: created, Age: age.Of(created, now)}
 		for k, v := range b.GetLabels() {
 			r.Labels = append(r.Labels, k+":"+v)
 		}
@@ -55,4 +57,40 @@ func sandboxesOf(s *dashpb.Sandboxes, now time.Time) *sandboxList {
 		out.Rows = append(out.Rows, r)
 	}
 	return out
+}
+
+type sandboxPage struct {
+	CSRF  string
+	App   string
+	Rows  []sandboxRow
+	Stop  bool
+	Start bool
+}
+
+func (f *Front) sandboxView(w http.ResponseWriter, r *http.Request, sess Session, app string) bool {
+	snap, err := f.Backend.ListApps(r.Context(), &dashpb.ListAppsRequest{})
+	if err != nil {
+		return false
+	}
+	data := sandboxPage{CSRF: sess.CSRF, App: app, Start: true}
+	if list := sandboxesOf(snap.GetSandboxes(), time.Now()); list != nil {
+		for _, b := range list.Rows {
+			if b.App != app {
+				continue
+			}
+			data.Rows = append(data.Rows, b)
+			data.Stop = data.Stop || !strings.EqualFold(b.State, "Stopped")
+			data.Start = data.Start && !strings.EqualFold(b.State, "Running")
+		}
+	}
+	if len(data.Rows) == 0 {
+		return false
+	}
+	f.log().Info("app.status", "caller", sess.Email, "oid", sess.UserID, "env", f.Env, "app", app, "via", "dashboard")
+	if r.URL.Query().Get("part") == "state" {
+		f.fragment(w, "sandbox.html", "state", data, snap.GetCollectedUnixMs())
+		return true
+	}
+	f.render(w, http.StatusOK, "sandbox.html", page{Title: app, Me: sess.Email, CSRF: sess.CSRF, Notice: notices[r.URL.Query().Get("done")], Data: data, Collected: fromMs(snap.GetCollectedUnixMs()), Stale: staleNote(snap), Live: true, Back: r.URL.RequestURI()})
+	return true
 }

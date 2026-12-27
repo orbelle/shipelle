@@ -195,12 +195,17 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, caller Caller) {
 		return
 	}
 	if err := s.refuseUnlessOurs(r.Context(), "open a shell in", app); err != nil {
+		if boxes, _ := asSandbox(err); len(boxes) > 0 {
+			w.Header().Set(sandboxHeader, "true")
+			fail(w, http.StatusConflict, noShell(app))
+			return
+		}
 		s.armFail(w, "exec.start", app, caller, err)
 		return
 	}
 	t, err := s.resolveExec(r.Context(), app, q.Get("replica"), q.Get("container"))
 	switch {
-	case errors.Is(err, arm.ErrNotFound):
+	case errors.Is(err, arm.ErrNotFound) && s.orUnread(app, err) == err:
 		fail(w, http.StatusNotFound, "app "+app+" not found in env "+s.Env)
 		return
 	case errors.Is(err, errNotReady):
@@ -214,7 +219,7 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, caller Caller) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
 	case err != nil:
-		s.armFail(w, "exec.start", app, caller, err)
+		s.armFail(w, "exec.start", app, caller, s.orUnread(app, err))
 		return
 	}
 	target, err := s.execURL(app, command, t)
