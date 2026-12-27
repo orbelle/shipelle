@@ -48,8 +48,17 @@ The image carries the CLI for every platform, so a server serves the CLI of its 
 ```sh
 go build -o shipelle ./cmd/shipelle
 go build -o shipelle-server ./cmd/shipelle-server
-gofmt -l . && go vet ./... && go test ./...
-bash tests/e2e/run.sh      # end-to-end against the real image; needs Docker
+```
+
+## Test a change
+
+Run these on your own machine before a change lands; no GitHub workflow tests it:
+
+```sh
+gofmt -l .                 # names each file that is not formatted
+go vet ./...
+go test ./...
+bash tests/e2e/run.sh      # end-to-end against the real image, with a browser; needs Docker and Node.js
 ```
 
 ## Documentation

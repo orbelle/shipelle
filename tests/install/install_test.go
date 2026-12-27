@@ -311,14 +311,8 @@ func TestImageBuildsShipelleThroughBuildShipelle(t *testing.T) {
 		!strings.Contains(string(b), "/out/shipelle-dist-archive --from") {
 		t.Errorf("the image does not archive earlier versions from the ARCHIVE_FROM a build passes, with no default server")
 	}
-	for f, want := range map[string]string{
-		"../../.github/workflows/ci.yml": "--build-arg ARCHIVE_FROM= ",
-		"../e2e/compose.yaml":            "ARCHIVE_FROM: \"\"",
-	} {
-		c, err := os.ReadFile(f)
-		if err != nil || !strings.Contains(string(c), want) {
-			t.Errorf("%s does not turn the archive off for CI: %v", f, err)
-		}
+	if c, err := os.ReadFile("../e2e/compose.yaml"); err != nil || !strings.Contains(string(c), "ARCHIVE_FROM: \"\"") {
+		t.Errorf("tests/e2e/compose.yaml does not turn the archive off: %v", err)
 	}
 	if img, err := os.ReadFile("../../.github/workflows/image.yml"); err != nil || strings.Contains(string(img), "ARCHIVE_") {
 		t.Errorf(".github/workflows/image.yml must keep the archive defaults: %v", err)
