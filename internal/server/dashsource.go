@@ -123,13 +123,13 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 	if msg := checkNames(app, ""); msg != "" {
 		return "", status.Error(codes.InvalidArgument, msg)
 	}
-	if msg := s.sandboxRefusal(app); msg != "" {
-		return "", status.Error(codes.FailedPrecondition, msg)
-	}
 	caller := callerFrom(c)
 	if err := s.allow(caller.Name, Deployer); err != nil {
 		s.Log.Warn("app."+action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "reason", err.Error(), "via", "dashboard")
 		return "", grpcError(err)
+	}
+	if msg := s.sandboxRefusal(ctx, app); msg != "" {
+		return "", status.Error(codes.FailedPrecondition, msg)
 	}
 	var err error
 	switch action {

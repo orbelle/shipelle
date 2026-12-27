@@ -133,7 +133,7 @@ func reason(err error) string {
 	case errors.Is(err, auth.ErrSignedOut):
 		return "the shipelle server's identity was refused by Azure"
 	case errors.Is(err, context.DeadlineExceeded):
-		return fmt.Sprintf("Azure did not answer within %s", readLimit)
+		return "Azure did not answer in time"
 	}
 	return err.Error()
 }

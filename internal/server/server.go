@@ -214,10 +214,12 @@ func (s *Server) guard(need Level, h func(http.ResponseWriter, *http.Request, Ca
 			return
 		}
 		if app := r.PathValue("app"); app != "" || r.PathValue("name") != "" {
-			if msg := s.sandboxRefusal(app); msg != "" && need != Reader {
-				s.Log.Warn("sandbox refused", "caller", caller.Name, "method", r.Method, "path", r.URL.Path, "reason", msg)
-				fail(w, http.StatusConflict, msg)
-				return
+			if need != Reader {
+				if msg := s.sandboxRefusal(r.Context(), app); msg != "" {
+					s.Log.Warn("sandbox refused", "caller", caller.Name, "method", r.Method, "path", r.URL.Path, "reason", msg)
+					fail(w, http.StatusConflict, msg)
+					return
+				}
 			}
 			if msg := checkNames(app, r.PathValue("name")); msg != "" {
 				fail(w, http.StatusBadRequest, msg)

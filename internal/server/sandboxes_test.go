@@ -144,9 +144,6 @@ func TestNoAppCommandChangesAnythingOnASandboxsName(t *testing.T) {
 		az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[]}`
 		az.ARM[workersPath] = twoBoxes
 		tok := e.is.sign("k1", claims(nil))
-		if code, body := e.call(t, "GET", "/v1/apps", tok, ""); code != 200 || !strings.Contains(body, box) {
-			t.Fatalf("apps: %d %s", code, body)
-		}
 		secrets := maps.Clone(e.fv.secrets)
 		for _, c := range calls {
 			method, path, _ := strings.Cut(strings.ReplaceAll(c.path, "theirs", box), " ")
@@ -169,16 +166,48 @@ func TestNoAppCommandChangesAnythingOnASandboxsName(t *testing.T) {
 		}
 		d := newDashboard(t, withSandboxes("westeurope/workers"))
 		d.az.ARM[workersPath] = twoBoxes
-		d.collect(t)
 		cookie, csrf := d.session(t)
+		vault := maps.Clone(d.fv.secrets)
 		for _, action := range []string{"stop", "start", "restart", "scale", "destroy"} {
 			form := url.Values{"csrf": {csrf}, "confirm": {box}, "min": {"0"}, "max": {"1"}}
 			if r := d.do(t, "POST", "/apps/"+box+"/"+action, []*http.Cookie{cookie}, form, publicURL); r.code < 400 {
 				t.Errorf("dashboard %s of %s: %d %s", action, box, r.code, r.body)
 			}
 		}
-		if w := d.armWrites(); len(w) != 0 {
-			t.Errorf("the dashboard changed %v", w)
+		for _, form := range []url.Values{{"default": {"operator"}}, {"name": {"db-password"}, "mark": {"operator"}}} {
+			form.Set("csrf", csrf)
+			if r := d.do(t, "POST", "/apps/"+box+"/secrets-access", []*http.Cookie{cookie}, form, publicURL); r.code < 400 {
+				t.Errorf("dashboard secrets-access of %s: %d %s", box, r.code, r.body)
+			}
+		}
+		if w := d.armWrites(); len(w) != 0 || !maps.Equal(vault, d.fv.secrets) {
+			t.Errorf("the dashboard changed %v, or the vault", w)
 		}
 	}
+}
+
+func TestTheSandboxesAreReadAgainBeforeAnAppIsChanged(t *testing.T) {
+	e, az, _ := newDBAPI(t, withSandboxes("westeurope/workers,westeurope/closed"))
+	azfake.Dev(az)
+	az.ARM[workersPath] = `[]`
+	az.Fail["GET "+closedPath] = 403
+	tok := e.is.sign("k1", claims(nil))
+	set := func(app string, want int) {
+		t.Helper()
+		if code, body := e.call(t, "PUT", "/v1/apps/"+app+"/secrets/key", tok, `{"value":"v"}`); code != want {
+			t.Errorf("a secret of %s: %d %s, want %d", app, code, body, want)
+		}
+	}
+	if code, body := e.call(t, "GET", "/v1/apps", tok, ""); code != 200 {
+		t.Fatalf("apps: %d %s", code, body)
+	}
+	az.ARM[workersPath] = twoBoxes
+	set(wordBox, http.StatusConflict)
+	set("web", http.StatusNoContent)
+	az.Fail["GET "+workersPath] = 503
+	set(wordBox, http.StatusConflict)
+	set("web", http.StatusNoContent)
+	delete(az.Fail, "GET "+workersPath)
+	az.ARM[workersPath] = `[]`
+	set(wordBox, http.StatusNoContent)
 }

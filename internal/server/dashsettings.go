@@ -120,6 +120,11 @@ func (d DashActions) SetSecretAccess(ctx context.Context, c *dashpb.Caller, scop
 	if err == nil {
 		err = d.S.maySecretsOf(caller, scope)
 	}
+	if err == nil && scope != secretname.Global {
+		if msg := d.S.sandboxRefusal(ctx, scope); msg != "" {
+			return nil, status.Error(codes.FailedPrecondition, msg)
+		}
+	}
 	if err == nil {
 		a, err = d.S.changeAccess(ctx, caller, scope, AccessChange{Default: def, OperatorOnly: operatorOnly, All: all})
 	}

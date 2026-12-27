@@ -3,11 +3,14 @@ package server
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/orbelle/shipelle/internal/auth"
 	"github.com/orbelle/shipelle/internal/dashpb"
 	"github.com/orbelle/shipelle/internal/sandboxes"
 )
+
+const sandboxCheckLimit = 5 * time.Second
 
 func NewSandboxes(cfg Config, tokens auth.TokenSource, hc *http.Client) *sandboxes.Reader {
 	if len(cfg.SandboxGroups) == 0 {
@@ -36,10 +39,13 @@ func (s *Server) dashboardSandboxes(ctx context.Context) *dashpb.Sandboxes {
 	return out
 }
 
-func (s *Server) sandboxRefusal(app string) string {
+func (s *Server) sandboxRefusal(ctx context.Context, app string) string {
 	if s.Sandboxes == nil || app == "" {
 		return ""
 	}
+	ctx, cancel := context.WithTimeout(ctx, sandboxCheckLimit)
+	defer cancel()
+	s.listSandboxes(ctx)
 	group := s.Sandboxes.GroupOf(app)
 	if group == "" {
 		return ""

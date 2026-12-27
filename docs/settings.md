@@ -154,7 +154,7 @@ An agent runs the CLI, or calls `/v1`, under its own name and level, with no bro
 
 ### Sandboxes
 
-With `SHIPELLE_SERVER_SANDBOX_GROUPS` set, `shipelle apps` and the Apps page show each sandbox in those groups with its id, group, labels, size, state and age, as far as Azure gives them. Shipelle only reads them: no command creates, stops or removes one, and a command that changes an app is refused for a sandbox's id.
+With `SHIPELLE_SERVER_SANDBOX_GROUPS` set, `shipelle apps` and the Apps page show each sandbox in those groups with its id, group, labels, size, state and age, as far as Azure gives them. Shipelle only reads them: no command creates, stops or removes one, and a command that changes an app is refused for a sandbox's id. The server reads the groups again before each such command. For a group that it cannot read within 5 seconds it goes by the last list it has, so an app can still be changed while Azure does not answer for sandboxes.
 
 - **The right.** Give the server's identity, on each group, a custom role with only the data action `Microsoft.App/sandboxGroups/sandboxes/read`. The built-in role Container Apps SandboxGroup Data Owner works too, but it also permits creating, deleting and running commands in sandboxes, which shipelle does not need.
 - **A group that cannot be read.** The apps are still shown. `shipelle apps` and the Apps page name the group and the reason, and the server logs it as `sandboxes.list`.
