@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -70,6 +72,67 @@ func TestV030SaysWhatChangedSinceV020(t *testing.T) {
 		if !strings.Contains(back, want) {
 			t.Errorf("going back to v0.2.0 lacks %q", want)
 		}
+	}
+}
+
+func TestTheNewestVersionIsFirst(t *testing.T) {
+	var last []int
+	for _, m := range regexp.MustCompile(`(?m)^## v([0-9]+)\.([0-9]+)\.([0-9]+)$`).FindAllStringSubmatch(readDoc(t, "docs/releases.md"), -1) {
+		var version []int
+		for _, part := range m[1:] {
+			n, err := strconv.Atoi(part)
+			if err != nil {
+				t.Fatal(err)
+			}
+			version = append(version, n)
+		}
+		if last != nil && slices.Compare(version, last) >= 0 {
+			t.Errorf("docs/releases.md: %s is below an older version", m[0])
+		}
+		last = version
+	}
+}
+
+func TestV040SaysWhatChangedSinceV030(t *testing.T) {
+	body := versionSections(t)["v0.4.0"]
+	settings, rest, ok := strings.Cut(body, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatalf("v0.4.0 does not say which rights and resources change: %q", body)
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.3.0\n")
+	if !ok {
+		t.Fatalf("v0.4.0 does not say what going back to v0.3.0 loses: %q", body)
+	}
+	if strings.TrimSpace(rights) != "Nothing to add or change." {
+		t.Errorf("the rights and resources of v0.4.0 are %q", rights)
+	}
+	for _, want := range []string{
+		"`SHIPELLE_SERVER_DEPLOYERS` also takes `agent:<name>=<level>`",
+		"the server's own secret `sign-in-<name>`",
+		"It holds the credential of the agent `agent:<name>`",
+		"counts without a restart",
+		"An install without agents has nothing to change.",
+		"`shipelle release` now sets the server's image to the tag and the digest that the registry gives for it",
+		"When the registry gives no valid digest, nothing is released.",
+	} {
+		if !strings.Contains(settings, want) {
+			t.Errorf("the settings of v0.4.0 lack %q", want)
+		}
+	}
+	for _, want := range []string{
+		"- First take every `agent:` entry off `SHIPELLE_SERVER_DEPLOYERS`: v0.3.0 does not start with one.",
+		"Agents can no longer sign in.",
+		"While `SHIPELLE_SERVER_DEPLOYERS` is set, the app tokens that an agent made are refused.",
+		"While `SHIPELLE_SERVER_DEPLOYERS` is unset, the app tokens that an agent made work",
+		"until they expire or are revoked",
+		"`shipelle release` of v0.3.0 sets the tag without the digest.",
+	} {
+		if !strings.Contains(back, want) {
+			t.Errorf("going back to v0.3.0 lacks %q", want)
+		}
+	}
+	if !strings.HasPrefix(strings.TrimSpace(back), "- First take every `agent:` entry off") {
+		t.Error("going back to v0.3.0 does not start with the agent entries")
 	}
 }
 
