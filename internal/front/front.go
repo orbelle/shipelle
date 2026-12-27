@@ -323,9 +323,10 @@ func (f *Front) appList(w http.ResponseWriter, r *http.Request, sess Session) {
 	for _, a := range snap.GetApps() {
 		list = append(list, appOf(a))
 	}
+	list = append(list, sandboxApps(snap.GetSandboxes())...)
 	f.log().Info("apps.list", "caller", sess.Email, "oid", sess.UserID, "env", f.Env, "via", "dashboard", "collected", snap.GetCollectedUnixMs())
 	data := buildAppList(list, r.URL.Query())
-	data.Sandboxes = sandboxesOf(snap.GetSandboxes(), time.Now())
+	data.Sandboxes = sandboxesOf(snap.GetSandboxes(), time.Now()).notDeployed()
 	switch part := r.URL.Query().Get("part"); {
 	case part == "rows":
 		f.fragment(w, "apps.html", "rows", data, snap.GetCollectedUnixMs())

@@ -95,7 +95,7 @@ func TestWithoutTheSettingNothingIsAskedOfSandboxes(t *testing.T) {
 	}
 }
 
-func TestDashboardShowsSandboxesWhateverTheFilter(t *testing.T) {
+func TestDashboardShowsTheSandboxesOfOthersWhateverTheFilter(t *testing.T) {
 	e := newDashboard(t, withSandboxes("westeurope/workers,westeurope/closed"))
 	e.az.ARM[workersPath] = twoBoxes
 	e.az.Fail["GET "+closedPath] = 403
@@ -103,7 +103,7 @@ func TestDashboardShowsSandboxesWhateverTheFilter(t *testing.T) {
 	c, _ := e.session(t)
 	for _, path := range []string{"/", "/?f=nothing-matches", "/?part=sandboxes"} {
 		r := e.do(t, "GET", path, []*http.Cookie{c}, nil, "")
-		for _, want := range []string{uuidBox + ` <span class="tag">sandbox</span></td><td>workers</td><td><span class="tag">name:builder</span>`, "cpu 4000m, memory 8192Mi, disk 81920Mi", "<td>Running</td>", "since 2026-12-27 09:22 UTC", wordBox, "<td>Hibernating</td>", "Sandbox group closed could not be read: no access to "} {
+		for _, want := range []string{"<h2>Sandboxes that shipelle did not deploy</h2>", uuidBox + ` <span class="tag">sandbox</span></td><td>workers</td><td><span class="tag">name:builder</span>`, "cpu 4000m, memory 8192Mi, disk 81920Mi", "<td>Running</td>", "since 2026-12-27 09:22 UTC", wordBox, "<td>Hibernating</td>", "Sandbox group closed could not be read: no access to "} {
 			if r.code != 200 || !strings.Contains(r.body, want) {
 				t.Errorf("%s: %d lacks %q:\n%s", path, r.code, want, r.body)
 			}
@@ -122,7 +122,7 @@ func TestDashboardShowsSandboxesWhateverTheFilter(t *testing.T) {
 	if ev, _ := s.next(t, 5*time.Second); ev.name != "change" {
 		t.Errorf("a removed sandbox pushed %+v", ev)
 	}
-	if r := e.do(t, "GET", "/?part=sandboxes", []*http.Cookie{c}, nil, ""); strings.Contains(r.body, uuidBox) {
+	if r := e.do(t, "GET", "/?part=sandboxes", []*http.Cookie{c}, nil, ""); strings.Contains(r.body, uuidBox) || strings.Contains(r.body, "did not deploy") || !strings.Contains(r.body, "Sandbox group closed could not be read") {
 		t.Errorf("a removed sandbox is still shown: %s", r.body)
 	}
 }

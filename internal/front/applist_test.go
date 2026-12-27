@@ -116,6 +116,7 @@ func TestBuildAppList(t *testing.T) {
 	}
 	want := []tagChip{
 		{Text: "active:yes", Href: "/?f=active%3Ayes+order%3Aname"},
+		{Text: "type:container", Href: "/?f=active%3Ayes+order%3Aname+type%3Acontainer"},
 		{Text: "access:public", Class: "tag-access-public", Href: "/?f=active%3Ayes+order%3Aname+access%3Apublic"},
 		{Text: "health:failed", Class: "tag-health-failed", Href: "/?f=active%3Ayes+order%3Aname+health%3Afailed"},
 		{Text: "protected:yes", Class: "tag-protected", Href: "/?f=active%3Ayes+order%3Aname+protected%3Ayes"},
@@ -211,6 +212,7 @@ func TestBuildAppListOwnTags(t *testing.T) {
 	}
 	want := []tagChip{
 		{Text: "active:yes", Href: "/?f=group%3Aacme+active%3Ayes"},
+		{Text: "type:container", Href: "/?f=group%3Aacme+type%3Acontainer"},
 		{Text: "access:public", Class: "tag-access-public", Href: "/?f=group%3Aacme+access%3Apublic"},
 		{Text: "health:healthy", Class: "tag-health-healthy", Href: "/?f=group%3Aacme+health%3Ahealthy"},
 		{Text: "group:acme", Href: "/?f=group%3Aacme"},

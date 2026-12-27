@@ -4,6 +4,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+
+	"github.com/orbelle/shipelle/internal/appconfig"
 )
 
 const (
@@ -14,6 +16,8 @@ const (
 var tagKeys = map[string]bool{"active": true, "access": true, "health": true, "protected": true}
 
 var orders = map[string]bool{"name": true, "access": true, "health": true, "replicas": true}
+
+var typeTags = map[string]bool{appconfig.TypeContainer: true, appconfig.TypeSandbox: true}
 
 type tagChip struct {
 	Text  string
@@ -47,6 +51,9 @@ type listFilter struct {
 }
 
 func activeOf(a App) bool {
+	if a.Sandbox {
+		return strings.EqualFold(a.Status, "Running")
+	}
 	return a.Replicas > 0 && !strings.EqualFold(a.Status, "Stopped") && !strings.EqualFold(a.Status, "Suspended")
 }
 
@@ -86,11 +93,27 @@ func yesNo(b bool) string {
 	return "no"
 }
 
-func (r appRow) tags() []string {
-	out := []string{"active:" + yesNo(r.Active), "access:" + r.AccessTag, "health:" + r.HealthTag}
+func rowOf(a App) appRow {
+	r := appRow{App: a, Active: activeOf(a)}
+	if !a.Sandbox {
+		r.HealthTag, r.AccessTag = healthOf(a), accessOf(a)
+	}
+	return r
+}
+
+func (r appRow) shipelleTags() []string {
+	if r.Sandbox {
+		return []string{"active:" + yesNo(r.Active), "type:" + appconfig.TypeSandbox}
+	}
+	out := []string{"active:" + yesNo(r.Active), "type:" + appconfig.TypeContainer, "access:" + r.AccessTag, "health:" + r.HealthTag}
 	if r.Protected {
 		out = append(out, "protected:yes")
 	}
+	return out
+}
+
+func (r appRow) tags() []string {
+	out := r.shipelleTags()
 	keys := make([]string, 0, len(r.App.Tags))
 	for k := range r.App.Tags {
 		keys = append(keys, k)
@@ -144,7 +167,7 @@ func parseFilter(raw string, ownKeys map[string]bool) listFilter {
 		switch {
 		case ok && k == "order" && orders[v]:
 			f.order = v
-		case ok && tagKeys[k] && v != "":
+		case ok && (tagKeys[k] && v != "" || k == "type" && typeTags[v]):
 			if f.tags[k] == nil {
 				f.tags[k] = map[string]bool{}
 			}
@@ -165,7 +188,7 @@ func (f listFilter) String() string { return strings.Join(f.tokens, " ") }
 
 func (f listFilter) matches(r appRow) bool {
 	have := map[string]string{}
-	for _, t := range r.tags() {
+	for _, t := range r.shipelleTags() {
 		k, v, _ := strings.Cut(t, ":")
 		have[k] = v
 	}
@@ -211,7 +234,7 @@ func (f listFilter) without(tag string) string {
 	return filterHref(rest)
 }
 
-var healthRank = map[string]int{"failed": 0, "unhealthy": 1, "unknown": 2, "healthy": 3}
+var healthRank = map[string]int{"failed": 0, "unhealthy": 1, "unknown": 2, "healthy": 3, "": 4}
 
 func sortRows(rows []appRow, order string) {
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -219,7 +242,7 @@ func sortRows(rows []appRow, order string) {
 		switch order {
 		case "access":
 			if a.AccessTag != b.AccessTag {
-				return a.AccessTag < b.AccessTag
+				return b.AccessTag == "" || a.AccessTag != "" && a.AccessTag < b.AccessTag
 			}
 		case "health":
 			if healthRank[a.HealthTag] != healthRank[b.HealthTag] {
@@ -245,7 +268,7 @@ func buildAppList(list []App, q url.Values) appList {
 		out.Chips = append(out.Chips, tagChip{Text: tok, Class: tagClass(tok), Href: f.without(tok)})
 	}
 	for _, a := range list {
-		r := appRow{App: a, Active: activeOf(a), HealthTag: healthOf(a), AccessTag: accessOf(a)}
+		r := rowOf(a)
 		if !f.matches(r) {
 			continue
 		}

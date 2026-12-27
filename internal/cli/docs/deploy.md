@@ -83,7 +83,7 @@ team = "platform"
 ```
 
 - `shipelle deploy` writes them to the app; `shipelle config` shows them. A deploy sets exactly the file's tags: a tag removed from the file is removed from the app. `shipelle secrets set`, `shipelle secrets deploy`, `shipelle db attach` and the other verbs that roll a revision keep them.
-- `shipelle apps --json` and `shipelle status <app> --json` show them as `"tags": {"group": "shop", ...}`. The dashboard's Apps list shows each as a `group:shop` chip beside the tags shipelle computes (`active`, `access`, `health`, `protected`); a click on it, or the filter `group:shop`, lists only the apps that carry it.
+- `shipelle apps --json` and `shipelle status <app> --json` show them as `"tags": {"group": "shop", ...}`. The dashboard's Apps list shows each as a `group:shop` chip beside the tags shipelle computes (`active`, `type`, `access`, `health`, `protected`); a click on it, or the filter `group:shop`, lists only the apps that carry it.
 - Keys are lowercase letters, digits and hyphens, starting with a letter (up to 31); values are lowercase letters, digits, `.`, `_` and `-` (up to 63); at most 10 tags. `active`, `access`, `health`, `protected` and `order` are refused, as shipelle sets them itself. `[env.<name>.tags]` overrides a value for one environment.
 
 ## Identities: attach a shared managed identity

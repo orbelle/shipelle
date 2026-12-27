@@ -87,6 +87,9 @@ message Sandbox {
   string state = 7;
   int64 created_unix_ms = 8;
   string app = 9;
+  string image = 10;
+  string revision = 11;
+  bool superseded = 12;
 }
 
 message UnreadSandboxGroup {

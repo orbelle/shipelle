@@ -821,6 +821,13 @@ type Sandbox struct {
 	Created time.Time         `json:"created,omitzero"`
 }
 
+type ListedSandbox struct {
+	Name     string `json:"name,omitempty"`
+	Image    string `json:"image,omitempty"`
+	Revision string `json:"revision,omitempty"`
+	Sandbox
+}
+
 type UnreadSandboxGroup struct {
 	Group string `json:"group"`
 	Error string `json:"error"`
@@ -828,7 +835,7 @@ type UnreadSandboxGroup struct {
 
 type AppList struct {
 	Apps                []App                `json:"apps"`
-	Sandboxes           []Sandbox            `json:"sandboxes"`
+	Sandboxes           []ListedSandbox      `json:"sandboxes"`
 	UnreadSandboxGroups []UnreadSandboxGroup `json:"unreadSandboxGroups"`
 }
 

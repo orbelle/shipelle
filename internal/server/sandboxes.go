@@ -27,11 +27,49 @@ func (s *Server) listSandboxes(ctx context.Context) ([]sandboxes.Sandbox, []sand
 	return list, unread
 }
 
-func (s *Server) dashboardSandboxes(ctx context.Context) *dashpb.Sandboxes {
+type listedSandbox struct {
+	Name     string `json:"name,omitempty"`
+	Image    string `json:"image,omitempty"`
+	Revision string `json:"revision,omitempty"`
+	sandboxes.Sandbox
+	superseded bool
+}
+
+func (s *Server) listedSandboxes(ctx context.Context) ([]listedSandbox, []sandboxes.Unread) {
 	list, unread := s.listSandboxes(ctx)
+	of := map[string][]sandboxes.Sandbox{}
+	for _, b := range list {
+		if app := s.Sandboxes.AppOf(b); app != "" {
+			of[app] = append(of[app], b)
+		}
+	}
+	var images map[string]string
+	if len(of) > 0 {
+		ctx, cancel := context.WithTimeout(ctx, sandboxCheckLimit)
+		defer cancel()
+		var err error
+		if images, err = s.Sandboxes.ImageNames(ctx); err != nil {
+			s.Log.Warn("sandboxes.images", "env", s.Env, "group", s.Sandboxes.Home().Name, "error", err.Error())
+		}
+	}
+	out := make([]listedSandbox, 0, len(list))
+	for _, b := range list {
+		l := listedSandbox{Sandbox: b, Name: s.Sandboxes.AppOf(b)}
+		if l.Name != "" {
+			l.Revision = b.Labels[sandboxes.RevisionLabel]
+			l.Image = images[l.Revision]
+			l.superseded = currentSandbox(of[l.Name]).ID != b.ID
+		}
+		out = append(out, l)
+	}
+	return out, unread
+}
+
+func (s *Server) dashboardSandboxes(ctx context.Context) *dashpb.Sandboxes {
+	list, unread := s.listedSandboxes(ctx)
 	out := &dashpb.Sandboxes{}
 	for _, b := range list {
-		out.List = append(out.List, &dashpb.Sandbox{Id: b.ID, Group: b.Group, Labels: b.Labels, Cpu: b.CPU, Memory: b.Memory, Disk: b.Disk, State: b.State, CreatedUnixMs: unixMs(b.Created), App: s.Sandboxes.AppOf(b)})
+		out.List = append(out.List, &dashpb.Sandbox{Id: b.ID, Group: b.Group, Labels: b.Labels, Cpu: b.CPU, Memory: b.Memory, Disk: b.Disk, State: b.State, CreatedUnixMs: unixMs(b.Created), App: b.Name, Image: b.Image, Revision: b.Revision, Superseded: b.superseded})
 	}
 	for _, u := range unread {
 		out.Unread = append(out.Unread, &dashpb.UnreadSandboxGroup{Group: u.Group, Error: u.Error})

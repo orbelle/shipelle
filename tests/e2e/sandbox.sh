@@ -43,7 +43,7 @@ box_refused "it runs as a sandbox, which has no replicas" scale e2e-box --min 0 
 step "sandbox: stop keeps it in the list, start runs it again"
 "$shipelle" stop e2e-box >/dev/null || fail "stop of a sandbox"
 [ "$(box_status .sandbox.state)" = Stopped ] || fail "the sandbox is not stopped: $(box_status .sandbox.state)"
-expect_out "^$second_box .* Stopped " "shipelle apps: the stopped sandbox of e2e-box" "$shipelle" apps
+expect_out "^e2e-box *sandbox .*/apps/e2e-box@sha256:.* Stopped " "shipelle apps: the stopped sandbox of e2e-box" "$shipelle" apps
 box_refused "is not running" exec e2e-box -- true
 "$shipelle" start e2e-box >/dev/null || fail "start of a sandbox"
 [ "$(box_status .sandbox.state)" = Running ] || fail "the sandbox does not run again: $(box_status .sandbox.state)"

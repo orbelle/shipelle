@@ -37,7 +37,7 @@ sed -e 's/^name = "e2e-app"/name = "small-private"/' -e 's/^access = "public"/ac
 small_app() { curl -fsS http://127.0.0.1:18090/debug/app/e2e-app; }
 expect_out "^deployed sharedregistry.azurecr.io/shipelle-hello:v0.0.1 to e2e-app in env dev: revision e2e-app--d[a-z0-9]* is healthy at https://e2e-app.apps.e2e.example.com$" "smallest install: deploy" smallest deploy --config "$small/public/app.toml" --tag v0.0.1
 expect_out "shipelle-hello:v0.0.1" "smallest install: status" smallest status e2e-app
-if grep -q SANDBOX <<<"$(smallest apps)"; then fail "smallest install: shipelle apps shows sandboxes without the setting"; fi
+if grep -qi sandbox <<<"$(smallest apps)"; then fail "smallest install: shipelle apps shows sandboxes without the setting"; fi
 expect_out "e2e-app listening on :8080" "smallest install: logs" smallest logs e2e-app
 before="$(app_rev)"
 printf 'small-value' | expect_out "set SMALL_KEY" "smallest install: secrets set" smallest secrets set e2e-app SMALL_KEY

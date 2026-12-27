@@ -9,10 +9,12 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
 
+	"github.com/orbelle/shipelle/internal/appconfig"
 	"github.com/orbelle/shipelle/internal/client"
 	"github.com/orbelle/shipelle/internal/secretname"
 )
@@ -118,20 +120,31 @@ func listApps(d deps, args []string, stdout, stderr io.Writer) int {
 		printJSON(stdout, appsJSON(list))
 		return 0
 	}
-	printApps(list.Apps, label, stdout)
+	printApps(list, label, stdout)
 	printSandboxes(d, list, stdout, stderr)
 	return 0
 }
 
-func printApps(list []client.App, label string, stdout io.Writer) {
-	if len(list) == 0 {
+func printApps(list client.AppList, label string, stdout io.Writer) {
+	type row struct{ name, cells string }
+	var rows []row
+	for _, a := range list.Apps {
+		rows = append(rows, row{a.Name, fmt.Sprintf("%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s", appconfig.TypeContainer, orDash(a.Access), yesDash(a.Protected), orDash(a.Image), orDash(a.Revision), a.Health, a.Replicas, urlCell(a.URLs, a.URL, a.Access))})
+	}
+	for _, b := range list.Sandboxes {
+		if b.Name != "" {
+			rows = append(rows, row{b.Name, fmt.Sprintf("%s\t-\t-\t%s\t%s\t%s\t-\t-", appconfig.TypeSandbox, orDash(b.Image), orDash(b.Revision), orDash(b.State))})
+		}
+	}
+	if len(rows) == 0 {
 		fmt.Fprintf(stdout, "no apps in env %s\n", label)
 		return
 	}
+	slices.SortStableFunc(rows, func(a, b row) int { return strings.Compare(a.name, b.name) })
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "NAME\tACCESS\tPROTECTED\tIMAGE\tREVISION\tHEALTH\tREPLICAS\tURL")
-	for _, a := range list {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\n", a.Name, orDash(a.Access), yesDash(a.Protected), orDash(a.Image), orDash(a.Revision), a.Health, a.Replicas, urlCell(a.URLs, a.URL, a.Access))
+	fmt.Fprintln(tw, "NAME\tTYPE\tACCESS\tPROTECTED\tIMAGE\tREVISION\tHEALTH\tREPLICAS\tURL")
+	for _, r := range rows {
+		fmt.Fprintf(tw, "%s\t%s\n", r.name, r.cells)
 	}
 	_ = tw.Flush()
 }

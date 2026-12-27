@@ -92,13 +92,26 @@ func (r *Reader) Of(ctx context.Context, app string) ([]Sandbox, error) {
 }
 
 func (r *Reader) ImagesOf(ctx context.Context, app string) ([]DiskImage, error) {
+	return r.images(ctx, func(d DiskImage) bool { return r.made(d.Labels, app) })
+}
+
+func (r *Reader) ImageNames(ctx context.Context) (map[string]string, error) {
+	images, err := r.images(ctx, func(d DiskImage) bool { return r.made(d.Labels, d.Labels[AppLabel]) })
+	out := map[string]string{}
+	for _, d := range images {
+		out[d.Labels[RevisionLabel]] = d.Image.Base
+	}
+	return out, err
+}
+
+func (r *Reader) images(ctx context.Context, keep func(DiskImage) bool) ([]DiskImage, error) {
 	var out []DiskImage
 	err := r.client().List(ctx, r.path("diskimages", ""), DeployAPIVersion, func(raw json.RawMessage) error {
 		var d DiskImage
 		if err := json.Unmarshal(raw, &d); err != nil {
 			return err
 		}
-		if r.made(d.Labels, app) {
+		if keep(d) {
 			out = append(out, d)
 		}
 		return nil

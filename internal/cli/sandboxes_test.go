@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 )
 
-const appsWithSandboxes = `{"env":"dev","apps":[{"name":"web","health":"Healthy","replicas":2,"access":"private","status":"Running"}],
+const appsWithSandboxes = `{"env":"dev","apps":[{"name":"api","health":"Healthy","replicas":1,"access":"internal","status":"Running"},{"name":"web","health":"Healthy","replicas":2,"access":"private","status":"Running"}],
 	"sandboxes":[
+		{"name":"mail","image":"reg.example/mail@sha256:1","revision":"mail--d1","id":"box-3","group":"workers","region":"westeurope","labels":{"shipelle-app":"mail"},"cpu":"1000m","state":"Stopped","created":"2026-11-22T06:18:00Z"},
 		{"id":"box-1","group":"workers","region":"westeurope","labels":{"name":"builder","job":"b7"},"cpu":"4000m","memory":"8192Mi","disk":"81920Mi","state":"Running","created":"2026-11-22T06:18:00Z"},
 		{"id":"box-2","group":"workers","region":"westeurope","state":"Hibernating"}],
 	"unreadSandboxGroups":[{"group":"closed","error":"no access"}]}`
@@ -24,12 +26,16 @@ func TestAppsShowsSandboxes(t *testing.T) {
 	}
 	all := strings.Join(rows, "\n")
 	for _, want := range []string{
-		"\nweb private ", "\nSANDBOX GROUP LABELS CPU MEMORY DISK STATE AGE\n",
+		"NAME TYPE ACCESS PROTECTED IMAGE REVISION HEALTH REPLICAS URL\napi container internal - - - Healthy 1 internal\nmail sandbox - - reg.example/mail@sha256:1 mail--d1 Stopped - -\nweb container private - - - Healthy 2 -\n",
+		"\nSandboxes that shipelle did not deploy:\nSANDBOX GROUP LABELS CPU MEMORY DISK STATE AGE\n",
 		"\nbox-1 workers job=b7,name=builder 4000m 8192Mi 81920Mi Running 1h12m\n", "\nbox-2 workers - - - - Hibernating -\n",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("shipelle apps lacks %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(out, "box-3") {
+		t.Errorf("a sandbox that shipelle deployed is also in the second table:\n%s", out)
 	}
 	if code != 0 || errOut != "shipelle: sandbox group closed could not be read: no access\n" {
 		t.Errorf("exit %d, stderr %q", code, errOut)
@@ -41,17 +47,38 @@ func TestAppsJSONMarksSandboxes(t *testing.T) {
 	f.apps = appsWithSandboxes
 	code, out, errOut := runRead(f.deps(), "apps", "--json")
 	var list []map[string]any
-	if err := json.Unmarshal([]byte(out), &list); err != nil || code != 0 || errOut != "" || len(list) != 4 {
+	if err := json.Unmarshal([]byte(out), &list); err != nil || code != 0 || errOut != "" || len(list) != 6 {
 		t.Fatalf("%d %v %q\n%s", code, err, errOut, out)
 	}
-	if _, marked := list[0]["kind"]; marked || list[0]["name"] != "web" {
-		t.Errorf("the app: %v", list[0])
+	if _, marked := list[1]["kind"]; marked || list[1]["name"] != "web" || list[1]["type"] != "container" || list[1]["replicas"] != 2.0 || list[1]["status"] != "Running" {
+		t.Errorf("the container: %v", list[1])
 	}
-	if list[1]["kind"] != "sandbox" || list[1]["id"] != "box-1" || list[1]["created"] != "2026-11-22T06:18:00Z" || list[2]["state"] != "Hibernating" {
-		t.Errorf("the sandboxes: %v %v", list[1], list[2])
+	mail := map[string]any{
+		"name": "mail", "type": "sandbox", "image": "reg.example/mail@sha256:1", "revision": "mail--d1", "kind": "sandbox", "id": "box-3", "group": "workers", "region": "westeurope",
+		"labels": map[string]any{"shipelle-app": "mail"}, "cpu": "1000m", "state": "Stopped", "created": "2026-11-22T06:18:00Z",
 	}
-	if list[3]["kind"] != "unreadSandboxGroup" || list[3]["group"] != "closed" || list[3]["error"] != "no access" {
-		t.Errorf("the unread group: %v", list[3])
+	if !reflect.DeepEqual(list[2], mail) {
+		t.Errorf("the app that is a sandbox: %v", list[2])
+	}
+	if list[3]["kind"] != "sandbox" || list[3]["id"] != "box-1" || list[3]["created"] != "2026-11-22T06:18:00Z" || list[4]["state"] != "Hibernating" {
+		t.Errorf("the sandboxes: %v %v", list[3], list[4])
+	}
+	for _, k := range []string{"name", "type"} {
+		if _, has := list[3][k]; has {
+			t.Errorf("a sandbox that shipelle did not deploy has a %s: %v", k, list[3])
+		}
+	}
+	if list[5]["kind"] != "unreadSandboxGroup" || list[5]["group"] != "closed" || list[5]["error"] != "no access" {
+		t.Errorf("the unread group: %v", list[5])
+	}
+}
+
+func TestAppsWithSandboxesOfShipelleOnly(t *testing.T) {
+	f := newFakeReadServer(t)
+	f.apps = `{"env":"dev","apps":[],"sandboxes":[{"name":"mail","id":"box-3","group":"workers"}],"unreadSandboxGroups":[]}`
+	code, out, errOut := runRead(f.deps(), "apps")
+	if got := strings.Join(strings.Fields(out), " "); code != 0 || errOut != "" || got != "NAME TYPE ACCESS PROTECTED IMAGE REVISION HEALTH REPLICAS URL mail sandbox - - - - - - -" {
+		t.Errorf("%d %q\n%s", code, errOut, out)
 	}
 }
 
