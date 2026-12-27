@@ -356,6 +356,66 @@ func TestADeployThatCannotGoOnLeavesNothing(t *testing.T) {
 	}
 }
 
+func TestADeployCallNeverRemovesASandboxThatCameUp(t *testing.T) {
+	noKey := strings.Replace(sandboxTOML, `"greeting"`, `"1key"`, 1)
+	for name, c := range map[string]struct {
+		config string
+		set    func(*apiEnv, *azfake.Server, *fakeSandboxGroup)
+		code   int
+	}{
+		"missing secret":   {sandboxTOML, func(e *apiEnv, _ *azfake.Server, _ *fakeSandboxGroup) { delete(e.fv.secrets, "hello--greeting") }, 409},
+		"bad secret name":  {noKey, nil, 400},
+		"no registry":      {sandboxTOML, func(_ *apiEnv, az *azfake.Server, _ *fakeSandboxGroup) { delete(az.ARM, appsPath+"shipelle") }, 502},
+		"no sandbox list":  {sandboxTOML, func(_ *apiEnv, _ *azfake.Server, f *fakeSandboxGroup) { f.refuse["GET sandboxes"] = 500 }, 502},
+		"no image list":    {sandboxTOML, func(_ *apiEnv, _ *azfake.Server, f *fakeSandboxGroup) { f.refuse["GET diskimages"] = 500 }, 502},
+		"image fails":      {sandboxTOML, func(_ *apiEnv, _ *azfake.Server, f *fakeSandboxGroup) { f.image = []string{"Failed"} }, 502},
+		"state in doubt":   {sandboxTOML, func(_ *apiEnv, _ *azfake.Server, f *fakeSandboxGroup) { f.state = []string{"Creating"} }, 502},
+		"stops":            {sandboxTOML, func(_ *apiEnv, _ *azfake.Server, f *fakeSandboxGroup) { f.state = []string{"Stopped"} }, 502},
+		"is stopped":       {noKey, func(_ *apiEnv, _ *azfake.Server, f *fakeSandboxGroup) { f.items["sandboxes/box"]["state"] = "Stopped" }, 400},
+		"is idle":          {noKey, func(_ *apiEnv, _ *azfake.Server, f *fakeSandboxGroup) { f.items["sandboxes/box"]["state"] = "Idle" }, 400},
+		"nothing is wrong": {sandboxTOML, nil, 200},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, az, f := newSandboxDeployAPI(t)
+			f.add("diskimages", "image", "hello", "hello--d0", "")
+			f.add("sandboxes", "box", "hello", "hello--d0", "image")
+			if c.set != nil {
+				c.set(e, az, f)
+			}
+			sandboxStep = time.Minute
+			if code, _, raw := deployHello(t, e, stepBody(c.config, "hello--d0", 1)); code != c.code {
+				t.Errorf("%d %s, want %d", code, raw, c.code)
+			}
+			if w := f.writes(); len(w) != 0 {
+				t.Errorf("changed: %v", w)
+			}
+		})
+	}
+}
+
+func TestAnUnknownDeployRemovesNothing(t *testing.T) {
+	e, _, f := newSandboxDeployAPI(t)
+	f.add("sandboxes", "box", "hello", "hello--d0", "image")
+	code, _, raw := deployHello(t, e, stepBody(sandboxTOML, "hello--d0", 600))
+	if code != 409 || !strings.Contains(raw, "no deploy hello--d0") || len(f.writes()) != 0 || strings.Contains(e.logs.String(), "is removed") {
+		t.Errorf("%d %s, changed %v, logs %s", code, raw, f.writes(), e.logs.String())
+	}
+}
+
+func TestANewSandboxThatStopsBetweenTwoCallsIsRemoved(t *testing.T) {
+	e, _, f := newSandboxDeployAPI(t)
+	f.add("diskimages", "old-image", "hello", "hello--d0", "")
+	f.add("sandboxes", "old-box", "hello", "hello--d0", "old-image")
+	f.add("diskimages", "image", "hello", "hello--d1", "")
+	f.add("sandboxes", "box", "hello", "hello--d1", "image")
+	f.items["sandboxes/box"]["state"] = "Stopped"
+	f.state = []string{"Stopped"}
+	code, _, raw := deployHello(t, e, stepBody(sandboxTOML, "hello--d1", 600))
+	if code != 502 || f.left() != "diskimages/old-image sandboxes/old-box" {
+		t.Errorf("%d %s, left %s", code, raw, f.left())
+	}
+}
+
 func TestADeployThatANewerOneOvertookIsRemoved(t *testing.T) {
 	e, _, f := newSandboxDeployAPI(t)
 	f.add("diskimages", "newer-image", "hello", "hello--dzzzzzzzzz", "")

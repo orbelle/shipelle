@@ -114,10 +114,43 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 	last := req.timeout <= sandboxStep
 	until := time.Now().Add(min(req.timeout, sandboxStep))
 
-	started := req.revision == ""
+	boxes, err := s.sandboxesOf(ctx, app)
+	if err != nil {
+		refused(http.StatusBadGateway, "reading the sandboxes", err)
+		return
+	}
+	images, err := s.Sandboxes.ImagesOf(ctx, app)
+	if err != nil {
+		refused(http.StatusBadGateway, "reading the disk images", err)
+		return
+	}
+	revision, previous := req.revision, ""
+	var box sandboxes.Sandbox
+	var disk sandboxes.DiskImage
+	if revision != "" {
+		for _, d := range images {
+			if d.Labels[sandboxes.RevisionLabel] == revision {
+				disk = d
+			}
+		}
+		if disk.ID == "" {
+			fail(w, http.StatusConflict, "no deploy "+revision+" of "+app+" is under way: run shipelle deploy again")
+			return
+		}
+	}
+	for _, b := range boxes {
+		switch rev := b.Labels[sandboxes.RevisionLabel]; {
+		case rev == revision:
+			box = b
+		case (revision == "" || rev < revision) && rev > previous:
+			previous = rev
+		}
+	}
+	cameUp := box.ID != "" && hasComeUp(box.State, previous != "")
+	started := revision == "" || cameUp
 	defer func() {
 		if !started {
-			s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "type", appconfig.TypeSandbox, "revision", req.revision, "error", s.dropRevision(ctx, app, req.revision, "", ""))
+			s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "type", appconfig.TypeSandbox, "revision", revision, "error", s.dropRevision(ctx, app, revision, "", ""))
 		}
 	}()
 	if err := s.refuseIfProtected(ctx, "deploy", app); err != nil {
@@ -153,19 +186,8 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		refused(http.StatusBadGateway, "finding the registry", err)
 		return
 	}
-	boxes, err := s.sandboxesOf(ctx, app)
-	if err != nil {
-		refused(http.StatusBadGateway, "reading the sandboxes", err)
-		return
-	}
-	images, err := s.Sandboxes.ImagesOf(ctx, app)
-	if err != nil {
-		refused(http.StatusBadGateway, "reading the disk images", err)
-		return
-	}
 
-	revision, image := req.revision, ""
-	var disk sandboxes.DiskImage
+	image := ""
 	if revision == "" {
 		repo := req.cfg.Image
 		if req.source == "shipelle" {
@@ -190,33 +212,18 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 			s.sandboxFailed(ctx, w, caller, app, revision, "", "", fmt.Errorf("building its disk image: %w", err))
 			return
 		}
-	} else {
-		for _, d := range images {
-			if d.Labels[sandboxes.RevisionLabel] == revision {
-				disk = d
-			}
-		}
-		if disk.ID == "" {
-			fail(w, http.StatusConflict, "no deploy "+revision+" of "+app+" is under way: run shipelle deploy again")
-			return
-		}
 	}
 
 	started = true
-	previous, box := "", sandboxes.Sandbox{}
-	for _, b := range boxes {
-		switch rev := b.Labels[sandboxes.RevisionLabel]; {
-		case rev == revision:
-			box = b
-		case rev < revision && rev > previous:
-			previous = rev
-		}
-	}
 	answer := map[string]any{"env": s.Env, "app": app, "type": appconfig.TypeSandbox, "image": image, "revision": revision, "previous": previous, "created": previous == "", "secrets": names, "group": s.Sandboxes.Home().Name}
 	unfinished := func(err error) {
 		if errors.Is(err, errNotYet) && !last {
 			answer["state"] = "building"
 			writeJSON(w, http.StatusOK, answer)
+			return
+		}
+		if cameUp {
+			refused(http.StatusBadGateway, "sandbox "+box.ID+" of "+app+" had come up as "+revision+" before, so it stays", err)
 			return
 		}
 		s.sandboxFailed(ctx, w, caller, app, revision, box.ID, disk.ID, err)
@@ -250,7 +257,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 	}
 	newer, err := s.removeOlder(ctx, app, revision)
 	if newer != "" {
-		s.sandboxFailed(ctx, w, caller, app, revision, box.ID, disk.ID, errors.New("a newer deploy, "+newer+", took its place"))
+		unfinished(errors.New("a newer deploy, " + newer + ", took its place"))
 		return
 	}
 	if err != nil {
@@ -260,6 +267,16 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 	s.audit("app.deploy", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision, "previous", previous, "created", previous == "", "secrets", names, "sandbox", box.ID, "group", s.Sandboxes.Home().Name)
 	answer["state"], answer["sandbox"] = "done", box.ID
 	writeJSON(w, http.StatusOK, answer)
+}
+
+func hasComeUp(state string, replacing bool) bool {
+	switch strings.ToLower(state) {
+	case "creating":
+		return false
+	case "stopped", "stopping", "stopfailed", "failed", "disabled":
+		return !replacing
+	}
+	return true
 }
 
 func waitUntil(until time.Time, ready func() (bool, string, error)) error {
