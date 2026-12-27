@@ -178,6 +178,73 @@ func TestV050SaysWhatChangedSinceV040(t *testing.T) {
 	}
 }
 
+func TestV060SaysWhatChangedSinceV050(t *testing.T) {
+	body := versionSections(t)["v0.6.0"]
+	settings, rest, ok := strings.Cut(body, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatalf("v0.6.0 does not say which rights and resources change: %q", body)
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.5.0\n")
+	if !ok {
+		t.Fatalf("v0.6.0 does not say what going back to v0.5.0 loses: %q", body)
+	}
+	before, after, ok := strings.Cut(back, "\nWhat v0.5.0 does with what is left:\n")
+	if !ok {
+		t.Fatalf("v0.6.0 does not say what v0.5.0 does with what is left: %q", back)
+	}
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the settings of v0.6.0", settings, []string{
+			"`deploy/app.toml` takes `type`, which is `container` or `sandbox`, and the table `[sandbox]`",
+			"`SHIPELLE_SERVER_SANDBOX_GROUPS` now also gives the group that sandboxes are deployed to, which is the first one.",
+			"`SHIPELLE_SERVER_REGISTRY_URL` is now also used to find the digest of an image",
+			"An install without sandbox groups behaves as before, except for `shipelle release` when `SHIPELLE_SERVER_REGISTRY_URL` is set.",
+			"Azure offers the interface that shipelle uses for sandboxes as a preview",
+			"Deploying and operating a sandbox has been tested only against a stand-in for Azure, and not yet against a real sandbox group.",
+			"Try it first in an environment that nobody depends on.",
+			"It does not prove that the program in the sandbox works",
+		}},
+		{"the rights and resources of v0.6.0", rights, []string{
+			"Only for those who deploy sandboxes; otherwise there is nothing to add or change.",
+			"the custom role Sandbox deployer, with no actions and ten data actions.",
+			"on the first group of `SHIPELLE_SERVER_SANDBOX_GROUPS` only, beside Sandbox reader",
+			"the first group must carry the pull identity as a user-assigned identity",
+			"Whoever may run commands in the group's sandboxes can read the secrets of the apps in them",
+		}},
+		{"what to do before going back to v0.5.0", before, []string{
+			"Before you go back, while the server still runs v0.6.0:",
+			"Run `shipelle destroy <app> --confirm <app>` for each app that runs as a sandbox.",
+			"This also removes the app's own secrets and its registry repository",
+			"Take `type` and `[sandbox]` out of each `deploy/app.toml`",
+		}},
+		{"what v0.5.0 does with what is left", after, []string{
+			"An app that still runs as a sandbox keeps running",
+			"`shipelle status`, `stop`, `start` and `exec` say that the app is not found",
+			"Do not run `shipelle destroy` of v0.5.0 on such an app.",
+			"v0.5.0 refuses a file that has `type` or `[sandbox]`",
+			"The sandboxes that shipelle made, their snapshots and their disk images stay in the group",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+	_, role, _ := strings.Cut(readDoc(t, "docs/install.md"), "```\nSandbox deployer\n")
+	role, _, _ = strings.Cut(role, "```")
+	want := strings.Fields(role)
+	var got []string
+	for _, m := range regexp.MustCompile("(?m)^  - `(Microsoft\\.App/\\S+)`$").FindAllStringSubmatch(rights, -1) {
+		got = append(got, m[1])
+	}
+	if len(want) != 10 || !slices.Equal(got, want) {
+		t.Errorf("v0.6.0 gives Sandbox deployer %q, docs/install.md %q", got, want)
+	}
+}
+
 func TestWorkflowRefusesATagWithoutASectionBeforeItBuilds(t *testing.T) {
 	y := readWorkflow(t)
 	m := regexp.MustCompile(`(?m)^        run: (workflow/scripts/release-section\.sh .*)$`).FindStringSubmatchIndex(y)

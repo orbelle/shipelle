@@ -4,6 +4,62 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+## v0.6.0
+
+An app can now run as an Azure sandbox, and `shipelle status`, `exec`, `stop`, `start` and `destroy` work on it. `shipelle help deploy` and `shipelle help apps` say how, and what is refused.
+
+### Settings
+
+- New: no setting of the server.
+- New: `deploy/app.toml` takes `type`, which is `container` or `sandbox`, and the table `[sandbox]` with `suspend_after`. A file without them is a container app, as before.
+- Changed: `SHIPELLE_SERVER_SANDBOX_GROUPS` now also gives the group that sandboxes are deployed to, which is the first one. The other groups are only shown. Without the setting, the deploy of a sandbox is refused and names it. Shipelle looks for its sandboxes only in the first group, so destroy them before you put another group first.
+- Changed: `SHIPELLE_SERVER_SANDBOX_URL`, when set, is now also the address at which the server deploys and changes sandboxes.
+- Changed: `SHIPELLE_SERVER_REGISTRY_URL` is now also used to find the digest of an image in `SHIPELLE_SERVER_REGISTRY`, for the deploy of a sandbox and for `shipelle release`. Before, `shipelle release` always asked the registry's own address. When it is unset, nothing changes.
+- An install without sandbox groups behaves as before, except for `shipelle release` when `SHIPELLE_SERVER_REGISTRY_URL` is set. `shipelle destroy --json` also has a new list `sandboxRemoved`, which is empty there.
+- Removed: nothing.
+
+Shipelle takes a sandbox in the first group as its own when it carries the labels `shipelle-env`, with the name of the environment, `shipelle-app` and `shipelle-revision`, and may replace or remove it. Do not set these labels yourself. It changes no other sandbox.
+
+Azure offers the interface that shipelle uses for sandboxes as a preview, so it may change. Deploying and operating a sandbox has been tested only against a stand-in for Azure, and not yet against a real sandbox group. Try it first in an environment that nobody depends on.
+
+`Running` is Azure's word for the sandbox. It does not prove that the program in the sandbox works: a program that has ended leaves the sandbox running, and shipelle cannot see the difference.
+
+### Rights and resources
+
+Only for those who deploy sandboxes; otherwise there is nothing to add or change.
+
+- New: the custom role Sandbox deployer, with no actions and ten data actions. Assign it to the server's identity on the first group of `SHIPELLE_SERVER_SANDBOX_GROUPS` only, beside Sandbox reader, which stays on each group:
+  - `Microsoft.App/sandboxGroups/sandboxes/write`
+  - `Microsoft.App/sandboxGroups/sandboxes/delete`
+  - `Microsoft.App/sandboxGroups/diskimages/read`
+  - `Microsoft.App/sandboxGroups/diskimages/write`
+  - `Microsoft.App/sandboxGroups/diskimages/delete`
+  - `Microsoft.App/sandboxGroups/sandboxes/stop/action`
+  - `Microsoft.App/sandboxGroups/sandboxes/resume/action`
+  - `Microsoft.App/sandboxGroups/sandboxes/executeCommand/action`
+  - `Microsoft.App/sandboxGroups/snapshots/read`
+  - `Microsoft.App/sandboxGroups/snapshots/delete`
+- New: the first group must carry the pull identity as a user-assigned identity, because Azure builds the disk images with it. Shipelle keeps that identity out of the sandboxes it makes. Any other identity of the group is available in them.
+- The secrets of an app are environment variables of its sandbox. Whoever may run commands in the group's sandboxes can read the secrets of the apps in them, so check who has a role on the first group.
+
+### Going back to v0.5.0
+
+Before you go back, while the server still runs v0.6.0:
+
+- Run `shipelle destroy <app> --confirm <app>` for each app that runs as a sandbox. `shipelle apps` shows them with the label `shipelle-app=<app>`. This also removes the app's own secrets and its registry repository `apps/<app>`, so keep what you need of them elsewhere.
+- Take `type` and `[sandbox]` out of each `deploy/app.toml`, also under `[env.<name>]`. An app that was a sandbox then needs `port` and `health`.
+
+What v0.5.0 does with what is left:
+
+- An app that still runs as a sandbox keeps running, with the secrets it has. v0.5.0 shows the sandbox in `shipelle apps` and on the dashboard, but does not know it as an app: `shipelle status`, `stop`, `start` and `exec` say that the app is not found.
+- Do not run `shipelle destroy` of v0.5.0 on such an app. It removes the app's secrets and registry repository, says that the app is destroyed, and leaves the sandbox running.
+- v0.5.0 refuses a file that has `type` or `[sandbox]`, for every environment, also when only one `[env.<name>]` has them. Nothing is deployed.
+- When such an app is deployed from a file without `type`, v0.5.0 makes a container app beside the sandbox, and both run.
+- The sandboxes that shipelle made, their snapshots and their disk images stay in the group, and v0.5.0 removes none of them. Remove them in Azure, or update to v0.6.0 again, which finds them by their labels.
+- v0.5.0 starts with the same settings. It asks the registry's own address for the digest in `shipelle release`, whatever `SHIPELLE_SERVER_REGISTRY_URL` says.
+- v0.5.0 does not use the role Sandbox deployer or the pull identity on the group. You can remove both once none of shipelle's sandboxes is left. Keep Sandbox reader.
+- No container app and none of its data is lost.
+
 ## v0.5.0
 
 ### Settings
