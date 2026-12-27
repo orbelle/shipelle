@@ -4,6 +4,28 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+## v0.4.0
+
+### Settings
+
+- New: the server's own secret `sign-in-<name>`, optional. It holds the credential of the agent `agent:<name>`, which then signs in without a browser. The server reads it on each call, so a new or changed credential counts without a restart.
+- Changed: `SHIPELLE_SERVER_DEPLOYERS` also takes `agent:<name>=<level>`, with the same levels as for a person. Add such an entry only when the server runs v0.4.0, because v0.3.0 does not start with one. An install without agents has nothing to change. [settings.md](settings.md#agents-that-sign-in) says how to add an agent.
+- Changed: `shipelle release` now sets the server's image to the tag and the digest that the registry gives for it; before, it set the tag alone. When the registry gives no valid digest, nothing is released. The release that brings you from v0.3.0 is still done by v0.3.0, so it sets the tag alone; run `shipelle release v0.4.0` once more to add the digest.
+- Removed: nothing.
+
+### Rights and resources
+
+Nothing to add or change.
+
+### Going back to v0.3.0
+
+- First take every `agent:` entry off `SHIPELLE_SERVER_DEPLOYERS`: v0.3.0 does not start with one. If the list names only agents, give a person a level there before you do, because without a list everyone who signs in may deploy and run `shipelle release`.
+- Agents can no longer sign in. Their `sign-in-<name>` secrets stay in the vault, and v0.3.0 does not use them.
+- While `SHIPELLE_SERVER_DEPLOYERS` is set, the app tokens that an agent made are refused.
+- While `SHIPELLE_SERVER_DEPLOYERS` is unset, the app tokens that an agent made work, also those that v0.4.0 refused, until they expire or are revoked. `shipelle tokens list <app>` shows who made each one, and `shipelle tokens revoke <app> <id>` ends it.
+- `shipelle release` of v0.3.0 sets the tag without the digest.
+- No app, secret or other data is lost.
+
 ## v0.3.0
 
 ### Settings
