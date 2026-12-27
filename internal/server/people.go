@@ -81,6 +81,9 @@ func (c Config) peopleAdmins() []string {
 
 func (s *Server) allow(email string, need Level) error {
 	if s.People == nil {
+		if strings.HasPrefix(email, AgentPrefix) {
+			return &AuthError{Status: http.StatusForbidden, Reason: "no agent is admitted to env " + s.Env + " while " + PeopleSetting + " is unset: an operator names " + email + " there"}
+		}
 		return nil
 	}
 	level, ok := s.People[strings.ToLower(email)]

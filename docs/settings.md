@@ -95,7 +95,7 @@ The server reads its own secrets from the vault, each as `<self>--<name>`. Only 
 shipelle secrets set <self> clerk-client-secret --stage < <file>
 ```
 
-The server's app is protected, so a change is staged and never rolled out by `shipelle secrets deploy`; the server reads it when it next starts, with `shipelle restart <self>` or `shipelle release`. `shipelle secrets list <self>` shows each one's digest.
+The server's app is protected, so a change is staged and never rolled out by `shipelle secrets deploy`; the server reads it when it next starts, with `shipelle restart <self>` or `shipelle release`. Only an agent's `sign-in-<name>` counts at once, with no restart. `shipelle secrets list <self>` shows each one's digest.
 
 | Secret | Holds |
 |--------|-------|
@@ -142,7 +142,7 @@ An agent runs the CLI, or calls `/v1`, under its own name and level, with no bro
 - It always counts as an agent for secret values: the company setting holds for it, and it never reads an operator-only secret. It cannot sign in to the dashboard or use `shipelle db connect`.
 - **Remove:** take its entry off the list. Every call from it is then refused, and so are the app tokens it made. The other entries are not affected.
 - **Rotate:** store a new credential in the same secret. The old one stops at once. `shipelle secrets unset <self> sign-in-<name> --stage` ends it without another.
-- While `SHIPELLE_SERVER_DEPLOYERS` is unset, no agent can sign in.
+- While `SHIPELLE_SERVER_DEPLOYERS` is unset, no agent can sign in, and the app tokens an agent made are refused.
 
 ## The dashboard
 

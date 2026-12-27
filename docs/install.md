@@ -247,7 +247,7 @@ Steps 2 and 3 are for that admin.
 
 4. Open `https://<domain>` and sign in.
 
-An agent cannot do steps 2 and 4: both need a person at a browser. Once an admin has signed in, an agent can be given [a sign-in of its own](settings.md#agents-that-sign-in) for the CLI. If an agent is to check the dashboard later, store a random key of 32 or more characters the same way, as `agent-key`. It can only read, and like every secret of the server it counts from the next restart.
+An agent cannot do steps 2 and 4: both need a person at a browser. Once an admin has signed in, an agent can be given [a sign-in of its own](settings.md#agents-that-sign-in) for the CLI. If an agent is to check the dashboard later, store a random key of 32 or more characters the same way, as `agent-key`. It can only read, and it counts from the next restart.
 
 ## 10. Check the install
 

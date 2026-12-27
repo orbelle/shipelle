@@ -34,9 +34,6 @@ func (s *Server) identifyAgent(ctx context.Context, header string) (Caller, erro
 	}
 	who := AgentPrefix + name
 	caller := Caller{Name: who, OID: who, Agent: name}
-	if s.People == nil {
-		return caller, &AuthError{Status: http.StatusForbidden, Reason: "no agent may sign in to env " + s.Env + " while " + PeopleSetting + " is unset: an operator names " + who + " there"}
-	}
 	if secretname.CheckApp(s.Self) != nil {
 		return caller, &AuthError{Status: http.StatusServiceUnavailable, Reason: "no agent can sign in: CONTAINER_APP_NAME does not name the server's own app"}
 	}

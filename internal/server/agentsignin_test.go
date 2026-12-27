@@ -169,6 +169,12 @@ func TestARemovedAgentIsRefusedAndTheOthersWork(t *testing.T) {
 	if code, body := e.call(t, "GET", "/v1/me", bot, ""); code != http.StatusForbidden || !strings.Contains(body, PeopleSetting+" is unset") {
 		t.Errorf("without a list: %d %s", code, body)
 	}
+	if code, body := e.call(t, "GET", "/v1/apps/hello", made, ""); code != 401 || !strings.Contains(body, PeopleSetting+" is unset") {
+		t.Errorf("the agent's app token without a list: %d %s", code, body)
+	}
+	if err := e.s.maySecretsOf(Caller{Name: "agent:root-bot"}, e.s.Self); err == nil {
+		t.Error("without a list an agent may use the server's own secrets")
+	}
 }
 
 func TestOnlyTheStoredCredentialSignsAnAgentIn(t *testing.T) {
