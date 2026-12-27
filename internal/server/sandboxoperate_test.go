@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
+	"github.com/orbelle/shipelle/internal/dashpb"
 )
 
 var execLimitAtStart, powerLimitAtStart = sandboxExecLimit, sandboxPowerLimit
@@ -277,5 +283,81 @@ func TestADeployerStopsAndStartsASandboxInTheDashboard(t *testing.T) {
 	}
 	if r := e.do(t, "GET", "/apps/ghost", jar, nil, ""); r.code != 404 {
 		t.Errorf("no such app: %d", r.code)
+	}
+}
+
+func TestASandboxGetsNoDatabaseOrService(t *testing.T) {
+	f := newFakeSandboxGroup(t)
+	f.add("sandboxes", "box-1", "hello", "hello--d1", "image-1")
+	e, az, db := newDBAPI(t, withSandboxes("westeurope/workers"), func(s *Server) {
+		s.Sandboxes.URL = f.srv.URL
+		s.Data = NewDataService(Config{DataApp: "data-api", ServiceAudiencePrefix: testAudiencePrefix, EntraTenantID: dataTenant, EntraLoginURL: "https://login.example"}, http.DefaultClient)
+		s.Data.URL = newFakeDataService(t).srv.URL
+		s.ServiceTokens = (&fakeTokens{}).source
+	})
+	az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[` + serviceJSON + `]}`
+	db.created["orders"] = true
+	db.roles["orders"] = map[string]string{"hello": "writer"}
+	tok := e.is.sign("k1", claims(nil))
+	for _, c := range [][3]string{
+		{"POST", "/v1/databases/orders/attach", `{"app":"hello"}`},
+		{"POST", "/v1/databases/orders/detach", `{"app":"hello"}`},
+		{"POST", "/v1/databases/orders/users", `{"who":"hello","role":"reader"}`},
+		{"PUT", "/v1/databases/orders/users/hello", `{"role":"reader"}`},
+		{"POST", "/v1/data/users/attach", `{"app":"hello"}`},
+		{"POST", "/v1/services/data-api/attach", `{"app":"hello","dataset":"users"}`},
+	} {
+		if code, raw := e.call(t, c[0], c[1], tok, c[2]); code != 409 || !strings.Contains(raw, "it runs as a sandbox") {
+			t.Errorf("%s %s: %d %s", c[0], c[1], code, raw)
+		}
+	}
+	if len(db.calls) != 0 || len(az.Writes()) != 0 || len(f.writes()) != 0 {
+		t.Errorf("a refused call changed something: %v %v %v", db.calls, az.Writes(), f.writes())
+	}
+	if code, raw := e.call(t, "DELETE", "/v1/databases/orders/users/hello", tok, ""); code != 200 {
+		t.Errorf("removing a role that a container app left: %d %s", code, raw)
+	}
+}
+
+func TestABucketOfAnAppThatIsNowASandbox(t *testing.T) {
+	f := newFakeSandboxGroup(t)
+	f.add("sandboxes", "box-1", "web", "web--d1", "image-1")
+	e := newStorageAPI(t, withSandboxes("westeurope/workers"), func(s *Server) { s.Sandboxes.URL = f.srv.URL })
+	tok := e.is.sign("k1", claims(nil))
+	if code, raw := e.call(t, "POST", "/v1/storage/web", tok, `{"app":"web"}`); code != 200 {
+		t.Fatalf("create for a container app: %d %s", code, raw)
+	}
+	delete(e.az.ARM, appsPath+"web")
+	before := len(e.az.Writes())
+	if code, raw := e.call(t, "POST", "/v1/storage/more", tok, `{"app":"web"}`); code != 409 || !strings.Contains(raw, "it runs as a sandbox") {
+		t.Errorf("create for a sandbox: %d %s", code, raw)
+	}
+	if n := len(e.az.Writes()); n != before {
+		t.Errorf("a refused create wrote: %+v", e.az.Writes()[before:])
+	}
+	code, raw := e.call(t, "DELETE", "/v1/storage/web", tok, "")
+	if code != 200 || !strings.Contains(raw, `"state":"destroyed"`) || !strings.Contains(raw, `"BUCKET_NAME"`) || strings.Contains(raw, `"revision"`) {
+		t.Errorf("destroy: %d %s", code, raw)
+	}
+	if _, ok := e.fv.value("web--bucket-name"); ok {
+		t.Error("the secrets of the bucket are left")
+	}
+	if !strings.Contains(e.logs.String(), `"msg":"storage.destroy","caller"`) {
+		t.Errorf("destroy is not recorded: %s", e.logs)
+	}
+	if w := f.writes(); len(w) != 0 {
+		t.Errorf("the sandbox was changed: %v", w)
+	}
+}
+
+func TestTheDashboardSaysWhyASandboxHasNoLogs(t *testing.T) {
+	f := newFakeSandboxGroup(t)
+	f.add("sandboxes", "box-1", "hello", "hello--d1", "image-1")
+	s, _, _, _ := dashServer(t)
+	withSandboxes("westeurope/workers")(s)
+	s.Sandboxes.URL = f.srv.URL
+	_, err := DashActions{S: s}.Logs(context.Background(), &dashpb.Caller{Name: "dev@example.com"}, "hello", "1h")
+	if status.Code(err) != codes.FailedPrecondition || !strings.Contains(err.Error(), "shipelle cannot show what its main process printed") {
+		t.Errorf("logs: %v", err)
 	}
 }

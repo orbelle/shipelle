@@ -25,7 +25,7 @@ shipelle exec web -- env
 - **Stop and start.** `shipelle stop` ends the compute and keeps the sandbox: Azure takes a snapshot of it, and `shipelle apps` still lists it, as Stopped. `shipelle start` runs it again from there. Each waits up to 90 seconds and says when Azure has not finished by then.
 - **Exec.** `shipelle exec <app> -- <command> [args]` runs one command and exits with its exit code. stdout and stderr arrive apart (`output` and `stderr` with `--json`), when the command has ended. Shipelle waits at most 200 seconds for it; after that the command may still run. No shell is added, so use `-- sh -c '...'` for pipes, and `--replica`, `--container` and `--shell` are refused. A stopped sandbox must be started first.
 - **No shell and no logs.** `shipelle exec <app>` without a command and `shipelle logs <app>` are refused: Azure gives a session and the output of the main process only over connections whose messages it does not document. Let the program write to a file as well, and read it with `shipelle exec <app> -- cat <file>`.
-- **Refused, with the reason:** `shipelle scale`, `shipelle restart`, `shipelle secrets deploy`, volumes, and attaching a database, bucket or service. A sandbox has no replicas, revisions, volumes or identity of its own.
+- **Refused, with the reason:** `shipelle scale`, `shipelle restart`, `shipelle secrets deploy`, volumes, attaching a database, bucket or service, and giving it a database role with `shipelle db users`. `shipelle storage destroy` and `shipelle db users remove` still work, to clear what an earlier container app left. A sandbox has no replicas, revisions, volumes or identity of its own.
 
 ## The dashboard's Apps list
 

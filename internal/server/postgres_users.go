@@ -78,6 +78,9 @@ func (s *Server) userPrincipal(w http.ResponseWriter, r *http.Request, caller Ca
 	}
 	var a dbApp
 	if err := s.ARM.Get(r.Context(), appPath(who), appsAPI, &a); err != nil {
+		if action != "db.users.remove" {
+			err = s.orSandbox(r.Context(), "give a database role to", who, err)
+		}
 		if errors.Is(err, arm.ErrNotFound) && !create {
 			return pgadmin.Principal{Name: who, Type: pgadmin.Service}, true
 		}

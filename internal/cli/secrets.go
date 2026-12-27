@@ -198,7 +198,13 @@ func secrets(d deps, args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	case "deploy":
-		rs := restartState(ctx, c, app, false, true)
+		res, err := c.DeploySecrets(ctx, app)
+		var box *client.SandboxError
+		if errors.As(err, &box) {
+			fmt.Fprintf(stderr, "shipelle: %v\n", err)
+			return 1
+		}
+		rs := rollState(app, res, err)
 		if *asJSON {
 			printJSON(stdout, map[string]any{"env": envLabel, "app": app, "restart": rs.state, "revision": rs.revision})
 		} else if rs.note != "" {
@@ -447,6 +453,10 @@ func restartState(ctx context.Context, c client.Client, app string, stage, chang
 		return restartOutcome{"staged", "staged: shipelle secrets deploy " + app + " rolls it out as a new revision", ""}
 	}
 	res, err := c.DeploySecrets(ctx, app)
+	return rollState(app, res, err)
+}
+
+func rollState(app string, res client.SecretsDeployResult, err error) restartOutcome {
 	var box *client.SandboxError
 	switch {
 	case errors.As(err, &box):

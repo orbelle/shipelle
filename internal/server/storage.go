@@ -426,7 +426,7 @@ func (s *Server) detachBucket(ctx context.Context, app, name string) ([]string, 
 		removed = append(removed, v)
 	}
 	rolled, err := s.rollSecrets(ctx, app)
-	if errors.Is(err, arm.ErrNotFound) {
+	if boxes, _ := asSandbox(err); len(boxes) > 0 || errors.Is(err, arm.ErrNotFound) {
 		return removed, "", nil
 	}
 	if err != nil {

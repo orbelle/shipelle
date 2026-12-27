@@ -136,7 +136,7 @@ func TestExecRunsACommandInASandbox(t *testing.T) {
 
 func TestTheReasonOfARefusalOnASandboxIsShown(t *testing.T) {
 	d, _ := sandboxServer(t, "")
-	for _, args := range [][]string{{"logs", "worker"}, {"scale", "worker", "--min", "0", "--max", "1"}, {"restart", "worker"}} {
+	for _, args := range [][]string{{"logs", "worker"}, {"scale", "worker", "--min", "0", "--max", "1"}, {"restart", "worker"}, {"secrets", "deploy", "worker"}, {"secrets", "deploy", "worker", "--json"}} {
 		if code, out, errOut := runCmd(d, args...); code != 1 || out != "" || !strings.Contains(errOut, "worker runs as a sandbox, and that is the reason") {
 			t.Errorf("%v: %d %q %q", args, code, out, errOut)
 		}
