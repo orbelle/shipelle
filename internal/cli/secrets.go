@@ -447,7 +447,10 @@ func restartState(ctx context.Context, c client.Client, app string, stage, chang
 		return restartOutcome{"staged", "staged: shipelle secrets deploy " + app + " rolls it out as a new revision", ""}
 	}
 	res, err := c.DeploySecrets(ctx, app)
+	var box *client.SandboxError
 	switch {
+	case errors.As(err, &box):
+		return restartOutcome{"staged", "staged: " + app + " runs as a sandbox, which gets it with the next shipelle deploy", ""}
 	case errors.Is(err, client.ErrNotFound):
 		return restartOutcome{"not-deployed", "app " + app + " is not deployed yet: the secret is ready for its first deploy", ""}
 	case err != nil:

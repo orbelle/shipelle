@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"sort"
@@ -58,4 +59,42 @@ func printSandboxes(d deps, list client.AppList, stdout, stderr io.Writer) {
 	for _, u := range list.UnreadSandboxGroups {
 		fmt.Fprintf(stderr, "shipelle: sandbox group %s could not be read: %s\n", u.Group, u.Error)
 	}
+}
+
+func printSandboxStatus(d deps, st client.Status, asJSON bool, stdout io.Writer) {
+	b := st.Sandbox
+	if asJSON {
+		printJSON(stdout, struct {
+			Name     string          `json:"name"`
+			Type     string          `json:"type"`
+			Image    string          `json:"image"`
+			Revision string          `json:"revision"`
+			Sandbox  *client.Sandbox `json:"sandbox"`
+		}{st.Name, st.Type, st.Image, st.Revision, b})
+		return
+	}
+	now := time.Now
+	if d.now != nil {
+		now = d.now
+	}
+	fmt.Fprintf(stdout, "app          %s\ntype         %s\nstate        %s\nimage        %s\n", st.Name, st.Type, orDash(b.State), orDash(st.Image))
+	fmt.Fprintf(stdout, "size         cpu %s, memory %s, disk %s\nage          %s\n", orDash(b.CPU), orDash(b.Memory), orDash(b.Disk), orDash(age.Of(b.Created, now())))
+	fmt.Fprintf(stdout, "group        %s\nsandbox      %s\nrevision     %s\n", b.Group, b.ID, orDash(st.Revision))
+}
+
+func runInSandbox(ctx context.Context, c client.Client, label, app string, command []string, asJSON bool, stdout, stderr io.Writer) int {
+	ran, err := c.RunInSandbox(ctx, app, command)
+	if err != nil {
+		return appFail(stderr, app, label, err)
+	}
+	if asJSON {
+		printJSON(stdout, map[string]any{
+			"env": label, "app": app, "sandbox": ran.Sandbox, "revision": ran.Revision,
+			"command": command, "exit_code": ran.ExitCode, "output": ran.Stdout, "stderr": ran.Stderr,
+		})
+		return ran.ExitCode
+	}
+	fmt.Fprint(stdout, ran.Stdout)
+	fmt.Fprint(stderr, ran.Stderr)
+	return ran.ExitCode
 }

@@ -96,6 +96,9 @@ func (d DashActions) Logs(ctx context.Context, c *dashpb.Caller, app, since stri
 		since = "1h"
 	}
 	caller := callerFrom(c)
+	if msg := s.noSandboxLogs(ctx, app); msg != "" {
+		return nil, status.Error(codes.FailedPrecondition, msg)
+	}
 	dur, _ := time.ParseDuration(since)
 	workspace, err := apps.Workspace(ctx, s.ARM)
 	if err != nil {

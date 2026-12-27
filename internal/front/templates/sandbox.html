@@ -1,0 +1,26 @@
+{{define "content"}}{{with .Data}}<p><a href="/">Apps</a></p>
+<div id="state" data-testid="state">{{template "state" .}}</div>
+<p class="muted">Shipelle cannot show what the program in a sandbox printed. <code>shipelle exec {{.App}} -- &lt;command&gt;</code> runs a command in it.</p>
+{{end}}{{end}}
+
+{{define "state"}}<section class="panel">
+  <h1>{{.App}} <span class="tag">sandbox</span></h1>
+  {{range .Rows}}<dl class="facts" data-testid="sandbox">
+    <dt>State</dt><dd data-testid="running">{{or .State "unknown"}}</dd>
+    <dt>Sandbox</dt><dd class="mono">{{.ID}}</dd>
+    <dt>Group</dt><dd>{{.Group}}</dd>
+    <dt>Size</dt><dd>{{.Size}}</dd>
+    <dt>Age</dt><dd>{{or .Age "unknown"}}</dd>
+  </dl>{{end}}
+  <div class="actions">
+    {{if .Stop}}<form method="post" action="/apps/{{.App}}/stop" data-testid="stop">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <label><input type="checkbox" name="confirm" value="{{.App}}" required> confirm</label>
+      <button type="submit">Stop</button>
+    </form>{{end}}
+    {{if .Start}}<form method="post" action="/apps/{{.App}}/start" data-testid="start">
+      <input type="hidden" name="csrf" value="{{.CSRF}}">
+      <button type="submit">Start</button>
+    </form>{{end}}
+  </div>
+</section>{{end}}

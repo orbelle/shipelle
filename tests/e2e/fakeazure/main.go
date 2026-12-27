@@ -117,7 +117,12 @@ func (s *appState) image(name string) string {
 	return s.Image
 }
 
-const selfApp = `{"name":"shipelle","location":"westeurope","tags":{"ManagedBy":"terraform"},"properties":{"environmentId":"/subscriptions/e2e-sub/resourceGroups/dev-e2e-rg/providers/Microsoft.App/managedEnvironments/dev-e2e-cae","workloadProfileName":"Consumption","configuration":{"registries":[{"server":"sharedregistry.azurecr.io","identity":"/subscriptions/shared/resourceGroups/shared-registry-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/dev-pull-agent"}]}}}`
+const (
+	pullIdentity = "/subscriptions/shared/resourceGroups/shared-registry-rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/dev-pull-agent"
+	pullClient   = "pull-client"
+)
+
+const selfApp = `{"name":"shipelle","location":"westeurope","tags":{"ManagedBy":"terraform"},"identity":{"type":"UserAssigned","userAssignedIdentities":{"` + pullIdentity + `":{"clientId":"` + pullClient + `"}}},"properties":{"environmentId":"/subscriptions/e2e-sub/resourceGroups/dev-e2e-rg/providers/Microsoft.App/managedEnvironments/dev-e2e-cae","workloadProfileName":"Consumption","configuration":{"registries":[{"server":"sharedregistry.azurecr.io","identity":"` + pullIdentity + `"}]}}}`
 
 type deployBody struct {
 	Tags       map[string]string `json:"tags"`
@@ -554,7 +559,9 @@ func main() {
 	mux.HandleFunc("/vault/", v.serve)
 	az := &arm{apps: map[string]*appState{"e2e-app": {Min: 0, Max: 1, Running: true, Tags: map[string]string{"ManagedBy": "shipelle", "ShipelleTag.group": "e2e"}}}}
 	mux.HandleFunc("/arm/", az.serve)
-	mux.HandleFunc("GET "+sandboxList, listSandboxes)
+	boxes := newSandboxFake()
+	mux.HandleFunc(sandboxGroupPath, boxes.serve)
+	mux.HandleFunc("GET /debug/sandboxes", boxes.debug)
 	st := newBlobFake()
 	mux.HandleFunc("GET "+storageARM+"storageAccounts", st.arm)
 	mux.HandleFunc("GET "+storageAccountARM, st.arm)
@@ -567,6 +574,9 @@ func main() {
 	mux.HandleFunc("GET /debug/registry", e2eRegistry.debug)
 	mux.HandleFunc("POST /debug/registry/{repo}/{name}", e2eRegistry.push)
 	mux.HandleFunc("GET /acr/oauth2/token", e2eRegistry.exchange)
+	mux.HandleFunc("POST /acr/oauth2/exchange", e2eRegistry.pullLogin)
+	mux.HandleFunc("POST /acr/oauth2/token", e2eRegistry.pullToken)
+	mux.HandleFunc("HEAD /acr/v2/{repo}/{name}/manifests/{tag}", e2eRegistry.manifest)
 	mux.HandleFunc("DELETE /acr/acr/v1/{repo}/{name}", e2eRegistry.deleteRepo)
 	mux.HandleFunc("PUT /acr/v2/{repo}/{name}/manifests/{tag}", e2eRegistry.pushManifest)
 	mux.HandleFunc("GET /debug/volumes", e2eStorage.debug)

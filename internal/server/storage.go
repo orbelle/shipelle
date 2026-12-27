@@ -301,7 +301,7 @@ func (s *Server) makeBucket(ctx context.Context, name, app string, caller Caller
 	}
 	var def appDefinition
 	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &def); err != nil {
-		return nil, err
+		return nil, s.orSandbox(ctx, "give a bucket to", app, err)
 	}
 	if by := apps.Protection(app, def.Tags, s.Self); by != "" {
 		return nil, &storageRefusal{http.StatusConflict, protectedMessage("give a bucket to", app, by)}
@@ -377,7 +377,7 @@ func (s *Server) destroyStorage(w http.ResponseWriter, r *http.Request, caller C
 		return
 	}
 	if b.App != "" {
-		if err := s.refuseIfProtected(ctx, "destroy the bucket of", b.App); err != nil {
+		if _, err := asSandbox(s.refuseIfProtected(ctx, "destroy the bucket of", b.App)); err != nil {
 			s.storageFail(w, "storage.destroy", b.App, caller, err)
 			return
 		}

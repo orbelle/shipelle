@@ -32,7 +32,7 @@ var LogWindows = []string{"15m", "1h", "6h", "24h"}
 
 var staticFiles = map[string]bool{"site.css": true, "favicon.svg": true, "favicon.ico": true, "live.js": true, "theme.js": true}
 
-var pages = parsePages("signin.html", "install.html", "apps.html", "app.html", "logs.html", "signed_out.html", "error.html", "settings.html")
+var pages = parsePages("signin.html", "install.html", "apps.html", "app.html", "sandbox.html", "logs.html", "signed_out.html", "error.html", "settings.html")
 
 func parsePages(names ...string) map[string]*template.Template {
 	funcs := template.FuncMap{
@@ -472,6 +472,9 @@ func (f *Front) appView(w http.ResponseWriter, r *http.Request, sess Session) {
 	d, err := f.Backend.GetApp(r.Context(), &dashpb.GetAppRequest{Name: app})
 	if err != nil {
 		code, msg := grpcHTTP(err)
+		if code == http.StatusNotFound && f.sandboxView(w, r, sess, app) {
+			return
+		}
 		if code == http.StatusNotFound {
 			msg = "app " + app + " not found in env " + f.Env
 		} else {
@@ -546,7 +549,9 @@ func (f *Front) appAction(w http.ResponseWriter, r *http.Request, sess Session) 
 			f.failPage(w, http.StatusBadRequest, "Tick the box to confirm "+action+" of "+app+".", &sess)
 			return
 		}
+		w = Slow(w, r)
 	case "start":
+		w = Slow(w, r)
 	case "destroy":
 		if r.PostFormValue("confirm") != app {
 			f.failPage(w, http.StatusBadRequest, "Type "+app+" to confirm its deletion: nothing deleted.", &sess)

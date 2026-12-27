@@ -56,6 +56,13 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request, caller Caller) {
 	app := r.PathValue("app")
 	st, err := apps.GetStatus(r.Context(), s.ARM, app, s.Self)
 	if err != nil {
+		if box, berr := s.sandboxStatus(r.Context(), app, err); berr != nil {
+			err = berr
+		} else if box != nil {
+			s.Log.Info("app.status", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app)
+			writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": box})
+			return
+		}
 		s.readFail(w, "app.status", app, caller, err)
 		return
 	}
@@ -109,6 +116,11 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, caller Caller) {
 	}
 	if err := apps.CheckName(app); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if msg := s.noSandboxLogs(r.Context(), app); msg != "" {
+		w.Header().Set(sandboxHeader, "true")
+		fail(w, http.StatusConflict, msg)
 		return
 	}
 	workspace, err := apps.Workspace(r.Context(), s.ARM)

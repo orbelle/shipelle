@@ -189,14 +189,18 @@ func (s *Server) powerApp(ctx context.Context, caller Caller, app, action string
 	if action == "stop" {
 		refuse = s.refuseIfProtected
 	}
-	if err := refuse(ctx, action, app); err != nil {
+	boxes, err := asSandbox(refuse(ctx, action, app))
+	if err != nil {
 		return 0, err
+	}
+	if len(boxes) > 0 {
+		return s.powerSandbox(ctx, caller, app, action, boxes)
 	}
 	status, err := s.ARM.Do(ctx, http.MethodPost, appPath(app)+"/"+action, appsAPI, nil, nil)
 	if err == nil {
 		s.audit("app."+action, caller, app)
 	}
-	return status, err
+	return status, s.orUnread(app, err)
 }
 
 func (s *Server) scale(w http.ResponseWriter, r *http.Request, caller Caller) {
@@ -276,7 +280,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	if confirm != app {
 		return destroyResult{}, &confirmError{app: app}
 	}
-	if err := s.refuseIfProtected(ctx, "destroy", app); err != nil {
+	if _, err := asSandbox(s.refuseIfProtected(ctx, "destroy", app)); err != nil {
 		return destroyResult{}, err
 	}
 	var existing deployedApp

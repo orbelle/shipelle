@@ -792,6 +792,8 @@ jq -e '.scopeMaps["shipelle-app-hello-push"] == null' <<<"$reg" >/dev/null || fa
 if vault_value "shipelletoken--$tok2_id" >/dev/null 2>&1; then fail "destroy left hello's deploy token"; fi
 if out="$(SHIPELLE_API_TOKEN="$tok2" "$E2E_SHIPELLE_BIN" status hello 2>&1)"; then fail "a token of a destroyed app still works: $out"; fi
 
+. "$here/sandbox.sh"
+
 step "outsider: an address outside @example.com may neither list names nor write"
 if out="$(E2E_EMAIL=someone@customer.example "$shipelle" secrets list e2e-app 2>&1)"; then fail "outsider list of names allowed"; fi
 grep -q "shipelle is only for @example.com" <<<"$out" || fail "outsider list message: $out"
@@ -828,6 +830,8 @@ grep -q '"msg":"exec.start".*"replica":"e2e-app--d[a-z0-9]*-abc"' "$work/server.
 grep -q '"msg":"exec.token".*"app":"e2e-app"' "$work/server.log" || fail "the exec token retry was not logged"
 grep -q '"msg":"test.start".*"test":"control","job":"dev-isolation-job".*"control":"1"' "$work/server.log" || fail "test.start lacks the control run"
 if grep -q -e "hello from exec" -e "piped-one" -e "json-mode" -e "to-stderr" "$work/server.log"; then fail "exec content reached the server log"; fi
+grep -q '"msg":"exec.start","caller":"dev@example.com".*"app":"e2e-box".*"type":"sandbox"' "$work/server.log" || fail "exec in a sandbox is not logged with the caller"
+if grep -q -e "box-secret-e2e" -e "box-stderr" "$work/server.log"; then fail "a secret or the exec content of a sandbox reached the server log"; fi
 if grep -q "ZTJlLXN0b3JhZ2Uta2V5LW5ldmVyLWxvZ2dlZA==" "$work/server.log"; then fail "the storage account key reached the server log"; fi
 
 . "$here/smallest.sh"

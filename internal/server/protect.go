@@ -7,10 +7,14 @@ import (
 
 	"github.com/orbelle/shipelle/internal/apps"
 	"github.com/orbelle/shipelle/internal/arm"
+	"github.com/orbelle/shipelle/internal/sandboxes"
 )
 
+const sandboxHeader = "X-Shipelle-Sandbox"
+
 type protectedError struct {
-	msg string
+	msg   string
+	boxes []sandboxes.Sandbox
 }
 
 func (e *protectedError) Error() string {
@@ -35,7 +39,7 @@ func protectedRefusal(verb, app, by string) error {
 	if by == "" {
 		return nil
 	}
-	return &protectedError{protectedMessage(verb, app, by)}
+	return &protectedError{msg: protectedMessage(verb, app, by)}
 }
 
 func (s *Server) protection(ctx context.Context, app string) (string, error) {
@@ -50,9 +54,6 @@ func (s *Server) ruleFor(ctx context.Context, app string, rule func(name string,
 		Tags map[string]string `json:"tags"`
 	}
 	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &a); err != nil {
-		if errors.Is(err, arm.ErrNotFound) {
-			return "", nil
-		}
 		return "", err
 	}
 	return rule(app, a.Tags, s.Self), nil
@@ -60,6 +61,9 @@ func (s *Server) ruleFor(ctx context.Context, app string, rule func(name string,
 
 func (s *Server) refuseIfProtected(ctx context.Context, verb, app string) error {
 	by, err := s.protection(ctx, app)
+	if errors.Is(err, arm.ErrNotFound) {
+		return s.sandboxRefused(ctx, verb, app)
+	}
 	if err != nil {
 		return err
 	}
@@ -68,6 +72,9 @@ func (s *Server) refuseIfProtected(ctx context.Context, verb, app string) error 
 
 func (s *Server) refuseUnlessOurs(ctx context.Context, verb, app string) error {
 	by, err := s.ruleFor(ctx, app, apps.Ownership)
+	if errors.Is(err, arm.ErrNotFound) {
+		return s.sandboxRefused(ctx, verb, app)
+	}
 	if err != nil {
 		return err
 	}
@@ -80,6 +87,9 @@ func (s *Server) failProtected(w http.ResponseWriter, action, app string, caller
 		return false
 	}
 	s.Log.Warn(action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "reason", p.msg)
+	if len(p.boxes) > 0 {
+		w.Header().Set(sandboxHeader, "true")
+	}
 	fail(w, http.StatusConflict, p.msg)
 	return true
 }

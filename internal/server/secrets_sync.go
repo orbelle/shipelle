@@ -188,7 +188,7 @@ func (s *Server) syncSecrets(w http.ResponseWriter, r *http.Request, caller Call
 	}
 	var def appDefinition
 	if err := s.ARM.Get(r.Context(), appPath(app), appsAPI, &def); err != nil {
-		s.armFail(w, "secrets.sync", app, caller, err)
+		s.armFail(w, "secrets.sync", app, caller, s.orSandbox(r.Context(), "sync secrets into", app, err))
 		return
 	}
 	if s.failProtected(w, "secrets.sync", app, caller, protectedRefusal("sync secrets into", app, apps.Protection(app, def.Tags, s.Self))) {

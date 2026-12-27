@@ -153,7 +153,7 @@ type rolled struct {
 func (s *Server) rollSecrets(ctx context.Context, app string) (rolled, error) {
 	var def appDefinition
 	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &def); err != nil {
-		return rolled{}, err
+		return rolled{}, s.orSandbox(ctx, "deploy secrets into", app, err)
 	}
 	if by := apps.Protection(app, def.Tags, s.Self); by != "" {
 		return rolled{}, &rollRefusal{http.StatusConflict, protectedMessage("deploy secrets into", app, by)}

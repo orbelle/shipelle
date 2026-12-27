@@ -67,6 +67,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 	} else {
 		log.Info("dashboard agent key", "on", "no", "reason", ui.AgentKeyNote)
 	}
+	registry := server.Registry{Server: cfg.Registry, DataURL: cfg.RegistryURL, HTTP: hc}
 	s := &server.Server{
 		Env:      cfg.Env,
 		Admins:   admins,
@@ -80,8 +81,8 @@ func run(getenv func(string) string, stderr io.Writer) int {
 		Self:     cfg.Self,
 		Version:  buildinfo.Version,
 		Dist:     cfg.Dist,
-		Registry: server.Registry{Server: cfg.Registry, DataURL: cfg.RegistryURL, HTTP: hc},
-		Images: server.ImageCheck{HTTP: hc, Tokens: func(clientID string) auth.TokenSource {
+		Registry: registry,
+		Images: server.ImageCheck{HTTP: hc, URL: registry.URLOf, Tokens: func(clientID string) auth.TokenSource {
 			return server.ManagedIdentityTokens(clientID, server.RegistryScope)
 		}},
 		TokenCache:    server.NewTokenCache(),

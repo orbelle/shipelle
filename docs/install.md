@@ -75,7 +75,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 | Container Apps Jobs Operator | Each test job | `shipelle test` |
 | Managed Identity Operator | Each identity in `SHIPELLE_SERVER_APP_IDENTITIES` | Letting an app run as an identity you allow |
 | Sandbox reader (custom, below) | Each sandbox group in `SHIPELLE_SERVER_SANDBOX_GROUPS` | Showing its sandboxes |
-| Sandbox deployer (custom, below) | The first sandbox group in `SHIPELLE_SERVER_SANDBOX_GROUPS` | Only for apps with `type = "sandbox"`: making and removing their sandboxes and disk images |
+| Sandbox deployer (custom, below) | The first sandbox group in `SHIPELLE_SERVER_SANDBOX_GROUPS` | Only for apps with `type = "sandbox"`: making, stopping, starting and removing their sandboxes, running commands in them, and removing their disk images and snapshots |
 | Entra administrator of the Postgres server | The Postgres server, as principal type ServicePrincipal | `shipelle db` |
 
 Assign to the **pull** identity: AcrPull on the registry, and nothing else.
@@ -111,7 +111,7 @@ Sandbox reader
 
 The built-in role Container Apps SandboxGroup Data Owner works in its place, but it also permits creating, deleting and running commands in sandboxes.
 
-Sandbox deployer has no actions and five data actions. It is needed beside Sandbox reader, and only for apps with `type = "sandbox"`:
+Sandbox deployer has no actions and ten data actions. It is needed beside Sandbox reader, and only for apps with `type = "sandbox"`:
 
 ```
 Sandbox deployer
@@ -120,6 +120,11 @@ Sandbox deployer
   Microsoft.App/sandboxGroups/diskimages/read
   Microsoft.App/sandboxGroups/diskimages/write
   Microsoft.App/sandboxGroups/diskimages/delete
+  Microsoft.App/sandboxGroups/sandboxes/stop/action
+  Microsoft.App/sandboxGroups/sandboxes/resume/action
+  Microsoft.App/sandboxGroups/sandboxes/executeCommand/action
+  Microsoft.App/sandboxGroups/snapshots/read
+  Microsoft.App/sandboxGroups/snapshots/delete
 ```
 
 The server makes the registry's scope maps itself. The server never gets a right to assign roles.
@@ -335,5 +340,8 @@ To go back, release the tag of the version before, or, when your code updates th
 | A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |
 | `shipelle apps` says a sandbox group could not be read | The server's identity lacks the role Sandbox reader on that group, or `SHIPELLE_SERVER_SANDBOX_GROUPS` gives the wrong region or name. See [Rights](#3-the-servers-rights) |
 | The deploy of a sandbox says there is no access to `diskimages` or `sandboxes` | The server's identity lacks the role Sandbox deployer on the first sandbox group. See [Rights](#3-the-servers-rights) |
+| `shipelle stop`, `start` or `exec` on a sandbox says there is no access | The role Sandbox deployer lacks the data actions for `stop`, `resume` or `executeCommand`. See [Rights](#3-the-servers-rights) |
+| `shipelle destroy` or a deploy leaves a snapshot in the sandbox group, and the server logs `sandboxes.snapshots` | The role Sandbox deployer lacks the data actions for `snapshots`. Add them, and remove the snapshot by hand |
+| `shipelle logs` says it cannot show what a sandbox printed | Azure does not document how to read it. Let the program write to a file as well, and read that with `shipelle exec <app> -- cat <file>` |
 | The deploy of a sandbox fails while its disk image is built | The first sandbox group does not carry the pull identity, or that identity lacks AcrPull on the registry |
 | The dashboard is off | The log line `dashboard off` gives the reason, usually the client secret |

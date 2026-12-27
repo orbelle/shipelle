@@ -20,6 +20,9 @@ const (
 type DiskImage struct {
 	ID     string            `json:"id"`
 	Labels map[string]string `json:"labels"`
+	Image  struct {
+		Base string `json:"base"`
+	} `json:"image"`
 	Status struct {
 		State string `json:"state"`
 		Error string `json:"errorMessage"`
@@ -58,15 +61,23 @@ func (r *Reader) made(labels map[string]string, app string) bool {
 	return labels[EnvLabel] == r.Scope.Name && labels[AppLabel] == app && labels[RevisionLabel] != ""
 }
 
-func (r *Reader) Runs(app string) bool {
+func (r *Reader) AppOf(s Sandbox) string {
+	if app := s.Labels[AppLabel]; s.Group == r.Home().Name && r.made(s.Labels, app) {
+		return app
+	}
+	return ""
+}
+
+func (r *Reader) Known(app string) (boxes []Sandbox, read bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, s := range r.last[r.Home().Name] {
+	list, read := r.last[r.Home().Name]
+	for _, s := range list {
 		if r.made(s.Labels, app) {
-			return true
+			boxes = append(boxes, s)
 		}
 	}
-	return false
+	return boxes, read
 }
 
 func (r *Reader) Of(ctx context.Context, app string) ([]Sandbox, error) {

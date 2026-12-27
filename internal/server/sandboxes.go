@@ -31,7 +31,7 @@ func (s *Server) dashboardSandboxes(ctx context.Context) *dashpb.Sandboxes {
 	list, unread := s.listSandboxes(ctx)
 	out := &dashpb.Sandboxes{}
 	for _, b := range list {
-		out.List = append(out.List, &dashpb.Sandbox{Id: b.ID, Group: b.Group, Labels: b.Labels, Cpu: b.CPU, Memory: b.Memory, Disk: b.Disk, State: b.State, CreatedUnixMs: unixMs(b.Created)})
+		out.List = append(out.List, &dashpb.Sandbox{Id: b.ID, Group: b.Group, Labels: b.Labels, Cpu: b.CPU, Memory: b.Memory, Disk: b.Disk, State: b.State, CreatedUnixMs: unixMs(b.Created), App: s.Sandboxes.AppOf(b)})
 	}
 	for _, u := range unread {
 		out.Unread = append(out.Unread, &dashpb.UnreadSandboxGroup{Group: u.Group, Error: u.Error})

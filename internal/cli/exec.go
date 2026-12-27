@@ -45,6 +45,7 @@ const (
 	noStartWait    = 5 * time.Second
 	noStartRetry   = 1
 	exitNotStarted = -1
+	exitSandbox    = -2
 )
 
 const (
@@ -102,7 +103,17 @@ func execApp(d deps, args []string, stdout, stderr io.Writer) int {
 	defer cancel()
 	opts := client.ExecOptions{Replica: *replica, Container: *container, Shell: *shell}
 	for restarts := 0; ; restarts++ {
-		sess, code := openExec(ctx, d, c, label, app, opts, stderr)
+		sess, code := openExec(ctx, d, c, label, app, opts, command != nil, stderr)
+		if code == exitSandbox {
+			if command == nil {
+				return 1
+			}
+			if *replica != "" || *container != "" || *shell != "/bin/sh" {
+				fmt.Fprintf(stderr, "shipelle: %s runs as a sandbox, which has no replicas or containers and runs the command without a shell: leave out --replica, --container and --shell\n", app)
+				return 2
+			}
+			return runInSandbox(ctx, c, label, app, command, *asJSON, stdout, stderr)
+		}
 		if sess == nil {
 			return code
 		}
@@ -134,7 +145,7 @@ func execWait(ctx context.Context, d deps, wait time.Duration) bool {
 	return d.wait(ctx, wait)
 }
 
-func openExec(ctx context.Context, d deps, c client.Client, label, app string, opts client.ExecOptions, stderr io.Writer) (*client.ExecSession, int) {
+func openExec(ctx context.Context, d deps, c client.Client, label, app string, opts client.ExecOptions, hasCommand bool, stderr io.Writer) (*client.ExecSession, int) {
 	for try := 1; ; try++ {
 		sess, err := c.Exec(ctx, app, opts)
 		if err == nil {
@@ -143,6 +154,13 @@ func openExec(ctx context.Context, d deps, c client.Client, label, app string, o
 		if errors.Is(err, client.ErrNotFound) {
 			fmt.Fprintf(stderr, "shipelle: app %s not found in env %s\n", app, label)
 			return nil, 1
+		}
+		var box *client.SandboxError
+		if errors.As(err, &box) {
+			if !hasCommand {
+				fmt.Fprintf(stderr, "shipelle: %v\n", err)
+			}
+			return nil, exitSandbox
 		}
 		var re *client.RetryError
 		tries := execTries
