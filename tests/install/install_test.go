@@ -320,8 +320,8 @@ func TestImageBuildsShipelleThroughBuildShipelle(t *testing.T) {
 			t.Errorf("%s does not turn the archive off for CI: %v", f, err)
 		}
 	}
-	if img, err := os.ReadFile("../../.github/workflows/image.yml"); err != nil || strings.Contains(string(img), "ARCHIVE_") {
-		t.Errorf(".github/workflows/image.yml must keep the archive defaults: %v", err)
+	if img, err := os.ReadFile("../../scripts/release/build.sh"); err != nil || strings.Contains(string(img), "ARCHIVE_") {
+		t.Errorf("scripts/release/build.sh must keep the archive defaults: %v", err)
 	}
 }
 
