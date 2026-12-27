@@ -46,7 +46,7 @@ The server takes no secret value from an environment variable or a file. A secre
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the Entra public client that `shipelle db connect` signs in with. | `shipelle db connect` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_SERVER` | Name of the env's Postgres flexible server that `shipelle db` uses. | The env's only Postgres server; with several, `shipelle db` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_ADMIN` | Entra principal name the server administers Postgres as. | The administrator whose object id is the server's identity. |
-| `SHIPELLE_SERVER_DEPLOYERS` | The people of the env, as comma-separated `<address>=<level>`, with the level `reader`, `deployer` or `admin`: see [Who may do what](#who-may-do-what). The server does not start with an entry it cannot read. | No list: everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins. The server logs this at start. |
+| `SHIPELLE_SERVER_DEPLOYERS` | The people of the env, as comma-separated `<address>=<level>`, and its agents, as `agent:<name>=<level>`, with the level `reader`, `deployer` or `admin`: see [Who may do what](#who-may-do-what). The server does not start with an entry it cannot read. | No list: everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins. The server logs this at start. |
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated email addresses of the admins, who may change the company setting and use the server's own secrets. Not used while `SHIPELLE_SERVER_DEPLOYERS` is set: its people with the level `admin` are the admins. | Read from the vault secret `<self>--admins`; without either, no one may. |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids of the user-assigned identities an app may name in `identities` in `deploy/app.toml`. The server's own identity needs Managed Identity Operator on each. | No app may name one. |
 | `SHIPELLE_SERVER_DATA_APP` | Name of the data service app. | The `shipelle data` commands say that no data service is configured. |
@@ -103,12 +103,13 @@ The server's app is protected, so a change is staged and never rolled out by `sh
 | `clerk-issuer`, `clerk-cli-client-id`, `clerk-dashboard-client-id` | The Clerk settings of the same names, when their variables are unset. |
 | `admins` | The admins, when `SHIPELLE_SERVER_DEPLOYERS` and `SHIPELLE_SERVER_ADMINS` are both unset. |
 | `agent-key` | The dashboard's agent key. Without it no key is admitted. |
+| `sign-in-<name>` | The credential of the agent `agent:<name>`: see [Agents that sign in](#agents-that-sign-in). The server reads it on each call, so a change counts at once. |
 
 The server writes other entries to the same vault for itself: `shipelletoken--<id>` holds the hash of an app's token, `shipellesetting--<...>` the agent settings and operator-only marks, `global--<name>` a global secret, and the secret named by `SHIPELLE_SERVER_ENTRA_SECRET` the Entra client secret. `shipelletoken`, `shipellesetting` and `global` are therefore not app names.
 
 ## Sign-in
 
-- The server accepts only an access token from the configured Clerk issuer, made for one of its two client ids, and asks Clerk for the person's address with it. An unverified address, another domain and an impersonated session are refused. The answer is kept for at most 5 minutes, so a revoked sign-in stops within that time. What a person may then do is set by [their level](#who-may-do-what).
+- From a person, the server accepts only an access token from the configured Clerk issuer, made for one of its two client ids, and asks Clerk for the person's address with it. An unverified address, another domain and an impersonated session are refused. The answer is kept for at most 5 minutes, so a revoked sign-in stops within that time. What a person may then do is set by [their level](#who-may-do-what).
 - `shipelle check login` checks, without signing anyone in, that the issuer answers, that it has signing keys, that it refuses a call with no token, that the CLI client can start a sign-in, and that the dashboard client's secret is right.
 - A dashboard session is a sealed cookie, and its key comes from the dashboard client's secret. The server stores no sessions, so a restart signs nobody out, and **rotating that secret signs everyone out**.
 
@@ -127,6 +128,21 @@ The server writes other entries to the same vault for itself: `shipelletoken--<i
 - An app token works only while the person who made it is on the list as a deployer or an admin.
 - The list is read from the environment only, never from the vault, so nobody changes it through shipelle. A change counts when the server starts again, which Azure does when the variable changes.
 - While it is unset, everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins.
+
+### Agents that sign in
+
+An agent runs the CLI, or calls `/v1`, under its own name and level, with no browser and no person's sign-in. Its entry in `SHIPELLE_SERVER_DEPLOYERS` is `agent:<name>=<level>`, such as `agent:deploy-bot=deployer`. The name is up to 56 lowercase letters, digits and single hyphens. Its credential is `shipelleagent_<name>_<random>`, with 32 or more random characters.
+
+1. Make the credential in a file that only you can read: `(umask 077 && printf 'shipelleagent_deploy-bot_%s' "$(openssl rand -hex 32)" > <file>)`.
+2. An admin stores it: `shipelle secrets set <self> sign-in-deploy-bot --stage < <file>`.
+3. Add `agent:deploy-bot=deployer` to `SHIPELLE_SERVER_DEPLOYERS`. Azure starts a new revision that reads the list.
+4. Give the file to the agent, which sets `SHIPELLE_SERVER_URL` to the server and `SHIPELLE_TOKEN` to the credential, for example `SHIPELLE_TOKEN="$(cat <file>)" shipelle apps`. A call to `/v1` sends it as `Authorization: Bearer <credential>`.
+
+- The agent may do what its level allows and is refused the rest with 403, as a person is. The log names it as `agent:<name>`, never its credential.
+- It always counts as an agent for secret values: the company setting holds for it, and it never reads an operator-only secret. It cannot sign in to the dashboard or use `shipelle db connect`.
+- **Remove:** take its entry off the list. Every call from it is then refused, and so are the app tokens it made. The other entries are not affected.
+- **Rotate:** store a new credential in the same secret. The old one stops at once. `shipelle secrets unset <self> sign-in-<name> --stage` ends it without another.
+- While `SHIPELLE_SERVER_DEPLOYERS` is unset, no agent can sign in.
 
 ## The dashboard
 
