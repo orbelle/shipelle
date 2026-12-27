@@ -43,7 +43,7 @@ func TestReadMethods(t *testing.T) {
 	if e, err := c.Env(ctx); err != nil || e.Location != "westeurope" || e.Account != "dev@example.com" {
 		t.Fatalf("env: %+v %v", e, err)
 	}
-	if list, err := c.Apps(ctx); err != nil || len(list) != 1 || list[0].Replicas != 2 || list[0].Status != "Running" {
+	if list, err := c.Apps(ctx); err != nil || len(list.Apps) != 1 || list.Apps[0].Replicas != 2 || list.Apps[0].Status != "Running" {
 		t.Fatalf("apps: %+v %v", list, err)
 	}
 	if st, err := c.Status(ctx, "web"); err != nil || st.Name != "web" || len(st.Revisions) != 1 || st.Revisions[0].Traffic != 100 {
@@ -77,7 +77,7 @@ func TestReadMethods(t *testing.T) {
 func TestReadMethodsEmptyAndRefused(t *testing.T) {
 	var got []string
 	c := readServer(t, map[string]string{"/v1/apps": `{"apps":null}`, "/v1/databases": `{"servers":0,"databases":null}`}, &got)
-	if list, err := c.Apps(context.Background()); err != nil || list == nil || len(list) != 0 {
+	if list, err := c.Apps(context.Background()); err != nil || list.Apps == nil || len(list.Apps) != 0 {
 		t.Fatalf("empty apps: %v %v", list, err)
 	}
 	if n, dbs, err := c.Databases(context.Background()); err != nil || n != 0 || dbs == nil || len(dbs) != 0 {

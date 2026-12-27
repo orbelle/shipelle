@@ -17,6 +17,7 @@ import (
 	"github.com/orbelle/shipelle/internal/buildinfo"
 	"github.com/orbelle/shipelle/internal/loganalytics"
 	"github.com/orbelle/shipelle/internal/pgadmin"
+	"github.com/orbelle/shipelle/internal/sandboxes"
 	"github.com/orbelle/shipelle/internal/server"
 )
 
@@ -85,6 +86,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 		}},
 		TokenCache:    server.NewTokenCache(),
 		AppIdentities: cfg.AppIdentityMap(),
+		Sandboxes:     server.NewSandboxes(cfg, server.FromCredential(cred, sandboxes.TokenScope), hc),
 		Log:           log,
 		Login:         server.LoginCheck{HTTP: hc},
 		SignIn:        server.SignIn{Issuer: cfg.ClerkIssuer, ClientID: cfg.ClerkCLIClientID},

@@ -34,6 +34,8 @@ type appList struct {
 	Chips  []tagChip
 	Rows   []appRow
 	Total  int
+
+	Sandboxes *sandboxList
 }
 
 type listFilter struct {

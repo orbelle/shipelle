@@ -46,6 +46,8 @@ services:
       CONTAINER_APP_NAME: shipelle
       SHIPELLE_SERVER_ADMINS: admin@example.com
       SHIPELLE_SERVER_STORAGE_ACCOUNT: e2estorage
+      SHIPELLE_SERVER_SANDBOX_GROUPS: westeurope/e2e-boxes
+      SHIPELLE_SERVER_SANDBOX_URL: http://fakeazure:8090/sandbox
       SHIPELLE_SERVER_REGISTRY: exampleregistry.azurecr.io
       SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN: example.com
       SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX: dev-

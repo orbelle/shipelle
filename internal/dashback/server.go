@@ -120,7 +120,7 @@ func (s *Server) Watch(r *dashpb.WatchRequest, stream grpc.ServerStreamingServer
 	defer cancel()
 	snap := s.C.Snapshot()
 	if since := r.GetSinceVersion(); since > 0 && since < snap.GetVersion() {
-		resync := &dashpb.Change{Version: snap.GetVersion(), CollectedUnixMs: snap.GetCollectedUnixMs()}
+		resync := &dashpb.Change{Version: snap.GetVersion(), CollectedUnixMs: snap.GetCollectedUnixMs(), Sandboxes: snap.GetSandboxes() != nil}
 		for _, a := range snap.GetApps() {
 			resync.Changed = append(resync.Changed, a.GetName())
 		}

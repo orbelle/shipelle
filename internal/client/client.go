@@ -753,17 +753,38 @@ func (c Client) Env(ctx context.Context) (Env, error) {
 	return out, c.read(ctx, "/v1/env", &out)
 }
 
-func (c Client) Apps(ctx context.Context) ([]App, error) {
-	var out struct {
-		Apps []App `json:"apps"`
-	}
+type Sandbox struct {
+	ID      string            `json:"id"`
+	Group   string            `json:"group"`
+	Region  string            `json:"region"`
+	Labels  map[string]string `json:"labels,omitempty"`
+	CPU     string            `json:"cpu,omitempty"`
+	Memory  string            `json:"memory,omitempty"`
+	Disk    string            `json:"disk,omitempty"`
+	State   string            `json:"state,omitempty"`
+	Created time.Time         `json:"created,omitzero"`
+}
+
+type UnreadSandboxGroup struct {
+	Group string `json:"group"`
+	Error string `json:"error"`
+}
+
+type AppList struct {
+	Apps                []App                `json:"apps"`
+	Sandboxes           []Sandbox            `json:"sandboxes"`
+	UnreadSandboxGroups []UnreadSandboxGroup `json:"unreadSandboxGroups"`
+}
+
+func (c Client) Apps(ctx context.Context) (AppList, error) {
+	var out AppList
 	if err := c.read(ctx, "/v1/apps", &out); err != nil {
-		return nil, err
+		return AppList{}, err
 	}
 	if out.Apps == nil {
 		out.Apps = []App{}
 	}
-	return out.Apps, nil
+	return out, nil
 }
 
 func (c Client) Status(ctx context.Context, app string) (Status, error) {

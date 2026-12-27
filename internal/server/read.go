@@ -45,7 +45,11 @@ func (s *Server) apps(w http.ResponseWriter, r *http.Request, caller Caller) {
 		return
 	}
 	s.Log.Info("apps.list", "caller", caller.Name, "oid", caller.OID, "env", s.Env)
-	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "apps": list})
+	out := map[string]any{"env": s.Env, "apps": list}
+	if s.Sandboxes != nil {
+		out["sandboxes"], out["unreadSandboxGroups"] = s.listSandboxes(r.Context())
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request, caller Caller) {

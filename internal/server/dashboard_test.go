@@ -198,7 +198,7 @@ func dashConfig(ak *fakeClerkWeb) Config {
 		Domain: "example.com", ClerkSecretName: DefaultClerkSecretName, Self: "shipelle", Subscription: "11111111-2222-3333-4444-555555555555", ResourceGroup: "dev-rg"}
 }
 
-func newDashboard(t *testing.T) *dashEnv {
+func newDashboard(t *testing.T, mods ...func(*Server)) *dashEnv {
 	ak := newFakeClerkWeb(t)
 	az := azfake.New(t)
 	azfake.Dev(az)
@@ -236,6 +236,9 @@ func newDashboard(t *testing.T) *dashEnv {
 		Logs:    loganalytics.Client{BaseURL: az.URL, Tokens: staticTokens("logs-tok"), HTTP: az.Client()},
 		UI:      ui,
 		Log:     slog.New(slog.NewJSONHandler(logs, nil)),
+	}
+	for _, mod := range mods {
+		mod(s)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

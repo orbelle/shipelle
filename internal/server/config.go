@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/orbelle/shipelle/internal/sandboxes"
 )
 
 type Config struct {
@@ -55,6 +57,8 @@ type Config struct {
 	Admins                 string
 	People                 map[string]Level
 	AppIdentities          string
+	SandboxGroups          []sandboxes.Group
+	SandboxURL             string
 }
 
 const (
@@ -147,6 +151,10 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	if _, err := ParseAppIdentities(c.AppIdentities); err != nil {
 		return Config{}, err
 	}
+	if c.SandboxGroups, err = sandboxes.ParseGroups(getenv(sandboxes.Setting)); err != nil {
+		return Config{}, err
+	}
+	c.SandboxURL = strings.TrimRight(strings.TrimSpace(getenv("SHIPELLE_SERVER_SANDBOX_URL")), "/")
 	for _, d := range []struct {
 		name string
 		into *time.Duration

@@ -115,12 +115,18 @@ func listApps(d deps, args []string, stdout, stderr io.Writer) int {
 		return readFail(stderr, err)
 	}
 	if *asJSON {
-		printJSON(stdout, list)
+		printJSON(stdout, appsJSON(list))
 		return 0
 	}
+	printApps(list.Apps, label, stdout)
+	printSandboxes(d, list, stdout, stderr)
+	return 0
+}
+
+func printApps(list []client.App, label string, stdout io.Writer) {
 	if len(list) == 0 {
 		fmt.Fprintf(stdout, "no apps in env %s\n", label)
-		return 0
+		return
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\tACCESS\tPROTECTED\tIMAGE\tREVISION\tHEALTH\tREPLICAS\tURL")
@@ -128,7 +134,6 @@ func listApps(d deps, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%d\t%s\n", a.Name, orDash(a.Access), yesDash(a.Protected), orDash(a.Image), orDash(a.Revision), a.Health, a.Replicas, urlCell(a.URLs, a.URL, a.Access))
 	}
 	_ = tw.Flush()
-	return 0
 }
 
 func showStatus(d deps, args []string, stdout, stderr io.Writer) int {

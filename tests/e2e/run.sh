@@ -76,6 +76,11 @@ case "$out" in *"the known ones are dev"*"shipelle env add"*) ;; *) fail "unknow
 if out="$("$shipelle" secrets list e2e-app --env other 2>&1)"; then fail "a server with another name was accepted: $out"; fi
 case "$out" in *'"dev"'* | *" dev"*) ;; *) fail "another name: $out" ;; esac
 
+step "sandboxes: shipelle apps shows a running and a stopped sandbox beside the apps"
+expect_out "^e2e-app " "shipelle apps with sandboxes: the app" "$shipelle" apps
+expect_out "^0b51f3a2-6c0e-4d0b-9a53-3f1c1c0e2e01 .* Running " "shipelle apps: the running sandbox" "$shipelle" apps
+expect_out "^0b51f3a2-6c0e-4d0b-9a53-3f1c1c0e2e02 .* Stopped " "shipelle apps: the stopped sandbox" "$shipelle" apps
+
 step "list: no secrets yet"
 expect_out "no secrets for e2e-app" "empty list" "$shipelle" secrets list e2e-app
 
