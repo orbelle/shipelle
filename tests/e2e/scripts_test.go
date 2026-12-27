@@ -7,18 +7,27 @@ import (
 )
 
 func TestTokenScript(t *testing.T) {
-	for _, tool := range []string{"bash", "sha256sum"} {
+	runScript(t, "token_test.sh", "bash", "sha256sum")
+}
+
+func TestEventsScript(t *testing.T) {
+	runScript(t, "events_test.sh", "bash", "awk")
+}
+
+func runScript(t *testing.T, name string, tools ...string) {
+	t.Helper()
+	for _, tool := range tools {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not installed", tool)
 		}
 	}
-	script, err := filepath.Abs("token_test.sh")
+	script, err := filepath.Abs(name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	out, err := exec.Command("bash", script).CombinedOutput()
 	t.Log(string(out))
 	if err != nil {
-		t.Fatalf("tests/e2e/token_test.sh: %v", err)
+		t.Fatalf("tests/e2e/%s: %v", name, err)
 	}
 }

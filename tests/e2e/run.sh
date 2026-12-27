@@ -15,6 +15,7 @@ trap cleanup EXIT
 fail() { echo "E2E FAIL: $*" >&2; exit 1; }
 step() { echo "== $*"; }
 . "$here/token.sh"
+. "$here/events.sh"
 
 step "build and start fakeazure and the real shipelle image"
 "${compose[@]}" up -d --build >/dev/null
@@ -357,11 +358,11 @@ events_pid=$!
 sleep 1
 curl -fsS -X POST "http://127.0.0.1:18090/debug/app/e2e-app/health?health=Unhealthy" >/dev/null
 curl -fsS -b "$jar" -H 'Accept: application/json' --data-urlencode "csrf=$csrf" "$server/refresh" >/dev/null || fail "refresh"
-for _ in $(seq 1 20); do grep -q '^event: change' "$work/events" && break; sleep 1; done
+named=yes
+wait_change "$work/events" e2e-app 20 || named=no
 kill "$events_pid" 2>/dev/null || true
 wait "$events_pid" 2>/dev/null || true
-grep -q '^event: change' "$work/events" || fail "no change event: $(cat "$work/events")"
-grep -q '"changed":\["e2e-app"\]' "$work/events" || fail "the change does not name e2e-app: $(cat "$work/events")"
+[ "$named" = yes ] || fail "no change event names e2e-app: $(cat "$work/events")"
 state_fragment=""
 for _ in $(seq 1 20); do
   state_fragment="$(curl -fsS -b "$jar" "$server/apps/e2e-app?part=state")"
