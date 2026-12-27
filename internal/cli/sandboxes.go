@@ -4,25 +4,35 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	"github.com/orbelle/shipelle/internal/age"
+	"github.com/orbelle/shipelle/internal/appconfig"
 	"github.com/orbelle/shipelle/internal/client"
 )
 
 func appsJSON(list client.AppList) []any {
 	out := []any{}
 	for _, a := range list.Apps {
-		out = append(out, a)
+		out = append(out, struct {
+			client.App
+			Type string `json:"type"`
+		}{a, appconfig.TypeContainer})
 	}
 	for _, b := range list.Sandboxes {
+		typ := ""
+		if b.Name != "" {
+			typ = appconfig.TypeSandbox
+		}
 		out = append(out, struct {
 			Kind string `json:"kind"`
-			client.Sandbox
-		}{"sandbox", b})
+			Type string `json:"type,omitempty"`
+			client.ListedSandbox
+		}{"sandbox", typ, b})
 	}
 	for _, u := range list.UnreadSandboxGroups {
 		out = append(out, struct {
@@ -47,11 +57,12 @@ func printSandboxes(d deps, list client.AppList, stdout, stderr io.Writer) {
 	if d.now != nil {
 		now = d.now
 	}
-	if len(list.Sandboxes) > 0 {
-		fmt.Fprintln(stdout)
+	others := slices.DeleteFunc(slices.Clone(list.Sandboxes), func(b client.ListedSandbox) bool { return b.Name != "" })
+	if len(others) > 0 {
+		fmt.Fprintln(stdout, "\nSandboxes that shipelle did not deploy:")
 		tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
 		fmt.Fprintln(tw, "SANDBOX\tGROUP\tLABELS\tCPU\tMEMORY\tDISK\tSTATE\tAGE")
-		for _, b := range list.Sandboxes {
+		for _, b := range others {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", orDash(b.ID), b.Group, orDash(labelCell(b.Labels)), orDash(b.CPU), orDash(b.Memory), orDash(b.Disk), orDash(b.State), orDash(age.Of(b.Created, now())))
 		}
 		_ = tw.Flush()

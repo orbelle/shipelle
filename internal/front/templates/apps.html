@@ -13,19 +13,19 @@
   <thead><tr><th>App</th><th>URL / replicas / image</th></tr></thead>
   <tbody id="rows" data-testid="rows">{{template "rows" .}}</tbody>
 </table></div>
-{{with .Sandboxes}}<h2>Sandboxes</h2>
-<div id="sandboxes" data-testid="sandboxes">{{template "sandboxes" .}}</div>{{end}}{{end}}{{end}}
+{{with .Sandboxes}}<div id="sandboxes" data-testid="sandboxes">{{template "sandboxes" .}}</div>{{end}}{{end}}{{end}}
 
 {{define "sandboxes"}}{{range .Unread}}<p class="error" data-testid="sandbox-group-unread">Sandbox group {{.Group}} could not be read: {{.Error}}</p>
-{{end}}{{if .Pending}}<p class="muted">The sandboxes have not been read since the server started.</p>{{else}}<div class="scroll"><table>
+{{end}}{{if .Pending}}<p class="muted">The sandboxes have not been read since the server started.</p>{{end}}{{if .Rows}}<h2>Sandboxes that shipelle did not deploy</h2>
+<div class="scroll"><table>
   <thead><tr><th>Sandbox</th><th>Group</th><th>Labels</th><th>Size</th><th>State</th><th>Age</th></tr></thead>
   <tbody>{{range .Rows}}<tr data-testid="sandbox-row">
-    <td class="mono">{{.ID}} <span class="tag">sandbox</span>{{with .App}} <a href="/apps/{{.}}" data-testid="sandbox-link">{{.}}</a>{{end}}</td><td>{{.Group}}</td><td>{{range .Labels}}<span class="tag">{{.}}</span> {{end}}</td><td>{{.Size}}</td><td>{{or .State "unknown"}}</td><td>{{with .Age}}{{.}}{{else}}unknown{{end}}{{with when .Created}} <span class="muted">since {{.}}</span>{{end}}</td>
-  </tr>{{else}}<tr><td colspan="6" class="muted">{{if .Unread}}No sandboxes in the groups that could be read.{{else}}No sandboxes.{{end}}</td></tr>{{end}}</tbody>
+    <td class="mono">{{.ID}} <span class="tag">sandbox</span></td><td>{{.Group}}</td><td>{{range .Labels}}<span class="tag">{{.}}</span> {{end}}</td><td>{{.Size}}</td><td>{{or .State "unknown"}}</td><td>{{with .Age}}{{.}}{{else}}unknown{{end}}{{with when .Created}} <span class="muted">since {{.}}</span>{{end}}</td>
+  </tr>{{end}}</tbody>
 </table></div>{{end}}{{end}}
 
 {{define "rows"}}{{range .Rows}}<tr data-testid="app-row">
     <td><a href="/apps/{{.Name}}">{{.Name}}</a>
       <div class="tags">{{range .Tags}}<a class="tag {{.Class}}" href="{{.Href}}" title="Filter by {{.Text}}" data-testid="tag">{{.Text}}</a>{{end}}</div></td>
-    <td class="detail" data-testid="detail">url:{{with .ListURL}} <a href="{{.}}" rel="noopener noreferrer" data-testid="list-url">{{.}}</a>{{end}}<br>replicas: {{.Replicas}}<br>image: {{.Image}}</td>
+    <td class="detail" data-testid="detail">{{if .Sandbox}}state: {{or .Status "unknown"}}{{else}}url:{{with .ListURL}} <a href="{{.}}" rel="noopener noreferrer" data-testid="list-url">{{.}}</a>{{end}}<br>replicas: {{.Replicas}}{{end}}<br>image: {{if .Sandbox}}{{or .Image "-"}}{{else}}{{.Image}}{{end}}</td>
   </tr>{{else}}<tr><td colspan="2" class="muted">{{if .Total}}No apps match this filter.{{else}}No apps yet.{{end}}</td></tr>{{end}}{{end}}

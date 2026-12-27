@@ -563,6 +563,9 @@ type Sandbox struct {
 	State         string                 `protobuf:"bytes,7,opt,name=state,proto3" json:"state,omitempty"`
 	CreatedUnixMs int64                  `protobuf:"varint,8,opt,name=created_unix_ms,json=createdUnixMs,proto3" json:"created_unix_ms,omitempty"`
 	App           string                 `protobuf:"bytes,9,opt,name=app,proto3" json:"app,omitempty"`
+	Image         string                 `protobuf:"bytes,10,opt,name=image,proto3" json:"image,omitempty"`
+	Revision      string                 `protobuf:"bytes,11,opt,name=revision,proto3" json:"revision,omitempty"`
+	Superseded    bool                   `protobuf:"varint,12,opt,name=superseded,proto3" json:"superseded,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -657,6 +660,27 @@ func (x *Sandbox) GetApp() string {
 		return x.App
 	}
 	return ""
+}
+
+func (x *Sandbox) GetImage() string {
+	if x != nil {
+		return x.Image
+	}
+	return ""
+}
+
+func (x *Sandbox) GetRevision() string {
+	if x != nil {
+		return x.Revision
+	}
+	return ""
+}
+
+func (x *Sandbox) GetSuperseded() bool {
+	if x != nil {
+		return x.Superseded
+	}
+	return false
 }
 
 type UnreadSandboxGroup struct {
@@ -1945,7 +1969,7 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\x11collected_unix_ms\x18\x02 \x01(\x03R\x0fcollectedUnixMs\x12\x18\n" +
 	"\aversion\x18\x03 \x01(\x04R\aversion\x12\x14\n" +
 	"\x05error\x18\x04 \x01(\tR\x05error\x12>\n" +
-	"\tsandboxes\x18\x05 \x01(\v2 .shipelle.dashboard.v1.SandboxesR\tsandboxes\"\xbc\x02\n" +
+	"\tsandboxes\x18\x05 \x01(\v2 .shipelle.dashboard.v1.SandboxesR\tsandboxes\"\x8e\x03\n" +
 	"\aSandbox\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05group\x18\x02 \x01(\tR\x05group\x12B\n" +
@@ -1955,7 +1979,13 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\x04disk\x18\x06 \x01(\tR\x04disk\x12\x14\n" +
 	"\x05state\x18\a \x01(\tR\x05state\x12&\n" +
 	"\x0fcreated_unix_ms\x18\b \x01(\x03R\rcreatedUnixMs\x12\x10\n" +
-	"\x03app\x18\t \x01(\tR\x03app\x1a9\n" +
+	"\x03app\x18\t \x01(\tR\x03app\x12\x14\n" +
+	"\x05image\x18\n" +
+	" \x01(\tR\x05image\x12\x1a\n" +
+	"\brevision\x18\v \x01(\tR\brevision\x12\x1e\n" +
+	"\n" +
+	"superseded\x18\f \x01(\bR\n" +
+	"superseded\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"@\n" +

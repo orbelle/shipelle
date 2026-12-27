@@ -2,11 +2,13 @@ package front
 
 import (
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/orbelle/shipelle/internal/age"
+	"github.com/orbelle/shipelle/internal/appconfig"
 	"github.com/orbelle/shipelle/internal/dashpb"
 )
 
@@ -57,6 +59,30 @@ func sandboxesOf(s *dashpb.Sandboxes, now time.Time) *sandboxList {
 		out.Rows = append(out.Rows, r)
 	}
 	return out
+}
+
+func sandboxApps(s *dashpb.Sandboxes) []App {
+	var out []App
+	for _, b := range s.GetList() {
+		if b.GetApp() == "" || b.GetSuperseded() {
+			continue
+		}
+		a := App{Name: b.GetApp(), Image: b.GetImage(), Revision: b.GetRevision(), Status: b.GetState(), Tags: map[string]string{}, Sandbox: true}
+		for k, v := range b.GetLabels() {
+			if !strings.HasPrefix(k, appconfig.SandboxTagPrefix) {
+				a.Tags[k] = v
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func (l *sandboxList) notDeployed() *sandboxList {
+	if l != nil {
+		l.Rows = slices.DeleteFunc(l.Rows, func(r sandboxRow) bool { return r.App != "" })
+	}
+	return l
 }
 
 type sandboxPage struct {

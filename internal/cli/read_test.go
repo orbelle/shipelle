@@ -149,13 +149,13 @@ func TestAppsCommand(t *testing.T) {
 		t.Fatalf("shipelle apps: %d %s", code, errOut)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if len(lines) != 3 || strings.Join(strings.Fields(lines[0]), " ") != "NAME ACCESS PROTECTED IMAGE REVISION HEALTH REPLICAS URL" {
+	if len(lines) != 3 || strings.Join(strings.Fields(lines[0]), " ") != "NAME TYPE ACCESS PROTECTED IMAGE REVISION HEALTH REPLICAS URL" {
 		t.Fatalf("table %q", out)
 	}
-	if got := strings.Join(strings.Fields(lines[2]), " "); got != "web private - sharedregistry.azurecr.io/web:1.2.0 web--r2 Healthy 2 https://web.dev.example.com" {
+	if got := strings.Join(strings.Fields(lines[2]), " "); got != "web container private - sharedregistry.azurecr.io/web:1.2.0 web--r2 Healthy 2 https://web.dev.example.com" {
 		t.Fatalf("web row %q", got)
 	}
-	if got := strings.Join(strings.Fields(lines[1]), " "); got != "api internal - sharedregistry.azurecr.io/api:0.3.0 api--r1 unknown 0 internal" {
+	if got := strings.Join(strings.Fields(lines[1]), " "); got != "api container internal - sharedregistry.azurecr.io/api:0.3.0 api--r1 unknown 0 internal" {
 		t.Fatalf("api row %q", got)
 	}
 	if p := f.paths(); len(p) != 1 || p[0] != "GET /v1/apps" {
@@ -433,11 +433,11 @@ func TestAppsAndStatusShowEveryURL(t *testing.T) {
 	f.statuses["shipelle"] = `{"env":"dev","app":{"name":"shipelle","image":"reg/shipelle:1","url":"https://shipelle.env.example.com","urls":["https://shipelle.example.org","https://shipelle.env.example.com"],"access":"public","lastDeploy":"2026-11-22T06:00:00Z","revisions":[]}}`
 	code, out, _ := runRead(f.deps(), "apps")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || len(lines) != 3 || !strings.HasSuffix(strings.Join(strings.Fields(lines[1]), " "), "https://shipelle.example.org https://shipelle.env.example.com") {
+	if code != 0 || len(lines) != 3 || !strings.HasSuffix(strings.Join(strings.Fields(lines[2]), " "), "https://shipelle.example.org https://shipelle.env.example.com") {
 		t.Fatalf("apps: %d %q", code, out)
 	}
-	if !strings.HasSuffix(strings.Join(strings.Fields(lines[2]), " "), " https://old.env.example") {
-		t.Fatalf("a server without urls falls back to url: %q", lines[2])
+	if !strings.HasSuffix(strings.Join(strings.Fields(lines[1]), " "), " https://old.env.example") {
+		t.Fatalf("a server without urls falls back to url: %q", lines[1])
 	}
 	code, out, _ = runRead(f.deps(), "status", "shipelle")
 	if code != 0 || !strings.Contains(out, "url          https://shipelle.example.org\nurl          https://shipelle.env.example.com\n") {
@@ -478,7 +478,7 @@ func TestProtectedAppsShown(t *testing.T) {
 	f.statuses["shipelle"] = `{"env":"dev","app":{"name":"shipelle","image":"i","access":"public","protected":true,"protectedBy":"the shipelle server itself","revisions":[]}}`
 	code, out, errOut := runRead(f.deps(), "apps")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || len(lines) != 2 || strings.Fields(lines[1])[2] != "yes" {
+	if code != 0 || len(lines) != 2 || strings.Fields(lines[1])[3] != "yes" {
 		t.Fatalf("apps: %d %q %q", code, out, errOut)
 	}
 	code, out, _ = runRead(f.deps(), "apps", "--json")

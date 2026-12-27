@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -47,7 +48,9 @@ func (s *Server) apps(w http.ResponseWriter, r *http.Request, caller Caller) {
 	s.Log.Info("apps.list", "caller", caller.Name, "oid", caller.OID, "env", s.Env)
 	out := map[string]any{"env": s.Env, "apps": list}
 	if s.Sandboxes != nil {
-		out["sandboxes"], out["unreadSandboxGroups"] = s.listSandboxes(r.Context())
+		boxes, unread := s.listedSandboxes(r.Context())
+		out["sandboxes"] = slices.DeleteFunc(boxes, func(b listedSandbox) bool { return b.superseded })
+		out["unreadSandboxGroups"] = unread
 	}
 	writeJSON(w, http.StatusOK, out)
 }

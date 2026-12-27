@@ -50,6 +50,7 @@ type App struct {
 	Tags          map[string]string
 	Provisioning  string
 	RevisionState string
+	Sandbox       bool
 }
 
 type Revision struct {

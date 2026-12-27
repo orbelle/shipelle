@@ -361,3 +361,94 @@ func TestTheDashboardSaysWhyASandboxHasNoLogs(t *testing.T) {
 		t.Errorf("logs: %v", err)
 	}
 }
+
+func TestAppsListsEachSandboxOfShipelleOnce(t *testing.T) {
+	e, f, call := newSandboxAPI(t)
+	f.add("diskimages", "image-2", "hello", "hello--d2", "")
+	f.add("sandboxes", "box-2", "hello", "hello--d2", "image-2")
+	f.items["sandboxes/box-2"]["state"] = "Creating"
+	f.items["sandboxes/foreign"] = map[string]any{"id": "foreign", "state": "Running", "labels": map[string]any{"name": "theirs"}}
+	list := func() map[string]map[string]any {
+		t.Helper()
+		code, raw := call("GET", "/v1/apps", "")
+		var got struct {
+			Sandboxes []map[string]any `json:"sandboxes"`
+		}
+		if err := json.Unmarshal([]byte(raw), &got); err != nil || code != 200 || len(got.Sandboxes) != 2 {
+			t.Fatalf("%d %v %s", code, err, raw)
+		}
+		out := map[string]map[string]any{}
+		for _, b := range got.Sandboxes {
+			out[b["id"].(string)] = b
+		}
+		if theirs := out["foreign"]; theirs == nil || theirs["name"] != nil || theirs["image"] != nil {
+			t.Errorf("the sandbox of someone else: %v", theirs)
+		}
+		return out
+	}
+	if b := list()["box-1"]; b["name"] != "hello" || b["image"] != "reg.example/hello@sha256:hello--d1" || b["revision"] != "hello--d1" || b["state"] != "Running" {
+		t.Errorf("while the new one is made: %v", b)
+	}
+	f.items["sandboxes/box-2"]["state"] = "Running"
+	if b := list()["box-2"]; b["name"] != "hello" || b["revision"] != "hello--d2" {
+		t.Errorf("while both run: %v", b)
+	}
+	f.refuse["GET diskimages"] = 503
+	if b := list()["box-2"]; b["name"] != "hello" || b["image"] != nil || !strings.Contains(e.logs.String(), `"msg":"sandboxes.images"`) {
+		t.Errorf("without the disk images: %v", b)
+	}
+}
+
+func TestTheAppsPageListsBothTypes(t *testing.T) {
+	e, f := dashboardWithSandbox(t)
+	f.add("diskimages", "image-1", "hello", "hello--d1", "")
+	f.add("sandboxes", "box-0", "hello", "hello--d0", "image-0")
+	cookie, _ := e.session(t)
+	jar := []*http.Cookie{cookie}
+	page := func(path string) (rows, rest string) {
+		t.Helper()
+		r := e.do(t, "GET", path, jar, nil, "")
+		_, rows, ok := strings.Cut(r.body, `<tbody id="rows" data-testid="rows">`)
+		if !ok {
+			t.Fatalf("%s: %d %s", path, r.code, r.body)
+		}
+		rows, rest, _ = strings.Cut(rows, "</tbody>")
+		if !strings.Contains(r.body, " / 3</span>") {
+			t.Errorf("%s does not count three apps: %s", path, r.body)
+		}
+		return rows, rest
+	}
+	rows, rest := page("/?f=")
+	for _, want := range []string{`<a href="/apps/hello">hello</a>`, `data-testid="tag">type:sandbox</a>`, `<a href="/apps/web">web</a>`, `data-testid="tag">type:container</a>`, "state: Running<br>image: reg.example/hello@sha256:hello--d1</td>"} {
+		if !strings.Contains(rows, want) {
+			t.Errorf("the list lacks %s: %s", want, rows)
+		}
+	}
+	if strings.Count(rows, `href="/apps/hello"`) != 1 {
+		t.Errorf("hello is not there once: %s", rows)
+	}
+	if !strings.Contains(rest, "Sandboxes that shipelle did not deploy") || !strings.Contains(rest, "foreign") || strings.Contains(rest, "box-1") || strings.Contains(rest, "box-0") {
+		t.Errorf("the second table: %s", rest)
+	}
+	if rows, _ := page("/?f=type:container"); strings.Contains(rows, "/apps/hello") || !strings.Contains(rows, "/apps/web") {
+		t.Errorf("type:container: %s", rows)
+	}
+
+	s := e.openEvents(t, nil, jar)
+	time.Sleep(50 * time.Millisecond)
+	f.mu.Lock()
+	delete(f.items, "sandboxes/box-0")
+	delete(f.items, "sandboxes/foreign")
+	f.items["sandboxes/box-1"]["state"] = "Stopped"
+	f.mu.Unlock()
+	e.collect(t)
+	if ev, _ := s.next(t, 5*time.Second); ev.name != "change" {
+		t.Errorf("a stopped sandbox pushed %+v", ev)
+	}
+	if r := e.do(t, "GET", "/?f=type:sandbox&part=rows", jar, nil, ""); !strings.Contains(r.body, "state: Stopped") || !strings.Contains(r.body, "active:no") {
+		t.Errorf("the rows after the stop: %s", r.body)
+	}
+	if rows, rest := page("/"); strings.Contains(rows, "/apps/hello") || strings.Contains(rest, "did not deploy") {
+		t.Errorf("a stopped sandbox is active, or the second table is there without a sandbox: %s %s", rows, rest)
+	}
+}
