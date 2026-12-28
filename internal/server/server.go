@@ -135,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/apps/{app}/deploy", s.kicks("api:deploy", s.deployer(slow(s.deploy))))
 	mux.HandleFunc("POST /v1/apps/{app}/rollback", s.kicks("api:rollback", s.deployer(slow(s.rollback))))
 	mux.HandleFunc("POST /v1/apps/{app}/create", s.kicks("api:create", s.deployer(slow(s.createApp))))
+	mux.HandleFunc("POST /v1/apps/{app}/images/prune", s.deployer(slow(s.pruneImages)))
 	mux.HandleFunc("POST /v1/registry/token", s.deployer(s.registryToken))
 	mux.HandleFunc("POST /v1/apps/{app}/tokens", s.deployer(s.createToken))
 	mux.HandleFunc("GET /v1/apps/{app}/tokens", s.reader(s.listTokens))
