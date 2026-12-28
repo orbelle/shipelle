@@ -121,7 +121,7 @@ func fakeProxy(t *testing.T) (*httptest.Server, *[]proxySeen, *sync.Mutex) {
 
 func TestProxyHandlerDropsTheAppsAuthorization(t *testing.T) {
 	dev, seen, mu := fakeProxy(t)
-	c := client.Client{URL: dev.URL, Tokens: auth.Static("developer-sign-in"), HTTP: dev.Client()}
+	c := client.Client{URL: dev.URL, Version: Version, Tokens: auth.Static("developer-sign-in"), HTTP: dev.Client()}
 	var log bytes.Buffer
 	local := httptest.NewServer(proxyHandler(c, "data-api", "hello", &log))
 	defer local.Close()
@@ -163,7 +163,7 @@ func TestProxyHandlerDropsTheAppsAuthorization(t *testing.T) {
 
 func TestServeProxyListensOnLoopback(t *testing.T) {
 	dev, seen, mu := fakeProxy(t)
-	c := client.Client{URL: dev.URL, Tokens: auth.Static("developer-sign-in"), HTTP: dev.Client()}
+	c := client.Client{URL: dev.URL, Version: Version, Tokens: auth.Static("developer-sign-in"), HTTP: dev.Client()}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

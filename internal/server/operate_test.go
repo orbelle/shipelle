@@ -467,6 +467,7 @@ func (e *apiEnv) callRetry(t *testing.T, method, path, tok, body string) (int, s
 	t.Helper()
 	req, _ := http.NewRequest(method, e.srv.URL+path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set(ClientHeader, "v1.0.0")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

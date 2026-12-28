@@ -243,7 +243,7 @@ func TestTheOtherSignInsWorkBesideAgents(t *testing.T) {
 	if r := d.doHeaders(t, "GET", "/", nil, nil, bearer(testAgentKey)); r.code != http.StatusOK || !strings.Contains(r.body, "agent (read-only key)") {
 		t.Errorf("the dashboard key: %d", r.code)
 	}
-	if r := d.doHeaders(t, "GET", "/v1/apps", nil, nil, bearer(testAgentKey)); r.code != http.StatusUnauthorized {
+	if r := d.doHeaders(t, "GET", "/v1/apps", nil, nil, marked(bearer(testAgentKey))); r.code != http.StatusUnauthorized {
 		t.Errorf("the dashboard key on the API: %d", r.code)
 	}
 	if r := d.doHeaders(t, "GET", "/", nil, nil, bearer(agentCredential("deploy-bot"))); r.code != http.StatusUnauthorized {

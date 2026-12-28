@@ -138,7 +138,7 @@ An agent runs the CLI, or calls `/v1`, under its own name and level, with no bro
 1. Make the credential in a file that only you can read: `(umask 077 && printf 'shipelleagent_deploy-bot_%s' "$(openssl rand -hex 32)" > <file>)`.
 2. An admin stores it: `shipelle secrets set <self> sign-in-deploy-bot --stage < <file>`.
 3. Add `agent:deploy-bot=deployer` to `SHIPELLE_SERVER_DEPLOYERS`. Azure starts a new revision that reads the list.
-4. Give the file to the agent, which sets `SHIPELLE_SERVER_URL` to the server and `SHIPELLE_TOKEN` to the credential, for example `SHIPELLE_TOKEN="$(cat <file>)" shipelle apps`. A call to `/v1` sends it as `Authorization: Bearer <credential>`.
+4. Give the file to the agent, which sets `SHIPELLE_SERVER_URL` to the server and `SHIPELLE_TOKEN` to the credential, for example `SHIPELLE_TOKEN="$(cat <file>)" shipelle apps`. A call to `/v1` without the CLI sends it as `Authorization: Bearer <credential>`, with the header `X-Shipelle-Client`.
 
 - The agent may do what its level allows and is refused the rest with 403, as a person is. The log names it as `agent:<name>`, never its credential.
 - It always counts as an agent for secret values: the company setting holds for it, and it never reads an operator-only secret. It cannot sign in to the dashboard or use `shipelle db connect`.
@@ -166,7 +166,7 @@ With `SHIPELLE_SERVER_SANDBOX_GROUPS` set, `shipelle apps` and the Apps page lis
 
 ### The agent key
 
-An agent cannot sign in at a browser. With the agent key, a random value of 32 or more characters, it reads the dashboard: the Apps list, each app's page and logs with its Secrets table read-only, Settings and the install page. Every action is refused with 403 and every `/v1` route with 401, and no page shows a secret's value. Anyone who holds the key is the agent, so use it where that is acceptable, and not in production.
+An agent cannot sign in at a browser. With the agent key, a random value of 32 or more characters, it reads the dashboard: the Apps list, each app's page and logs with its Secrets table read-only, Settings and the install page. Every action is refused with 403 and every `/v1` route with 401 (403 without the header `X-Shipelle-Client`), and no page shows a secret's value. Anyone who holds the key is the agent, so use it where that is acceptable, and not in production.
 
 - **Turn on:** `(umask 077 && openssl rand -hex 32 > <file>)`, then `shipelle secrets set <self> agent-key --stage < <file>`, then restart the server. The log line `dashboard agent key` says whether it is on, and why not.
 - **Use:** put `Authorization: Bearer <key>` in a file of mode 600 and name the file in `SHIPELLE_AGENT_HEADER_FILE`, so that the key is never on a command line.
@@ -184,6 +184,7 @@ An agent cannot sign in at a browser. With the agent key, a random value of 32 o
 - **Registry tokens.** `shipelle auth docker` gets a registry token named `shipellepush-<...>` that lasts an hour, on the scope map `shipelle-apps-push`, or `shipelle-app-<app>-push` for an app's deploy token. `shipelle destroy` uses one named `shipelledel-<...>` on `shipelle-apps-delete`. The server makes a missing scope map and removes its own expired tokens.
 - **Postgres.** The server signs in as the Entra administrator whose object id is its own. It creates each database with three roles, `<db>_schema_admin`, `<db>_writer` and `<db>_reader`; no app and no person owns one.
 - **Storage.** A bucket's key is a signature bound to an access policy on its container, valid a year; running `shipelle storage create` again replaces it. The storage account's key never leaves the server.
+- **Only shipelle calls the API.** Every caller of `/v1` must send the header `X-Shipelle-Client`, which the CLI fills with its version, also in a pipeline. A call without it is refused with 403 before its sign-in is looked at, the answer says how to install or update shipelle, and the log has a line `denied`. The one exception is a published service, which asks `GET /v1/data/attachments` with its own identity and needs no mark. A CLI of v0.6.0 or older does not send the mark, so it is refused until `shipelle update` has run; that command, `/healthz`, `/download/` and the dashboard work without the mark. A script that calls `/v1` by itself sends the header with any value. The mark is no protection: any client can send it, and it gives no right.
 - **Agents and secrets.** The CLI sends `X-Shipelle-Agent` when it finds an agent's own marker in its environment. The client declares it, so it keeps an honest agent within the settings and is no defence against a dishonest one.
 - **Downloads.** An image built with `--build-arg ARCHIVE_FROM=<server>` also carries the last `ARCHIVE_KEEP` versions of the CLI (5 by default) that this server offers, under `/download/v<version>/`.
 

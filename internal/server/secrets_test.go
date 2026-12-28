@@ -282,6 +282,7 @@ func newAPI(t *testing.T) *apiEnv {
 func (e *apiEnv) call(t *testing.T, method, path, tok, body string) (int, string) {
 	t.Helper()
 	req, _ := http.NewRequest(method, e.srv.URL+path, strings.NewReader(body))
+	req.Header.Set(ClientHeader, "v1.0.0")
 	if tok != "" {
 		req.Header.Set("Authorization", "Bearer "+tok)
 	}

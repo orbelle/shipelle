@@ -168,7 +168,7 @@ func TestDownloadNoDist(t *testing.T) {
 	if resp, _ := get(t, srv.URL+"/healthz"); resp.StatusCode != 200 {
 		t.Fatalf("healthz: %d", resp.StatusCode)
 	}
-	if resp, _ := get(t, srv.URL+"/v1/apps"); resp.StatusCode != 401 {
+	if resp, _ := getWith(t, srv.URL+"/v1/apps", marked(http.Header{})); resp.StatusCode != 401 {
 		t.Fatalf("api still needs a token: %d", resp.StatusCode)
 	}
 }
