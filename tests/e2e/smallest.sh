@@ -1,6 +1,6 @@
-smallest() { env E2E_EMAIL=admin@example.com SHIPELLE_SERVER_URL=http://127.0.0.1:18081 "$shipelle" "$@"; }
-smallest_other() { env E2E_EMAIL=dev@example.com SHIPELLE_SERVER_URL=http://127.0.0.1:18081 "$shipelle" "$@"; }
-azure_writes() { curl -fsS http://127.0.0.1:18090/debug/writes; }
+smallest() { env E2E_EMAIL=admin@example.com SHIPELLE_SERVER_URL="$E2E_SMALLEST" "$shipelle" "$@"; }
+smallest_other() { env E2E_EMAIL=dev@example.com SHIPELLE_SERVER_URL="$E2E_SMALLEST" "$shipelle" "$@"; }
+azure_writes() { curl -fsS "$E2E_FAKE/debug/writes"; }
 refused_unchanged() {
   local runner=$1 want=$2 before after out
   shift 2
@@ -12,11 +12,7 @@ refused_unchanged() {
 }
 
 step "smallest install: the server starts, says each part that is off, and caches in memory"
-for _ in $(seq 1 60); do
-  curl -fsS http://127.0.0.1:18081/healthz >/dev/null 2>&1 && break
-  sleep 1
-done
-grep -q '"ok"' <<<"$(curl -fsS http://127.0.0.1:18081/healthz)" || fail "the smallest install's /healthz"
+wait_healthy smallest "$E2E_SMALLEST"
 smallest_log="$("${compose[@]}" logs --no-log-prefix smallest 2>&1)"
 parts_off="$(sed -n 's/.*"msg":"off","part":"\([^"]*\)".*/\1/p' <<<"$smallest_log")"
 [ "$parts_off" = "private apps
@@ -34,7 +30,7 @@ small="$work/smallest"
 mkdir -p "$small/public" "$small/private"
 sed -e 's/^name = "hello"/name = "e2e-app"/' -e '/^secrets = /d' -e '/^GREETING_FILE = /d' "$root/examples/hello/deploy/app.toml" >"$small/public/app.toml"
 sed -e 's/^name = "e2e-app"/name = "small-private"/' -e 's/^access = "public"/access = "private"/' "$small/public/app.toml" >"$small/private/app.toml"
-small_app() { curl -fsS http://127.0.0.1:18090/debug/app/e2e-app; }
+small_app() { curl -fsS "$E2E_FAKE/debug/app/e2e-app"; }
 expect_out "^deployed sharedregistry.azurecr.io/shipelle-hello:v0.0.1 to e2e-app in env dev: revision e2e-app--d[a-z0-9]* is healthy at https://e2e-app.apps.e2e.example.com$" "smallest install: deploy" smallest deploy --config "$small/public/app.toml" --tag v0.0.1
 expect_out "shipelle-hello:v0.0.1" "smallest install: status" smallest status e2e-app
 if grep -qi sandbox <<<"$(smallest apps)"; then fail "smallest install: shipelle apps shows sandboxes without the setting"; fi

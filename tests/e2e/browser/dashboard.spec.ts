@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 
-const fake = `http://${process.env.SHIPELLE_E2E_FAKE_HOST ?? '127.0.0.1:18090'}`;
-const crossSite = process.env.SHIPELLE_E2E_CROSS_SITE ?? 'http://localhost:18090';
+const fake = `http://${process.env.SHIPELLE_E2E_FAKE_HOST}`;
+const crossSite = process.env.SHIPELLE_E2E_CROSS_SITE ?? fake.replace('127.0.0.1', 'localhost');
 
 async function appState(page: Page) {
   const r = await page.request.get(`${fake}/debug/app/e2e-app`);
