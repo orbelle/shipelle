@@ -4,6 +4,49 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+## v0.7.0
+
+After the server runs v0.7.0, it refuses each shipelle CLI of v0.6.0 or older with 403, until `shipelle update` or the install command was run on that machine. So every CLI has to be updated with the server:
+
+- This also holds for pipelines and scripts with an installed CLI. A pipeline that installs shipelle from the server on each run has nothing to change. One that keeps its own copy, or installs an older version from `/download/v<version>/`, has to take the new one.
+- It also holds for programs that call `/v1` themselves, also when an agent does so with its own credential. They have to send the header `X-Shipelle-Client`, with any value that is not empty. v0.6.0 ignores the header, so add it before the update.
+- A published service that asks for its attachments, with `GET /v1/data/attachments`, is not concerned.
+
+`shipelle update` works from an older CLI, without signing in. The install command is `curl -fsSL <server>/download/install.sh | bash -s -- --from <server>`, and the refusal gives it too. `shipelle release v0.7.0` of a v0.6.0 CLI still runs to its end; update that CLI after it. The dashboard, `/healthz` and `/download/` work as before.
+
+The header is no protection, because any client can send it, and it gives no right. The sign-in and the levels decide as before what a call may do.
+
+### Settings
+
+- New: no setting of the server.
+- New: `shipelle images prune <app> --keep N` removes old images of an app from its registry repository `apps/<app>`. Nothing is removed until someone runs it. With `--dry-run` it shows what it would remove, and removes nothing. It keeps:
+  - the newest N images;
+  - every image that an app or job of the environment uses: in an active revision, in the revision that a failed deploy would go back to, or in a sandbox that shipelle deployed;
+  - every image that `--keep-image` names, by tag or digest;
+  - every image that is locked against deletion in the registry.
+- Shipelle does not know which images run elsewhere, such as in another environment or in a sandbox that it did not deploy. Name those with `--keep-image`. A removed image cannot be brought back, so look with `--dry-run` first. `shipelle help apps` says more.
+- `shipelle images prune` has been tested only against stand-ins for Azure and the registry, and not yet against a real registry. Try it first on an app that nobody depends on.
+- Changed: `shipelle apps` and the Apps page of the dashboard show the apps that run as a sandbox in one list with the others, each with its type, `container` or `sandbox`. Only the sandboxes that shipelle did not deploy are in a table of their own.
+- Changed: the table of `shipelle apps` has the new column `TYPE` after `NAME`. In `shipelle apps --json` each app has `type`, and a sandbox that shipelle deployed also has `name`, `image` and `revision`. A script that takes every entry with a `name` for a container app has to look at `type`.
+- Removed: nothing.
+
+### Rights and resources
+
+Nothing to add or change. `shipelle images prune` needs no new right or setting:
+
+- The server removes the images with the role Registry token issuer on the registry, which `shipelle destroy` already uses, in the registry that `SHIPELLE_SERVER_REGISTRY` names, a setting that the server already requires.
+- Where apps run as sandboxes, it reads which images they use with the role Sandbox deployer, which they already need.
+- Whoever runs it needs the level `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set. An app's deploy token is refused, and the sign-in of `shipelle auth docker` still cannot delete an image.
+
+### Going back to v0.6.0
+
+- v0.6.0 takes calls without the header again, so a CLI of v0.6.0 or older and a program that does not send it work again. It ignores the header of those that do.
+- A CLI of v0.7.0 keeps working with v0.6.0, with two differences. `shipelle images prune` says that it needs a newer server, and removes nothing. `shipelle apps` lists every sandbox as one that shipelle did not deploy, also those that it did; the label `shipelle-app=<app>` still tells them apart.
+- `shipelle update` puts the CLI of v0.6.0 back. When the server is updated to v0.7.0 again, that CLI is refused again until it is updated.
+- Images that `shipelle images prune` removed do not come back. An app cannot be deployed from one of them, unless you push it again.
+- v0.6.0 starts with the same settings and rights.
+- No app, secret or other data is lost by going back.
+
 ## v0.6.0
 
 An app can now run as an Azure sandbox, and `shipelle status`, `exec`, `stop`, `start` and `destroy` work on it. `shipelle help deploy` and `shipelle help apps` say how, and what is refused.

@@ -245,6 +245,69 @@ func TestV060SaysWhatChangedSinceV050(t *testing.T) {
 	}
 }
 
+func TestV070SaysWhatChangedSinceV060(t *testing.T) {
+	body := versionSections(t)["v0.7.0"]
+	first, rest, ok := strings.Cut(body, "\n### Settings\n")
+	if !ok {
+		t.Fatalf("v0.7.0 does not say which settings change: %q", body)
+	}
+	settings, rest, ok := strings.Cut(rest, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatalf("v0.7.0 does not say which rights and resources change: %q", body)
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.6.0\n")
+	if !ok {
+		t.Fatalf("v0.7.0 does not say what going back to v0.6.0 loses: %q", body)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(first), "After the server runs v0.7.0, it refuses each shipelle CLI of v0.6.0 or older with 403, until `shipelle update` or the install command was run on that machine.") {
+		t.Errorf("v0.7.0 does not say first that older CLIs are refused: %q", first)
+	}
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the start of v0.7.0", first, []string{
+			"This also holds for pipelines and scripts with an installed CLI.",
+			"It also holds for programs that call `/v1` themselves",
+			"They have to send the header `X-Shipelle-Client`",
+			"A published service that asks for its attachments, with `GET /v1/data/attachments`, is not concerned.",
+			"`curl -fsSL <server>/download/install.sh | bash -s -- --from <server>`",
+		}},
+		{"the settings of v0.7.0", settings, []string{
+			"- New: no setting of the server.",
+			"`shipelle images prune <app> --keep N` removes old images of an app",
+			"With `--dry-run` it shows what it would remove, and removes nothing.",
+			"the newest N images;",
+			"every image that an app or job of the environment uses: in an active revision, in the revision that a failed deploy would go back to, or in a sandbox that shipelle deployed;",
+			"every image that `--keep-image` names, by tag or digest;",
+			"every image that is locked against deletion in the registry.",
+			"Shipelle does not know which images run elsewhere",
+			"has been tested only against stand-ins for Azure and the registry, and not yet against a real registry.",
+		}},
+		{"the rights and resources of v0.7.0", rights, []string{
+			"Nothing to add or change. `shipelle images prune` needs no new right or setting:",
+			"the role Registry token issuer on the registry",
+			"in the registry that `SHIPELLE_SERVER_REGISTRY` names, a setting that the server already requires.",
+			"with the role Sandbox deployer, which they already need",
+			"the level `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set",
+			"An app's deploy token is refused",
+		}},
+		{"going back to v0.6.0", back, []string{
+			"v0.6.0 takes calls without the header again",
+			"A CLI of v0.7.0 keeps working with v0.6.0, with two differences.",
+			"`shipelle images prune` says that it needs a newer server, and removes nothing.",
+			"`shipelle apps` lists every sandbox as one that shipelle did not deploy",
+			"Images that `shipelle images prune` removed do not come back.",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+}
+
 func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	for _, path := range []string{"docs/install.md", "docs/SPEC.md"} {
 		doc := readDoc(t, path)
