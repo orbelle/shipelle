@@ -14,6 +14,7 @@ func (e *apiEnv) callAgent(t *testing.T, method, path, tok, body, agent string) 
 	t.Helper()
 	req, _ := http.NewRequest(method, e.srv.URL+path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set(ClientHeader, "v1.0.0")
 	if agent != "" {
 		req.Header.Set(AgentHeader, agent)
 	}

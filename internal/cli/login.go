@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/orbelle/shipelle/internal/auth"
+	"github.com/orbelle/shipelle/internal/client"
 )
 
 func (d deps) credentialsPath() (string, error) {
@@ -43,6 +44,7 @@ func (d deps) clerk(server string) (auth.Clerk, error) {
 		return auth.Clerk{}, err
 	}
 	req.Header.Set("Accept", "application/json")
+	req.Header.Set(client.ClientHeader, Version)
 	resp, err := d.httpClient().Do(req)
 	if err != nil {
 		return auth.Clerk{}, fmt.Errorf("asking the shipelle server %s how to sign in: %w", server, err)

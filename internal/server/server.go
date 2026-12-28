@@ -24,6 +24,7 @@ type checker interface {
 
 type Server struct {
 	Env           string
+	PublicURL     string
 	Auth          checker
 	Vault         Vault
 	ARM           arm.Client
@@ -159,7 +160,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /download/{file}", s.download)
 	mux.HandleFunc("GET /download/{version}/{file}", s.downloadVersion)
 	s.dashboard(mux)
-	return versioned(s.Version, mux)
+	return versioned(s.Version, s.onlyShipelle(mux))
 }
 
 func versioned(version string, next http.Handler) http.Handler {

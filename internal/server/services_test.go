@@ -369,6 +369,7 @@ func TestProxy(t *testing.T) {
 	tok := e.is.sign("k1", claims(nil))
 	req, _ := http.NewRequest("POST", e.srv.URL+"/v1/proxy/data-api/hello/whoami/a%2Fb?dataset=users&q=x", strings.NewReader(`{"q":1}`))
 	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set(ClientHeader, "v1.0.0")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("X-Shipelle-As-Principal", "spoofed")

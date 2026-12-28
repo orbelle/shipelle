@@ -96,14 +96,14 @@ func TestClerkNotConfigured(t *testing.T) {
 	s := &Server{Env: "dev", Auth: a}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	resp, body := get(t, srv.URL+"/v1/auth/config")
+	resp, body := getWith(t, srv.URL+"/v1/auth/config", marked(http.Header{}))
 	if resp.StatusCode != 503 || !strings.Contains(body, "SHIPELLE_SERVER_CLERK_ISSUER") {
 		t.Fatalf("auth config without Clerk: %d %s", resp.StatusCode, body)
 	}
 	s.SignIn = SignIn{Issuer: testIssuer, ClientID: testCLIClient}
 	srv2 := httptest.NewServer(s.Handler())
 	t.Cleanup(srv2.Close)
-	resp, body = get(t, srv2.URL+"/v1/auth/config")
+	resp, body = getWith(t, srv2.URL+"/v1/auth/config", marked(http.Header{}))
 	if resp.StatusCode != 200 || body != "{\"clientId\":\""+testCLIClient+"\",\"issuer\":\""+testIssuer+"\"}\n" || resp.Header.Get("Content-Type") != "application/json" {
 		t.Fatalf("auth config: %d %q", resp.StatusCode, body)
 	}

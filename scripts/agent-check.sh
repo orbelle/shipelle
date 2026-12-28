@@ -76,7 +76,7 @@ code="$(call POST /logout "$WORK/key.h")"
 if [[ "$code" == 403 ]]; then ok "POST /logout 403 with the key"; else bad "POST /logout with the key: $code"; fi
 
 for route in "GET /v1/apps" "GET /v1/apps/$APP/secrets" "POST /v1/apps/$APP/restart" "POST /v1/apps/$APP/deploy"; do
-  code="$(call ${route%% *} "${route#* }" "$WORK/key.h")"
+  code="$(call ${route%% *} "${route#* }" "$WORK/key.h" -H "X-Shipelle-Client: agent-check")"
   if [[ "$code" == 401 ]]; then ok "$route 401 with the key"; else bad "$route with the key: $code"; fi
 done
 

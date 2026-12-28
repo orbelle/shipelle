@@ -17,6 +17,8 @@ func fakeDashboard(leaky bool) http.Handler {
 		auth := r.Header.Get("Authorization")
 		admitted := auth == "Bearer "+key || (leaky && auth != "")
 		switch {
+		case strings.HasPrefix(r.URL.Path, "/v1/") && r.Header.Get("X-Shipelle-Client") == "":
+			w.WriteHeader(http.StatusForbidden)
 		case strings.HasPrefix(r.URL.Path, "/v1/"):
 			if leaky {
 				w.WriteHeader(http.StatusOK)

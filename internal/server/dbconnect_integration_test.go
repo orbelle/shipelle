@@ -136,7 +136,7 @@ func relayedConn(t *testing.T, ce *connectEnv, email, entraToken string) (*pgx.C
 	ce.entra.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
-	c := client.Client{URL: ce.e.srv.URL, Tokens: auth.Static(ce.e.is.sign("k1", claims(func(c jwt.MapClaims) { c["email"] = email }))), HTTP: ce.e.srv.Client()}
+	c := client.Client{URL: ce.e.srv.URL, Version: "v1.0.0", Tokens: auth.Static(ce.e.is.sign("k1", claims(func(c jwt.MapClaims) { c["email"] = email }))), HTTP: ce.e.srv.Client()}
 	var prompts []string
 	sess, err := c.DBConnect(ctx, "notes", func(m string) { prompts = append(prompts, m) })
 	if err != nil {

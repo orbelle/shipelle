@@ -69,19 +69,20 @@ func run(getenv func(string) string, stderr io.Writer) int {
 	}
 	registry := server.Registry{Server: cfg.Registry, DataURL: cfg.RegistryURL, HTTP: hc}
 	s := &server.Server{
-		Env:      cfg.Env,
-		Admins:   admins,
-		People:   cfg.People,
-		Auth:     authn,
-		Vault:    vault,
-		ARM:      arm.Client{BaseURL: cfg.ARMURL, Scope: server.Scope(cfg), Tokens: server.FromCredential(cred, server.ARMScope), HTTP: hc},
-		Logs:     loganalytics.Client{BaseURL: cfg.LogsURL, Tokens: server.FromCredential(cred, server.LogsScope), HTTP: hc},
-		UI:       ui,
-		Tests:    server.Tests{SmokeJob: cfg.SmokeJob, IsolationJob: cfg.IsolationJob},
-		Self:     cfg.Self,
-		Version:  buildinfo.Version,
-		Dist:     cfg.Dist,
-		Registry: registry,
+		Env:       cfg.Env,
+		PublicURL: cfg.PublicURL,
+		Admins:    admins,
+		People:    cfg.People,
+		Auth:      authn,
+		Vault:     vault,
+		ARM:       arm.Client{BaseURL: cfg.ARMURL, Scope: server.Scope(cfg), Tokens: server.FromCredential(cred, server.ARMScope), HTTP: hc},
+		Logs:      loganalytics.Client{BaseURL: cfg.LogsURL, Tokens: server.FromCredential(cred, server.LogsScope), HTTP: hc},
+		UI:        ui,
+		Tests:     server.Tests{SmokeJob: cfg.SmokeJob, IsolationJob: cfg.IsolationJob},
+		Self:      cfg.Self,
+		Version:   buildinfo.Version,
+		Dist:      cfg.Dist,
+		Registry:  registry,
 		Images: server.ImageCheck{HTTP: hc, URL: registry.URLOf, Tokens: func(clientID string) auth.TokenSource {
 			return server.ManagedIdentityTokens(clientID, server.RegistryScope)
 		}},

@@ -177,7 +177,7 @@ func (d deps) open(e environment) (client.Client, string, error) {
 	if err != nil {
 		return client.Client{}, "", err
 	}
-	return client.Client{URL: e.server, Tokens: ts, HTTP: d.http, Agent: agentOf(d.getenvOr()), EnvName: e.hint()}, e.name, nil
+	return client.Client{URL: e.server, Version: Version, Tokens: ts, HTTP: d.http, Agent: agentOf(d.getenvOr()), EnvName: e.hint()}, e.name, nil
 }
 
 func secretsClient(d deps, envName string) (client.Client, string, error) {

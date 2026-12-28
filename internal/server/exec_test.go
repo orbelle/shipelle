@@ -211,7 +211,7 @@ func (e *execEnv) dial(t *testing.T, query string) (*websocket.Conn, *http.Respo
 	defer cancel()
 	tok := e.is.sign("k1", claims(nil))
 	c, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.srv.URL, "http")+"/v1/apps/web/exec"+query, &websocket.DialOptions{
-		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + tok}},
+		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + tok}, ClientHeader: []string{"v1.0.0"}},
 	})
 	if err != nil {
 		t.Fatalf("dial: %v", err)
@@ -333,6 +333,7 @@ func TestExecResolve(t *testing.T) {
 	}
 	for _, tc := range cases {
 		req, _ := http.NewRequest(http.MethodGet, e.srv.URL+tc.path, nil)
+		req.Header.Set(ClientHeader, "v1.0.0")
 		if tc.tok != "" {
 			req.Header.Set("Authorization", "Bearer "+tc.tok)
 		}
@@ -405,7 +406,7 @@ func (e *execEnv) refused(t *testing.T, query string) (int, string, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(e.srv.URL, "http")+"/v1/apps/web/exec"+query, &websocket.DialOptions{
-		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + tok}},
+		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + tok}, ClientHeader: []string{"v1.0.0"}},
 	})
 	if err == nil || resp == nil {
 		t.Fatalf("dial %s was not refused: %v", query, err)

@@ -114,7 +114,7 @@ func (c Client) Proxy(ctx context.Context, service, app, method, pathAndQuery st
 			req.Header.Set(h, v)
 		}
 	}
-	req.Header.Set("Authorization", "Bearer "+tok)
+	c.signed(req.Header, tok)
 	hc := c.HTTP
 	if hc == nil {
 		hc = http.DefaultClient

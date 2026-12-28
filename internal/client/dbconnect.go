@@ -34,7 +34,7 @@ func (c Client) DBConnect(ctx context.Context, db string, signin func(message st
 	}
 	conn, resp, err := websocket.Dial(ctx, c.URL+dbPath(db, "connect"), &websocket.DialOptions{
 		HTTPClient: c.HTTP,
-		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + tok}},
+		HTTPHeader: c.signed(http.Header{}, tok),
 	})
 	if err != nil {
 		if resp != nil && resp.StatusCode != http.StatusSwitchingProtocols && resp.StatusCode != 0 {
