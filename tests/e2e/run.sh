@@ -421,8 +421,9 @@ loc="$(curl -sS -b "$jar" -c "$jar" -o /dev/null -w '%{redirect_url}' --data-url
 grep -q 'href="/login"' <<<"$(curl -fsS -b "$jar" "$server/")" || fail "still signed in after logout"
 
 step "dashboard: sign-in, an app action, sign-out and a server restart in a real browser (Playwright, Chromium)"
+copy_browser_tests
 (
-  cd "$here/browser"
+  cd "$browser"
   npm ci --no-audit --no-fund >/dev/null
   npx playwright install chromium >/dev/null
   SHIPELLE_E2E_URL="$server" SHIPELLE_E2E_FAKE_HOST="127.0.0.1:$E2E_FAKE_PORT" SHIPELLE_E2E_COMPOSE="$here/compose.yaml" npx playwright test
@@ -432,7 +433,7 @@ step "dashboard: the agent key reads the app Secrets table and Settings read-onl
 e2e_agent_key="$(sed -n 's/^const e2eAgentKey = "\(.*\)"$/\1/p' "$here/fakeazure/main.go")"
 [ ${#e2e_agent_key} -ge 32 ] || fail "no e2e agent key in fakeazure"
 (umask 077 && printf 'Authorization: Bearer %s' "$e2e_agent_key" >"$work/agent.h")
-out="$(SHIPELLE_AGENT_HEADER_FILE="$work/agent.h" SHIPELLE_AGENT_OUTPUT_DIR="$work/agent-browse" bash "$root/scripts/agent-browse.sh" "$server" e2e-app 2>&1)" || fail "agent-browse: $out"
+out="$(SHIPELLE_AGENT_HEADER_FILE="$work/agent.h" SHIPELLE_AGENT_OUTPUT_DIR="$work/agent-browse" bash "$agent_browse" "$server" e2e-app 2>&1)" || fail "agent-browse: $out"
 grep -q "^ok $server/apps/e2e-app and $server/settings read with the agent key" <<<"$out" || fail "agent-browse output: $out"
 grep -q "app e2e-app: Secrets table, [1-9][0-9]* rows read" <<<"$out" || fail "agent-browse read no Secrets rows: $out"
 grep -q "theme: 4 pages captured in light and dark" <<<"$out" || fail "agent-browse took no theme screenshots: $out"

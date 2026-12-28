@@ -7,14 +7,23 @@ pick_ports() {
 }
 
 start_containers() {
-  local log="$work/up.log"
+  local log="$work/up.log" reason
   for _ in $(seq 1 10); do
     pick_ports
     "${compose[@]}" up -d --build >"$log" 2>&1 && return 0
     grep -qE 'port is already allocated|address already in use' "$log" || break
   done
   tail -n 20 "$log" >&2
-  fail "the containers did not start: $(grep '[^[:space:]]' "$log" | tail -n 1)"
+  reason="$(grep '[^[:space:]]' "$log" | tail -n 1)" || reason="docker compose up failed and said nothing"
+  fail "the containers did not start: $reason"
+}
+
+copy_browser_tests() {
+  browser="$work/checkout/tests/e2e/browser"
+  agent_browse="$work/checkout/scripts/agent-browse.sh"
+  mkdir -p "$browser" "${agent_browse%/*}"
+  cp "$root/scripts/agent-browse.sh" "$agent_browse"
+  tar -C "$root/tests/e2e/browser" --exclude=./node_modules --exclude=./test-results --exclude=./playwright-report -cf - . | tar -C "$browser" -xf -
 }
 
 wait_healthy() {
