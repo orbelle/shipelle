@@ -310,6 +310,7 @@ for (const { path, part, before, after } of [
       open();
       await setHealth(page, '');
     }
+    await collected(page, partPath, before);
   });
 }
 
