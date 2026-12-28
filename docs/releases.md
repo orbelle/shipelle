@@ -4,6 +4,46 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+## v0.8.0
+
+You can now limit the number and the size of the sandboxes that shipelle deploys, so set the limits you want. Nothing is limited until you do. For every install, `shipelle destroy` of an app that is gone can now answer that the app is not found where it said before that it was destroyed, so check the scripts that read that answer.
+
+### Settings
+
+- New: `SHIPELLE_SERVER_SANDBOX_MAX_COUNT`, optional. It limits the number of sandboxes in the first group of `SHIPELLE_SERVER_SANDBOX_GROUPS`, as a whole number of at least 1. When it is unset, the number has no limit. The server does not start with a value that is not valid.
+- New: `SHIPELLE_SERVER_SANDBOX_MAX_CPU`, optional. It limits the cpu of one sandbox, in cores, such as `4`. When it is unset, only Azure's own limit holds. The server does not start with a value that is not valid.
+- New: `SHIPELLE_SERVER_SANDBOX_MAX_MEMORY`, optional. It limits the memory of one sandbox, in Gi and with the unit, such as `8Gi`. When it is unset, only Azure's own limit holds. The server does not start with a value that is not valid.
+- Changed: `shipelle destroy <app>` says `app <app> not found in env <env>` for an app that is gone and left nothing to remove, also when Azure answers the delete with 204. It then ends with exit code 1 and prints nothing on standard output, also with `--json`, and `DELETE /v1/apps/<app>` answers 404.
+  - Before, that was so only when Azure answered 404. With 204, `shipelle destroy` ended with exit code 0, and its JSON had `"destroyed": true` and `"state": "done"`. A script that destroys an app twice, or one that may be gone, has to accept the new answer.
+  - When something of the gone app was left, such as a secret, a volume or its registry repository, the destroy removes it and says `destroyed` with exit code 0, as before.
+  - When the push scope map of a gone app cannot be removed, the answer is now always an error that says so, with 502. Before, it was `not found` when Azure answered 404 for the app.
+  - The server gives this answer, so it is the same with a CLI of v0.7.0. Delete on the dashboard changed in the same way.
+- Removed: nothing.
+
+What to know before you set a limit:
+
+- A deploy above a limit is refused with 409 and names the setting. Each limit works without the others.
+- The limits hold only for what shipelle deploys. A sandbox that is made in Azure directly is not refused.
+- Every sandbox in the first group counts towards the number, also one that is stopped or suspended, and one that shipelle did not make. The other groups are not counted.
+- The deploy of an app that already runs as a sandbox is not refused for the number. Its old and its new sandbox both run for a short time, so for that time the group may have more sandboxes than the number.
+- The limits on cpu and memory also hold when an app is deployed again. An app without `cpu` and `memory` in `deploy/app.toml` has 0.5 cores, and 2Gi for each core.
+- The limits stop and remove nothing that is already there.
+- They are not a limit on money: shipelle reads no price and no budget.
+- They have been tested only against a stand-in for Azure, and not yet against a real sandbox group.
+
+[settings.md](settings.md#limits-on-sandboxes) says more about the limits.
+
+### Rights and resources
+
+Nothing to add or change. The server counts the sandboxes with the role Sandbox reader, which it already has on each group.
+
+### Going back to v0.7.0
+
+- v0.7.0 ignores `SHIPELLE_SERVER_SANDBOX_MAX_COUNT`, `SHIPELLE_SERVER_SANDBOX_MAX_CPU` and `SHIPELLE_SERVER_SANDBOX_MAX_MEMORY`, and starts with them set. No limit holds there, so the number and the size of sandboxes have to be watched in another way. The settings can stay for the next update.
+- Sandboxes that are deployed above a limit while v0.7.0 runs stay when you update to v0.8.0 again, and count towards the number.
+- `shipelle destroy` of an app that is gone says again that it is destroyed, with exit code 0, when Azure answers 204. When Azure answers 404 and the push scope map cannot be removed, it says again that the app is not found.
+- Nothing else changes. No app, sandbox, secret or other data is lost by going back.
+
 ## v0.7.0
 
 After the server runs v0.7.0, it refuses each shipelle CLI of v0.6.0 or older with 403, until `shipelle update` or the install command was run on that machine. So every CLI has to be updated with the server:
