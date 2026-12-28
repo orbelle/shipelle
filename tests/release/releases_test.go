@@ -308,6 +308,66 @@ func TestV070SaysWhatChangedSinceV060(t *testing.T) {
 	}
 }
 
+func TestV080SaysWhatChangedSinceV070(t *testing.T) {
+	body := versionSections(t)["v0.8.0"]
+	settings, rest, ok := strings.Cut(body, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatalf("v0.8.0 does not say which rights and resources change: %q", body)
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.7.0\n")
+	if !ok {
+		t.Fatalf("v0.8.0 does not say what going back to v0.7.0 loses: %q", body)
+	}
+	for name, wants := range map[string][]string{
+		"SHIPELLE_SERVER_SANDBOX_MAX_COUNT":  {"It limits the number of sandboxes in the first group of `SHIPELLE_SERVER_SANDBOX_GROUPS`", "When it is unset, the number has no limit."},
+		"SHIPELLE_SERVER_SANDBOX_MAX_CPU":    {"It limits the cpu of one sandbox, in cores", "When it is unset, only Azure's own limit holds."},
+		"SHIPELLE_SERVER_SANDBOX_MAX_MEMORY": {"It limits the memory of one sandbox, in Gi", "When it is unset, only Azure's own limit holds."},
+	} {
+		line := regexp.MustCompile("(?m)^- New: `" + name + "`, optional\\..*$").FindString(settings)
+		for _, want := range append(wants, "The server does not start with a value that is not valid.") {
+			if !strings.Contains(line, want) {
+				t.Errorf("v0.8.0 does not say of %s: %q", name, want)
+			}
+		}
+		if !strings.Contains(back, "`"+name+"`") {
+			t.Errorf("going back to v0.7.0 does not name %s", name)
+		}
+	}
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the settings of v0.8.0", settings, []string{
+			"The limits hold only for what shipelle deploys.",
+			"Every sandbox in the first group counts towards the number, also one that is stopped or suspended, and one that shipelle did not make.",
+			"The deploy of an app that already runs as a sandbox is not refused for the number.",
+			"for that time the group may have more sandboxes than the number",
+			"They are not a limit on money",
+			"- Changed: `shipelle destroy <app>` says `app <app> not found in env <env>` for an app that is gone and left nothing to remove, also when Azure answers the delete with 204.",
+			"It then ends with exit code 1 and prints nothing on standard output, also with `--json`, and `DELETE /v1/apps/<app>` answers 404.",
+			"With 204, `shipelle destroy` ended with exit code 0, and its JSON had `\"destroyed\": true` and `\"state\": \"done\"`.",
+			"the destroy removes it and says `destroyed` with exit code 0, as before.",
+			"When the push scope map of a gone app cannot be removed, the answer is now always an error that says so, with 502.",
+		}},
+		{"the rights and resources of v0.8.0", rights, []string{
+			"Nothing to add or change.",
+		}},
+		{"going back to v0.7.0", back, []string{
+			"- v0.7.0 ignores `SHIPELLE_SERVER_SANDBOX_MAX_COUNT`",
+			"and starts with them set.",
+			"No limit holds there",
+			"`shipelle destroy` of an app that is gone says again that it is destroyed, with exit code 0, when Azure answers 204.",
+			"Nothing else changes.",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+}
+
 func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	for _, path := range []string{"docs/install.md", "docs/SPEC.md"} {
 		doc := readDoc(t, path)
