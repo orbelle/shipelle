@@ -13,7 +13,7 @@ The file may say `ingress` instead: `ingress = "external"` is `public` and `ingr
 An agent checks the live dashboard without a person signing in, with the dashboard's agent key: a known token kept as a secret (for non-production environments only). It lives in the shipelle server's vault as `AGENT_KEY`; whoever runs a check holds it in a mode-600 header file (`Authorization: Bearer <key>`) named by `SHIPELLE_AGENT_HEADER_FILE`, never on a command line.
 
 - **What it sees:** the dashboard's pages read-only, as "agent (read-only key)": the Apps list, each app's page with its Secrets table (each key and its setting, Inherited or Operator only) and Settings (the agent setting, the company setting and the global Secrets table). It never sees a secret value, which the dashboard never shows anyone.
-- **What it is refused:** every dashboard action (403) and every `/v1` API route (401). It is not a `shipelle` CLI credential. Each page it loads is logged as the agent.
+- **What it is refused:** every dashboard action (403) and every `/v1` API route (401, or 403 without the header `X-Shipelle-Client`). It is not a `shipelle` CLI credential. Each page it loads is logged as the agent.
 - **The checks**, from the shipelle repo:
   - `scripts/agent-check.sh <base-url> <app>` loads the pages with the key and proves the refusals, one `ok` or `FAILED` line each.
   - `scripts/agent-browse.sh <base-url> <app>` reads the app's Secrets table and Settings in a real browser (Playwright from `tests/e2e/browser`) and saves screenshots. For example, `scripts/agent-browse.sh https://shipelle.example.com hello`.

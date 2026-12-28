@@ -70,3 +70,10 @@ func TestPipelineHelpSaysWhoSendsTheMark(t *testing.T) {
 		}
 	}
 }
+
+func TestAccessHelpSaysWhatAnAgentWithoutTheMarkGets(t *testing.T) {
+	want := "every `/v1` API route (401, or 403 without the header `" + client.ClientHeader + "`)"
+	if !strings.Contains(topicText("access"), want) {
+		t.Errorf("the help on access lacks %q", want)
+	}
+}

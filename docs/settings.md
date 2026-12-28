@@ -138,7 +138,7 @@ An agent runs the CLI, or calls `/v1`, under its own name and level, with no bro
 1. Make the credential in a file that only you can read: `(umask 077 && printf 'shipelleagent_deploy-bot_%s' "$(openssl rand -hex 32)" > <file>)`.
 2. An admin stores it: `shipelle secrets set <self> sign-in-deploy-bot --stage < <file>`.
 3. Add `agent:deploy-bot=deployer` to `SHIPELLE_SERVER_DEPLOYERS`. Azure starts a new revision that reads the list.
-4. Give the file to the agent, which sets `SHIPELLE_SERVER_URL` to the server and `SHIPELLE_TOKEN` to the credential, for example `SHIPELLE_TOKEN="$(cat <file>)" shipelle apps`. A call to `/v1` sends it as `Authorization: Bearer <credential>`.
+4. Give the file to the agent, which sets `SHIPELLE_SERVER_URL` to the server and `SHIPELLE_TOKEN` to the credential, for example `SHIPELLE_TOKEN="$(cat <file>)" shipelle apps`. A call to `/v1` without the CLI sends it as `Authorization: Bearer <credential>`, with the header `X-Shipelle-Client`.
 
 - The agent may do what its level allows and is refused the rest with 403, as a person is. The log names it as `agent:<name>`, never its credential.
 - It always counts as an agent for secret values: the company setting holds for it, and it never reads an operator-only secret. It cannot sign in to the dashboard or use `shipelle db connect`.
