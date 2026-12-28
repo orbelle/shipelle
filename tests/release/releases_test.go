@@ -287,7 +287,7 @@ func TestV070SaysWhatChangedSinceV060(t *testing.T) {
 		{"the rights and resources of v0.7.0", rights, []string{
 			"Nothing to add or change. `shipelle images prune` needs no new right or setting:",
 			"the role Registry token issuer on the registry",
-			"in the registry that `SHIPELLE_SERVER_REGISTRY` names",
+			"in the registry that `SHIPELLE_SERVER_REGISTRY` names, a setting that the server already requires.",
 			"with the role Sandbox deployer, which they already need",
 			"the level `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set",
 			"An app's deploy token is refused",

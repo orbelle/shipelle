@@ -34,7 +34,7 @@ The header is no protection, because any client can send it, and it gives no rig
 
 Nothing to add or change. `shipelle images prune` needs no new right or setting:
 
-- The server removes the images with the role Registry token issuer on the registry, which `shipelle destroy` already uses, in the registry that `SHIPELLE_SERVER_REGISTRY` names. Without that setting the command is refused.
+- The server removes the images with the role Registry token issuer on the registry, which `shipelle destroy` already uses, in the registry that `SHIPELLE_SERVER_REGISTRY` names, a setting that the server already requires.
 - Where apps run as sandboxes, it reads which images they use with the role Sandbox deployer, which they already need.
 - Whoever runs it needs the level `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set. An app's deploy token is refused, and the sign-in of `shipelle auth docker` still cannot delete an image.
 
