@@ -13,6 +13,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/orbelle/shipelle/internal/dashpb"
 )
@@ -404,13 +405,119 @@ func TestWatchResyncsFromAnOldVersion(t *testing.T) {
 	cl := dial(t, &Server{C: c})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	stream, err := cl.Watch(ctx, &dashpb.WatchRequest{SinceVersion: 1})
+	stream, err := cl.Watch(ctx, &dashpb.WatchRequest{SinceVersion: proto.Uint64(1)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, err := stream.Recv()
 	if err != nil || got.Version != 2 || fmt.Sprint(got.Changed) != "[web]" {
 		t.Fatalf("resync: %v %+v", err, got)
+	}
+}
+
+func TestWatchComparesTheVersionOfThePage(t *testing.T) {
+	src := newSource("web")
+	c := newCollector(t, src, nil)
+	cl := dial(t, &Server{C: c})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	first := func(since uint64, then func()) *dashpb.Change {
+		t.Helper()
+		sctx, stop := context.WithCancel(ctx)
+		defer stop()
+		stream, err := cl.Watch(sctx, &dashpb.WatchRequest{SinceVersion: proto.Uint64(since)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if then != nil {
+			waitSubscribed(t, c, 1)
+			then()
+		}
+		got, err := stream.Recv()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop()
+		waitSubscribed(t, c, 0)
+		return got
+	}
+	collect := func() {
+		time.Sleep(250 * time.Millisecond)
+		c.Refresh("x")
+		waitIdle(t, c)
+	}
+	if got := first(7, nil); !got.Resync || got.Version != 0 {
+		t.Fatalf("a page newer than an empty server: %+v", got)
+	}
+	collect()
+	if got := first(0, nil); !got.Resync || got.Version != 1 {
+		t.Fatalf("a page drawn before the first collection: %+v", got)
+	}
+	if got := first(7, nil); !got.Resync || got.Version != 1 {
+		t.Fatalf("a page newer than the server: %+v", got)
+	}
+	if got := first(1, collect); got.Resync || got.Version != 1 || len(got.Changed) != 0 {
+		t.Fatalf("a page with the newest version: %+v", got)
+	}
+	src.set("web", "")
+	collect()
+	if got := first(1, nil); !got.Resync || got.Version != 2 {
+		t.Fatalf("the only app is gone: %+v", got)
+	}
+}
+
+func waitSubscribed(t *testing.T, c *Collector, want int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		c.mu.Lock()
+		n := len(c.subs)
+		c.mu.Unlock()
+		if n == want {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("the collector never had %d streams", want)
+}
+
+type slowStore struct {
+	Memory
+	saving, saved chan struct{}
+}
+
+func (s *slowStore) Save(ctx context.Context, c Collection) error {
+	s.saving <- struct{}{}
+	<-s.saved
+	return s.Memory.Save(ctx, c)
+}
+
+func TestWatchDoesNotRepeatAChangeThePageHas(t *testing.T) {
+	for since, resync := range map[uint64]bool{0: true, 1: false} {
+		store := &slowStore{saving: make(chan struct{}), saved: make(chan struct{})}
+		c := newCollector(t, newSource("web"), store)
+		cl := dial(t, &Server{C: c})
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		c.Refresh("x")
+		<-store.saving
+		if d, ok := c.Detail("web"); !ok || d.Version != 1 {
+			t.Fatalf("the app before its change is published: %+v", d)
+		}
+		stream, err := cl.Watch(ctx, &dashpb.WatchRequest{SinceVersion: proto.Uint64(since)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resync {
+			if got, err := stream.Recv(); err != nil || !got.Resync {
+				t.Fatalf("since %d: %v %+v", since, err, got)
+			}
+		}
+		waitSubscribed(t, c, 1)
+		close(store.saved)
+		if got, err := stream.Recv(); err != nil || got.Resync || got.Version != 1 || len(got.Changed) != 0 || got.CollectedUnixMs == 0 {
+			t.Fatalf("since %d, the change was sent again: %v %+v", since, err, got)
+		}
 	}
 }
 

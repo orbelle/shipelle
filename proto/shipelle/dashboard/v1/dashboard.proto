@@ -67,6 +67,7 @@ message AppDetail {
   repeated string secret_names = 7;
   string secrets_error = 8;
   int64 collected_unix_ms = 9;
+  uint64 version = 10;
 }
 
 message Snapshot {
@@ -155,7 +156,7 @@ message RefreshReply {
 }
 
 message WatchRequest {
-  uint64 since_version = 1;
+  optional uint64 since_version = 1;
 }
 
 message Change {
@@ -164,6 +165,7 @@ message Change {
   repeated string changed = 3;
   repeated string removed = 4;
   bool sandboxes = 5;
+  bool resync = 6;
 }
 
 message GetSettingsRequest {

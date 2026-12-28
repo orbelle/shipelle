@@ -117,6 +117,6 @@ func (f *Front) sandboxView(w http.ResponseWriter, r *http.Request, sess Session
 		f.fragment(w, "sandbox.html", "state", data, snap.GetCollectedUnixMs())
 		return true
 	}
-	f.render(w, http.StatusOK, "sandbox.html", page{Title: app, Me: sess.Email, CSRF: sess.CSRF, Notice: notices[r.URL.Query().Get("done")], Data: data, Collected: fromMs(snap.GetCollectedUnixMs()), Stale: staleNote(snap), Live: true, Back: r.URL.RequestURI()})
+	f.render(w, http.StatusOK, "sandbox.html", page{Title: app, Me: sess.Email, CSRF: sess.CSRF, Notice: notices[r.URL.Query().Get("done")], Data: data, Collected: fromMs(snap.GetCollectedUnixMs()), Stale: staleNote(snap), Live: true, Version: snap.GetVersion(), Back: r.URL.RequestURI()})
 	return true
 }

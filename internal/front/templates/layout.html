@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/static/site.css">
 {{if .Live}}<script src="/static/live.js" defer></script>{{end}}
 </head>
-<body>
+<body{{if .Live}} data-version="{{.Version}}"{{end}}>
 <header>
   <a class="brand" href="/">shipelle <span class="env">{{.Env}}</span></a>
   <div class="who">

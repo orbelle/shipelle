@@ -364,6 +364,7 @@ func (c *Collector) Detail(name string) (*dashpb.AppDetail, bool) {
 		return nil, false
 	}
 	d := proto.Clone(e.Detail).(*dashpb.AppDetail)
+	d.Version = c.version
 	if !c.collectedAt.IsZero() {
 		d.CollectedUnixMs = c.collectedAt.UnixMilli()
 	}

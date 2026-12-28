@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os/exec"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -38,8 +39,13 @@ type sse struct {
 
 func (e *dashEnv) openEvents(t *testing.T, h http.Header, cookies []*http.Cookie) *sse {
 	t.Helper()
+	return e.openEventsAt(t, "/events", h, cookies)
+}
+
+func (e *dashEnv) openEventsAt(t *testing.T, path string, h http.Header, cookies []*http.Cookie) *sse {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+"/events", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", e.srv.URL+path, nil)
 	for k, v := range h {
 		req.Header[k] = v
 	}
@@ -161,6 +167,91 @@ func TestEventsResumeFromLastEventID(t *testing.T) {
 	ev, _ := s.next(t, 5*time.Second)
 	if ev.name != "change" || ev.id != itoa(int(e.backend.Collector.Version())) {
 		t.Fatalf("resync: %+v, version %d", ev, e.backend.Collector.Version())
+	}
+}
+
+var bodyVersion = regexp.MustCompile(`<body data-version="([0-9]+)">`)
+
+func (e *dashEnv) draw(t *testing.T, path string, c *http.Cookie) string {
+	t.Helper()
+	r := e.do(t, "GET", path, []*http.Cookie{c}, nil, "")
+	m := bodyVersion.FindStringSubmatch(r.body)
+	if r.code != 200 || m == nil {
+		t.Fatalf("%s does not say which version it shows: %d %s", path, r.code, r.body)
+	}
+	return m[1]
+}
+
+func TestAPageGetsTheChangeCollectedBeforeItsStreamOpens(t *testing.T) {
+	list := azfake.GroupPath + "/providers/Microsoft.App/containerApps"
+	for _, tc := range []struct {
+		name, page, part, want string
+		change                 func(*dashEnv, *fakeSandboxGroup)
+	}{
+		{"rows", "/", "/?part=rows&f=", "health:unhealthy", func(e *dashEnv, _ *fakeSandboxGroup) { e.setHealth("Unhealthy") }},
+		{"state", "/apps/web", "/apps/web?part=state", ">Unhealthy<", func(e *dashEnv, _ *fakeSandboxGroup) { e.setHealth("Unhealthy") }},
+		{"sandboxes", "/", "/?part=sandboxes", "<td>Stopped</td>", func(_ *dashEnv, f *fakeSandboxGroup) { f.items["sandboxes/foreign"]["state"] = "Stopped" }},
+		{"state of a sandbox", "/apps/hello", "/apps/hello?part=state", ">Stopped<", func(_ *dashEnv, f *fakeSandboxGroup) { f.items["sandboxes/box-1"]["state"] = "Stopped" }},
+		{"app gone", "/apps/web", "/apps/web?part=state", "app web not found in env dev", func(e *dashEnv, _ *fakeSandboxGroup) { e.az.ARM[list] = `{"value":[]}` }},
+		{"sandbox gone", "/apps/hello", "/apps/hello?part=state", "app hello not found in env dev", func(_ *dashEnv, f *fakeSandboxGroup) { delete(f.items, "sandboxes/box-1") }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, f := dashboardWithSandbox(t)
+			c, _ := e.session(t)
+			shown := e.draw(t, tc.page, c)
+			f.mu.Lock()
+			tc.change(e, f)
+			f.mu.Unlock()
+			e.collect(t)
+			s := e.openEventsAt(t, "/events?since="+shown, nil, []*http.Cookie{c})
+			if ev, _ := s.next(t, 5*time.Second); ev.name != "change" || ev.id == shown {
+				t.Fatalf("a page of version %s got %+v", shown, ev)
+			}
+			if r := e.do(t, "GET", tc.part, []*http.Cookie{c}, nil, ""); r.code != 200 || strings.Contains(r.body, "<html") || !strings.Contains(r.body, tc.want) {
+				t.Fatalf("%s: %d lacks %q: %s", tc.part, r.code, tc.want, r.body)
+			}
+		})
+	}
+}
+
+func TestAPageHearsThatTheOnlyAppIsGone(t *testing.T) {
+	e := newDashboard(t)
+	c, _ := e.session(t)
+	shown := e.draw(t, "/apps/web", c)
+	e.az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = `{"value":[]}`
+	e.collect(t)
+	s := e.openEventsAt(t, "/events?since="+shown, nil, []*http.Cookie{c})
+	if ev, _ := s.next(t, 5*time.Second); ev.name != "change" {
+		t.Fatalf("the only app is gone: %+v", ev)
+	}
+}
+
+func TestANewestPageGetsNoChange(t *testing.T) {
+	e := newDashboard(t)
+	c, _ := e.session(t)
+	for _, page := range []string{"/", "/apps/web"} {
+		s := e.openEventsAt(t, "/events?since="+e.draw(t, page, c), nil, []*http.Cookie{c})
+		time.Sleep(50 * time.Millisecond)
+		e.collect(t)
+		if ev, _ := s.next(t, 5*time.Second); ev.name != "collected" {
+			t.Fatalf("%s with the newest version got %+v", page, ev)
+		}
+	}
+}
+
+func TestAPageNewerThanTheServerGetsAChange(t *testing.T) {
+	e := newDashboard(t)
+	c, _ := e.session(t)
+	version := itoa(int(e.backend.Collector.Version()))
+	s := e.openEventsAt(t, "/events?since=99", nil, []*http.Cookie{c})
+	if ev, _ := s.next(t, 5*time.Second); ev.name != "change" || ev.id != version {
+		t.Fatalf("a page of an earlier server: %+v, want version %s", ev, version)
+	}
+	h := http.Header{}
+	h.Set("Last-Event-ID", "99")
+	s = e.openEventsAt(t, "/events?since="+version, h, []*http.Cookie{c})
+	if ev, _ := s.next(t, 5*time.Second); ev.name != "change" || ev.id != version {
+		t.Fatalf("a stream that opens again on a new server: %+v, want version %s", ev, version)
 	}
 }
 

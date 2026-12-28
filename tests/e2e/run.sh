@@ -348,7 +348,7 @@ grep -q '"msg":"dashboard.cache","store":"postgres"' <<<"$server_log" || fail "t
 [ "$("${compose[@]}" exec -T cache psql -U postgres -tAc "SELECT count(*) FROM app_state WHERE name = 'e2e-app'")" = 1 ] || fail "e2e-app is not in the Postgres cache"
 scripts="$(grep -o '<script[^>]*>' <<<"$page")"
 [ "$scripts" = $'<script src="/static/theme.js">\n<script src="/static/live.js" defer>' ] || fail "the apps page scripts: $scripts"
-grep -q 'new EventSource("/events")' <<<"$(curl -fsS "$server/static/live.js")" || fail "live.js"
+grep -q 'new EventSource("/events?since=" + lastVersion)' <<<"$(curl -fsS "$server/static/live.js")" || fail "live.js"
 
 step "dashboard: SSE pushes a health change to an open stream"
 curl -sS -N -b "$jar" --max-time 30 "$server/events" >"$work/events" 2>/dev/null &
