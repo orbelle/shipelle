@@ -381,6 +381,7 @@ type AppDetail struct {
 	SecretNames      []string               `protobuf:"bytes,7,rep,name=secret_names,json=secretNames,proto3" json:"secret_names,omitempty"`
 	SecretsError     string                 `protobuf:"bytes,8,opt,name=secrets_error,json=secretsError,proto3" json:"secrets_error,omitempty"`
 	CollectedUnixMs  int64                  `protobuf:"varint,9,opt,name=collected_unix_ms,json=collectedUnixMs,proto3" json:"collected_unix_ms,omitempty"`
+	Version          uint64                 `protobuf:"varint,10,opt,name=version,proto3" json:"version,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -473,6 +474,13 @@ func (x *AppDetail) GetSecretsError() string {
 func (x *AppDetail) GetCollectedUnixMs() int64 {
 	if x != nil {
 		return x.CollectedUnixMs
+	}
+	return 0
+}
+
+func (x *AppDetail) GetVersion() uint64 {
+	if x != nil {
+		return x.Version
 	}
 	return 0
 }
@@ -1321,7 +1329,7 @@ func (x *RefreshReply) GetStarted() bool {
 
 type WatchRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	SinceVersion  uint64                 `protobuf:"varint,1,opt,name=since_version,json=sinceVersion,proto3" json:"since_version,omitempty"`
+	SinceVersion  *uint64                `protobuf:"varint,1,opt,name=since_version,json=sinceVersion,proto3,oneof" json:"since_version,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1356,8 +1364,8 @@ func (*WatchRequest) Descriptor() ([]byte, []int) {
 }
 
 func (x *WatchRequest) GetSinceVersion() uint64 {
-	if x != nil {
-		return x.SinceVersion
+	if x != nil && x.SinceVersion != nil {
+		return *x.SinceVersion
 	}
 	return 0
 }
@@ -1369,6 +1377,7 @@ type Change struct {
 	Changed         []string               `protobuf:"bytes,3,rep,name=changed,proto3" json:"changed,omitempty"`
 	Removed         []string               `protobuf:"bytes,4,rep,name=removed,proto3" json:"removed,omitempty"`
 	Sandboxes       bool                   `protobuf:"varint,5,opt,name=sandboxes,proto3" json:"sandboxes,omitempty"`
+	Resync          bool                   `protobuf:"varint,6,opt,name=resync,proto3" json:"resync,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1433,6 +1442,13 @@ func (x *Change) GetRemoved() []string {
 func (x *Change) GetSandboxes() bool {
 	if x != nil {
 		return x.Sandboxes
+	}
+	return false
+}
+
+func (x *Change) GetResync() bool {
+	if x != nil {
+		return x.Resync
 	}
 	return false
 }
@@ -1953,7 +1969,7 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\x05state\x18\x01 \x01(\tR\x05state\x12\"\n" +
 	"\rsince_unix_ms\x18\x02 \x01(\x03R\vsinceUnixMs\x12\x14\n" +
 	"\x05stuck\x18\x03 \x01(\bR\x05stuck\x12\x12\n" +
-	"\x04note\x18\x04 \x01(\tR\x04note\"\xb3\x03\n" +
+	"\x04note\x18\x04 \x01(\tR\x04note\"\xcd\x03\n" +
 	"\tAppDetail\x12,\n" +
 	"\x03app\x18\x01 \x01(\v2\x1a.shipelle.dashboard.v1.AppR\x03app\x12=\n" +
 	"\trevisions\x18\x02 \x03(\v2\x1f.shipelle.dashboard.v1.RevisionR\trevisions\x12-\n" +
@@ -1963,7 +1979,9 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\bidentity\x18\x06 \x01(\tR\bidentity\x12!\n" +
 	"\fsecret_names\x18\a \x03(\tR\vsecretNames\x12#\n" +
 	"\rsecrets_error\x18\b \x01(\tR\fsecretsError\x12*\n" +
-	"\x11collected_unix_ms\x18\t \x01(\x03R\x0fcollectedUnixMs\"\xd6\x01\n" +
+	"\x11collected_unix_ms\x18\t \x01(\x03R\x0fcollectedUnixMs\x12\x18\n" +
+	"\aversion\x18\n" +
+	" \x01(\x04R\aversion\"\xd6\x01\n" +
 	"\bSnapshot\x12.\n" +
 	"\x04apps\x18\x01 \x03(\v2\x1a.shipelle.dashboard.v1.AppR\x04apps\x12*\n" +
 	"\x11collected_unix_ms\x18\x02 \x01(\x03R\x0fcollectedUnixMs\x12\x18\n" +
@@ -2030,15 +2048,17 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\fRefreshReply\x12\x1d\n" +
 	"\n" +
 	"collect_id\x18\x01 \x01(\x04R\tcollectId\x12\x18\n" +
-	"\astarted\x18\x02 \x01(\bR\astarted\"3\n" +
-	"\fWatchRequest\x12#\n" +
-	"\rsince_version\x18\x01 \x01(\x04R\fsinceVersion\"\xa0\x01\n" +
+	"\astarted\x18\x02 \x01(\bR\astarted\"J\n" +
+	"\fWatchRequest\x12(\n" +
+	"\rsince_version\x18\x01 \x01(\x04H\x00R\fsinceVersion\x88\x01\x01B\x10\n" +
+	"\x0e_since_version\"\xb8\x01\n" +
 	"\x06Change\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\x04R\aversion\x12*\n" +
 	"\x11collected_unix_ms\x18\x02 \x01(\x03R\x0fcollectedUnixMs\x12\x18\n" +
 	"\achanged\x18\x03 \x03(\tR\achanged\x12\x18\n" +
 	"\aremoved\x18\x04 \x03(\tR\aremoved\x12\x1c\n" +
-	"\tsandboxes\x18\x05 \x01(\bR\tsandboxes\"K\n" +
+	"\tsandboxes\x18\x05 \x01(\bR\tsandboxes\x12\x16\n" +
+	"\x06resync\x18\x06 \x01(\bR\x06resync\"K\n" +
 	"\x12GetSettingsRequest\x125\n" +
 	"\x06caller\x18\x01 \x01(\v2\x1d.shipelle.dashboard.v1.CallerR\x06caller\"\xe7\x02\n" +
 	"\bSettings\x12\x1c\n" +
@@ -2190,6 +2210,7 @@ func file_shipelle_dashboard_v1_dashboard_proto_init() {
 	if File_shipelle_dashboard_v1_dashboard_proto != nil {
 		return
 	}
+	file_shipelle_dashboard_v1_dashboard_proto_msgTypes[19].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

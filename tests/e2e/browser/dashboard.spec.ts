@@ -274,6 +274,45 @@ test('a health change reaches an open app page by SSE, with no reload and no cli
   expect(await page.evaluate(() => (window as any).__notReloaded)).toBe(true);
 });
 
+async function collected(page: Page, path: string, text: string) {
+  await expect
+    .poll(async () => (await page.request.get(path)).text(), { timeout: 25_000 })
+    .toContain(text);
+}
+
+for (const { path, part, before, after } of [
+  { path: '/?f=e2e-app', part: 'rows', before: 'health:healthy', after: 'health:unhealthy' },
+  { path: '/apps/e2e-app', part: 'state', before: '>Healthy<', after: '>Unhealthy<' },
+]) {
+  test(`a change collected before the stream opens reaches the ${part} of the page`, async ({ page }) => {
+    await signIn(page);
+    const partPath = `${path}${path.includes('?') ? '&' : '?'}part=${part}`;
+    await collected(page, partPath, before);
+    let open = () => {};
+    const held = new Promise<void>((resolve) => { open = resolve; });
+    await page.route(/\/events(\?|$)/, async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(path);
+    const shown = page.getByTestId(part);
+    const health = part === 'rows' ? shown.getByTestId('tag').filter({ hasText: /^health:/ }) : shown.getByTestId('health').first();
+    await expect(health).toHaveText(/^(health:h|H)ealthy$/);
+    await page.evaluate(() => { (window as any).__notReloaded = true; });
+    await setHealth(page, 'Unhealthy');
+    try {
+      await collected(page, partPath, after);
+      await expect(health).toHaveText(/^(health:h|H)ealthy$/);
+      open();
+      await expect(health).toHaveText(/^(health:u|U)nhealthy$/, { timeout: 15_000 });
+      expect(await page.evaluate(() => (window as any).__notReloaded)).toBe(true);
+    } finally {
+      open();
+      await setHealth(page, '');
+    }
+  });
+}
+
 test('Refresh starts one collect under repeated clicks and updates the list in place', async ({ page }) => {
   await signIn(page);
   const button = page.getByTestId('refresh-button');

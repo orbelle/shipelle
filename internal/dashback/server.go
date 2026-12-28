@@ -119,8 +119,12 @@ func (s *Server) Watch(r *dashpb.WatchRequest, stream grpc.ServerStreamingServer
 	ch, cancel := s.C.Subscribe()
 	defer cancel()
 	snap := s.C.Snapshot()
-	if since := r.GetSinceVersion(); since > 0 && since < snap.GetVersion() {
-		resync := &dashpb.Change{Version: snap.GetVersion(), CollectedUnixMs: snap.GetCollectedUnixMs(), Sandboxes: snap.GetSandboxes() != nil}
+	var shown uint64
+	if r.SinceVersion != nil {
+		shown = snap.GetVersion()
+	}
+	if r.SinceVersion != nil && r.GetSinceVersion() != shown {
+		resync := &dashpb.Change{Version: shown, CollectedUnixMs: snap.GetCollectedUnixMs(), Sandboxes: snap.GetSandboxes() != nil, Resync: true}
 		for _, a := range snap.GetApps() {
 			resync.Changed = append(resync.Changed, a.GetName())
 		}
@@ -135,6 +139,9 @@ func (s *Server) Watch(r *dashpb.WatchRequest, stream grpc.ServerStreamingServer
 		case c, ok := <-ch:
 			if !ok {
 				return status.Error(codes.ResourceExhausted, "the dashboard stream fell behind: reconnect")
+			}
+			if c.GetVersion() <= shown {
+				c = &dashpb.Change{Version: shown, CollectedUnixMs: c.GetCollectedUnixMs()}
 			}
 			if err := stream.Send(c); err != nil {
 				return err

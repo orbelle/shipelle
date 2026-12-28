@@ -87,13 +87,13 @@
     });
   }
 
-  var lastVersion = 0;
+  var lastVersion = Number(document.body.getAttribute("data-version"));
   if (window.EventSource && targets.length) {
-    var es = new EventSource("/events");
+    var es = new EventSource("/events?since=" + lastVersion);
     es.addEventListener("open", function () { say("live"); });
     es.addEventListener("error", function () { say("reconnecting"); });
     es.addEventListener("change", function (ev) {
-      lastVersion = Number(ev.lastEventId) || lastVersion;
+      lastVersion = Number(ev.lastEventId);
       release();
       reload();
     });

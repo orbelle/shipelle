@@ -81,6 +81,7 @@ type page struct {
 	Collected time.Time
 	Stale     string
 	Live      bool
+	Version   uint64
 	Back      string
 }
 
@@ -335,7 +336,7 @@ func (f *Front) appList(w http.ResponseWriter, r *http.Request, sess Session) {
 		f.fragment(w, "apps.html", "sandboxes", data.Sandboxes, snap.GetCollectedUnixMs())
 		return
 	}
-	f.render(w, http.StatusOK, "apps.html", page{Title: "Apps", Me: sess.Email, CSRF: sess.CSRF, Notice: listNotice(r), Data: data, Collected: fromMs(snap.GetCollectedUnixMs()), Stale: staleNote(snap), Live: true, Back: r.URL.RequestURI()})
+	f.render(w, http.StatusOK, "apps.html", page{Title: "Apps", Me: sess.Email, CSRF: sess.CSRF, Notice: listNotice(r), Data: data, Collected: fromMs(snap.GetCollectedUnixMs()), Stale: staleNote(snap), Live: true, Version: snap.GetVersion(), Back: r.URL.RequestURI()})
 }
 
 func listNotice(r *http.Request) string {
@@ -478,6 +479,10 @@ func (f *Front) appView(w http.ResponseWriter, r *http.Request, sess Session) {
 		}
 		if code == http.StatusNotFound {
 			msg = "app " + app + " not found in env " + f.Env
+			if r.URL.Query().Get("part") == "state" {
+				f.fragment(w, "error.html", "gone", msg, 0)
+				return
+			}
 		} else {
 			f.log().Error("app.status", "caller", sess.Email, "app", app, "error", msg)
 		}
@@ -498,7 +503,7 @@ func (f *Front) appView(w http.ResponseWriter, r *http.Request, sess Session) {
 		f.fragment(w, "app.html", "state", data, d.GetCollectedUnixMs())
 		return
 	}
-	f.render(w, http.StatusOK, "app.html", page{Title: app, Me: sess.Email, CSRF: sess.CSRF, Notice: notices[r.URL.Query().Get("done")], Data: data, Collected: fromMs(d.GetCollectedUnixMs()), Live: true, Back: r.URL.RequestURI()})
+	f.render(w, http.StatusOK, "app.html", page{Title: app, Me: sess.Email, CSRF: sess.CSRF, Notice: notices[r.URL.Query().Get("done")], Data: data, Collected: fromMs(d.GetCollectedUnixMs()), Live: true, Version: d.GetVersion(), Back: r.URL.RequestURI()})
 }
 
 func (f *Front) appLogs(w http.ResponseWriter, r *http.Request, sess Session) {

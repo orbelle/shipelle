@@ -19,16 +19,22 @@ func (f *Front) keepAlive() time.Duration {
 	return DefaultKeepAlive
 }
 
+func sinceVersion(r *http.Request) *uint64 {
+	for _, v := range []string{r.Header.Get("Last-Event-ID"), r.URL.Query().Get("since")} {
+		if n, err := strconv.ParseUint(v, 10, 64); err == nil {
+			return &n
+		}
+	}
+	return nil
+}
+
 func (f *Front) events(w http.ResponseWriter, r *http.Request, sess Session) {
 	rc := http.NewResponseController(w)
 	if err := rc.SetWriteDeadline(time.Time{}); err != nil {
 		f.log().Warn("dashboard.events", "error", err.Error())
 	}
-	var since uint64
-	if v := r.Header.Get("Last-Event-ID"); v != "" {
-		since, _ = strconv.ParseUint(v, 10, 64)
-	}
-	stream, err := f.Backend.Watch(r.Context(), &dashpb.WatchRequest{SinceVersion: since})
+	watch := &dashpb.WatchRequest{SinceVersion: sinceVersion(r)}
+	stream, err := f.Backend.Watch(r.Context(), watch)
 	if err != nil {
 		_, msg := grpcHTTP(err)
 		http.Error(w, "the dashboard backend is not reachable: "+msg, http.StatusBadGateway)
@@ -41,7 +47,7 @@ func (f *Front) events(w http.ResponseWriter, r *http.Request, sess Session) {
 		return
 	}
 	_ = rc.Flush()
-	f.log().Info("dashboard.events open", "caller", sess.Email, "since", since)
+	f.log().Info("dashboard.events open", "caller", sess.Email, "since", watch.GetSinceVersion())
 	changes := make(chan *dashpb.Change)
 	done := make(chan error, 1)
 	go func() {
@@ -74,7 +80,7 @@ func (f *Front) events(w http.ResponseWriter, r *http.Request, sess Session) {
 			_ = rc.Flush()
 		case c := <-changes:
 			name := "collected"
-			if len(c.GetChanged())+len(c.GetRemoved()) > 0 || c.GetSandboxes() {
+			if len(c.GetChanged())+len(c.GetRemoved()) > 0 || c.GetSandboxes() || c.GetResync() {
 				name = "change"
 			}
 			body, _ := json.Marshal(map[string]any{"version": c.GetVersion(), "collected": fromMs(c.GetCollectedUnixMs()).Format("15:04:05"), "changed": c.GetChanged(), "removed": c.GetRemoved()})

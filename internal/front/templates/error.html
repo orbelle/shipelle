@@ -3,3 +3,5 @@
   <p class="error" data-testid="error">{{.Error}}</p>
   <p>{{if .Me}}<a href="/">Back to apps</a>{{else}}<a href="/login">Sign in</a>{{end}}</p>
 </section>{{end}}
+
+{{define "gone"}}<p class="error" data-testid="gone">{{.}}</p>{{end}}
