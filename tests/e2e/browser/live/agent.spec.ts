@@ -31,6 +31,6 @@ test('the agent key reads the app Secrets table and Settings read-only, and is r
 
   const restart = await request.post(`/apps/${app}/restart`, { form: { confirm: app }, headers: { Origin: new URL(page.url()).origin } });
   expect(restart.status()).toBe(403);
-  const api = await request.get('/v1/apps');
+  const api = await request.get('/v1/apps', { headers: { 'X-Shipelle-Client': 'e2e' } });
   expect(api.status()).toBe(401);
 });

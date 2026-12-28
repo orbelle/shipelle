@@ -252,7 +252,7 @@ cfg="$work/login-config"
 mkdir -p "$cfg"
 fake=http://127.0.0.1:18090/clerk
 login_bin() { env -u SHIPELLE_TOKEN XDG_CONFIG_HOME="$cfg" HOME="$cfg" SHIPELLE_CLERK_ISSUER="$fake" "$E2E_SHIPELLE_BIN" "$@"; }
-[ "$(curl -fsS "$SHIPELLE_SERVER_URL/v1/auth/config")" = '{"clientId":"shipelle_cli_e2e","issuer":"http://fakeazure:8090/clerk"}' ] || fail "auth config"
+[ "$(curl -fsS -H "X-Shipelle-Client: e2e" "$SHIPELLE_SERVER_URL/v1/auth/config")" = '{"clientId":"shipelle_cli_e2e","issuer":"http://fakeazure:8090/clerk"}' ] || fail "auth config"
 curl -fsS -X POST "$fake/debug/device?access_ttl=30" >/dev/null
 login_bin login --json >"$work/login.out" 2>&1 &
 login_pid=$!
@@ -444,7 +444,7 @@ grep -q "theme: 4 pages captured in light and dark" <<<"$out" || fail "agent-bro
 token() { E2E_EMAIL="$1" "$here/bin/clerk-token"; }
 dev_tok="$(token dev@example.com)"
 outsider_tok="$(token someone@customer.example)"
-api() { curl -sS -H "Authorization: Bearer $1" -w '\n%{http_code}' "${@:3}" "$server$2"; }
+api() { curl -sS -H "X-Shipelle-Client: e2e" -H "Authorization: Bearer $1" -w '\n%{http_code}' "${@:3}" "$server$2"; }
 
 step "API: a developer reads apps, status, logs and secret names"
 grep -q '"developer":true' <<<"$(api "$dev_tok" /v1/me)" || fail "developer me"
@@ -810,7 +810,7 @@ if out="$(E2E_ENTRA=true "$shipelle" secrets list e2e-app 2>&1)"; then fail "ent
 grep -q "shipelle login" <<<"$out" || fail "entra message: $out"
 
 step "no token: refused"
-code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/v1/apps/e2e-app/secrets)"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "X-Shipelle-Client: e2e" http://127.0.0.1:18080/v1/apps/e2e-app/secrets)"
 [ "$code" = "401" ] || fail "no token: $code"
 
 step "audit: changes logged with the caller, never a value"

@@ -22,12 +22,21 @@ import (
 
 var ErrNotFound = errors.New("not found")
 
+const ClientHeader = "X-Shipelle-Client"
+
 type Client struct {
 	URL     string
+	Version string
 	Tokens  auth.TokenSource
 	HTTP    *http.Client
 	Agent   string
 	EnvName string
+}
+
+func (c Client) signed(h http.Header, tok string) http.Header {
+	h.Set("Authorization", "Bearer "+tok)
+	h.Set(ClientHeader, c.Version)
+	return h
 }
 
 func (c Client) do(ctx context.Context, method, path string, body any) (*http.Response, error) {
@@ -47,7 +56,7 @@ func (c Client) do(ctx context.Context, method, path string, body any) (*http.Re
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+tok)
+	c.signed(req.Header, tok)
 	if c.Agent != "" {
 		req.Header.Set("X-Shipelle-Agent", c.Agent)
 	}
@@ -580,7 +589,7 @@ func (c Client) Exec(ctx context.Context, app string, o ExecOptions) (*ExecSessi
 	}
 	conn, resp, err := websocket.Dial(ctx, target, &websocket.DialOptions{
 		HTTPClient: c.HTTP,
-		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + tok}},
+		HTTPHeader: c.signed(http.Header{}, tok),
 	})
 	if err != nil {
 		if resp != nil && resp.StatusCode != http.StatusSwitchingProtocols && resp.StatusCode != 0 {

@@ -162,6 +162,7 @@ func TestExecOutlivesTheServersReadTimeout(t *testing.T) {
 	srv.Start()
 	defer srv.Close()
 	req, _ := http.NewRequest("POST", srv.URL+"/v1/apps/hello/exec", strings.NewReader(`{"command":["sleep"]}`))
+	req.Header.Set(ClientHeader, "v1.0.0")
 	req.Header.Set("Authorization", "Bearer "+e.is.sign("k1", claims(nil)))
 	resp, err := srv.Client().Do(req)
 	if err != nil {

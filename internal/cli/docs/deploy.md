@@ -225,6 +225,7 @@ jobs:
           SHIPELLE_API_TOKEN: ${{ secrets.SHIPELLE_API_TOKEN }}
 ```
 
+- Every caller of the shipelle server's `/v1` routes must send the header `X-Shipelle-Client`, a published service excepted. `shipelle` sends it with its version. A CLI of v0.6.0 or older does not, so the server refuses it (403) until it is updated: a pipeline that keeps its own copy of `shipelle` runs `shipelle update` or installs it again, as the examples above do on each run. A script that calls `/v1` without `shipelle` sends the header itself, with any value. The mark is no protection, because any client can send it: the token still decides what a call may do.
 - A token lasts 90 days unless you choose otherwise with `--expiry`, from 1h up to 365d. `shipelle tokens list hello` shows each token's id, name, creator and expiry, never the token. `shipelle tokens revoke hello <id>` ends a token within a minute. `shipelle destroy` revokes all of the app's tokens.
 - The shipelle server keeps only a SHA-256 hash of each token, in its Key Vault as `shipelletoken--<id>`. It logs `token.create` and `token.revoke` with the person who ran them, and logs each call made with a token as `token:<id> (<app>)`.
 

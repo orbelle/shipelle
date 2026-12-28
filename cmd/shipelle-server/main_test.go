@@ -1,10 +1,15 @@
 package main
 
 import (
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/orbelle/shipelle/internal/server"
 )
@@ -79,5 +84,47 @@ func TestRunLogsWhatEveryoneMayDoWithoutAList(t *testing.T) {
 	}
 	if log := startLog(t, "ann@example.com=admin"); strings.Contains(log, "SHIPELLE_SERVER_DEPLOYERS") {
 		t.Errorf("the log speaks of an unset list:\n%s", log)
+	}
+}
+
+func TestARefusedClientIsToldTheServersOwnAddress(t *testing.T) {
+	free, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := free.Addr().String()
+	free.Close()
+	set := map[string]string{}
+	for _, name := range server.RequiredSettings() {
+		set[name] = "x"
+	}
+	set["SHIPELLE_SERVER_ADDR"], set["SHIPELLE_SERVER_PUBLIC_URL"] = addr, "https://shipelle.example.com"
+	var stderr strings.Builder
+	done := make(chan int, 1)
+	go func() { done <- run(func(k string) string { return set[k] }, &stderr) }()
+	var resp *http.Response
+	for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if resp, err = http.Get("http://" + addr + "/v1/auth/config"); err == nil {
+			break
+		}
+		select {
+		case code := <-done:
+			t.Fatalf("exit %d: %s", code, stderr.String())
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(body), "curl -fsSL https://shipelle.example.com/download/install.sh | bash -s -- --from https://shipelle.example.com") {
+		t.Errorf("a call without the mark: %d %s", resp.StatusCode, body)
+	}
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if code := <-done; code != 0 {
+		t.Errorf("exit %d: %s", code, stderr.String())
 	}
 }

@@ -1,8 +1,11 @@
 package e2e
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -29,5 +32,35 @@ func runScript(t *testing.T, name string, tools ...string) {
 	t.Log(string(out))
 	if err != nil {
 		t.Fatalf("tests/e2e/%s: %v", name, err)
+	}
+}
+
+var apiCall = regexp.MustCompile(`(?:curl|request\.[a-z]+\().*/v1/|^api\(\)`)
+
+func TestEveryCallToTheAPISendsTheMark(t *testing.T) {
+	found := map[string]int{}
+	for _, pattern := range []string{"*.sh", "browser/*.ts", "browser/live/*.ts"} {
+		files, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, file := range files {
+			b, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for i, line := range strings.Split(string(b), "\n") {
+				if !apiCall.MatchString(line) {
+					continue
+				}
+				found[file]++
+				if !strings.Contains(line, "X-Shipelle-Client") {
+					t.Errorf("tests/e2e/%s:%d calls the API without the mark: %s", file, i+1, line)
+				}
+			}
+		}
+	}
+	if found["run.sh"] != 3 || found["browser/live/agent.spec.ts"] != 1 {
+		t.Errorf("the calls found: %v", found)
 	}
 }

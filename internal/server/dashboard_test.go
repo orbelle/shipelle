@@ -370,7 +370,19 @@ func TestDashboardOff(t *testing.T) {
 
 func get(t *testing.T, url string) (*http.Response, string) {
 	t.Helper()
-	resp, err := http.Get(url)
+	return getWith(t, url, nil)
+}
+
+func getWith(t *testing.T, url string, h http.Header) (*http.Response, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range h {
+		req.Header[k] = v
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -739,7 +751,7 @@ func TestDashboardPagesSecure(t *testing.T) {
 			t.Errorf("%s: %d", p, r.code)
 		}
 	}
-	if r := e.do(t, "GET", "/v1/apps", nil, nil, ""); r.code != 401 {
+	if r := e.doHeaders(t, "GET", "/v1/apps", nil, nil, marked(http.Header{})); r.code != 401 {
 		t.Fatalf("the API still needs a token: %d", r.code)
 	}
 }

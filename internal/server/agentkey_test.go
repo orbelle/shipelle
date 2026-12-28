@@ -20,6 +20,11 @@ func bearer(v string) http.Header {
 	return h
 }
 
+func marked(h http.Header) http.Header {
+	h.Set(ClientHeader, "v1.0.0")
+	return h
+}
+
 func agentDashboard(t *testing.T, value string) *dashEnv {
 	t.Helper()
 	e := newDashboard(t)
@@ -148,7 +153,7 @@ func TestAgentKeyRefusedByTheAPI(t *testing.T) {
 		{"POST", "/v1/apps/web/tokens"},
 		{"DELETE", "/v1/apps/web"},
 	} {
-		if r := e.doHeaders(t, rt.method, rt.path, nil, nil, bearer(testAgentKey)); r.code != http.StatusUnauthorized || strings.Contains(r.body, "s3cret-value") {
+		if r := e.doHeaders(t, rt.method, rt.path, nil, nil, marked(bearer(testAgentKey))); r.code != http.StatusUnauthorized || strings.Contains(r.body, "s3cret-value") {
 			t.Errorf("%s %s with the key: %d %s", rt.method, rt.path, r.code, r.body)
 		}
 	}

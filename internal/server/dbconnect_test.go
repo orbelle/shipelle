@@ -88,7 +88,7 @@ func (ce *connectEnv) dial(t *testing.T, db string, mod func(jwt.MapClaims)) (*w
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(ce.e.srv.URL, "http")+"/v1/databases/"+db+"/connect", &websocket.DialOptions{
-		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + tok}},
+		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + tok}, ClientHeader: []string{"v1.0.0"}},
 	})
 }
 

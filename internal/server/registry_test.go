@@ -226,6 +226,7 @@ func newReq(t *testing.T, e *apiEnv, method, path, tok string) (*http.Request, e
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+tok)
+	req.Header.Set(ClientHeader, "v1.0.0")
 	return req, nil
 }
 

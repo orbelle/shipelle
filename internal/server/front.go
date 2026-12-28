@@ -49,7 +49,7 @@ func (s *Server) installPanel() *front.InstallPanel {
 		p.Files = append(p.Files, front.DistFile{Name: f.Name, SHA256: f.SHA256, URL: f.URL})
 	}
 	if _, err := os.Stat(filepath.Join(s.Dist, installFile)); err == nil {
-		p.Command = "curl -fsSL " + s.UI.Front.PublicURL + "/download/" + installFile + " | bash -s -- --from " + s.UI.Front.PublicURL
+		p.Command = installCommand(s.UI.Front.PublicURL)
 	}
 	return p
 }
