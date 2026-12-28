@@ -195,7 +195,7 @@ func pushScopeMap() scopeMap {
 func deleteScopeMap() scopeMap {
 	return scopeMap{
 		name:        DeleteScopeMap,
-		description: "Delete an app's repository when the app is destroyed. Made by the shipelle server.",
+		description: "Delete an app's repository when the app is destroyed, and its old images on request. Made by the shipelle server.",
 		repository:  AppsRepoPrefix + "*",
 		actions:     []string{"content/delete", "content/read", "metadata/read"},
 	}
@@ -352,10 +352,7 @@ func (s *Server) issueToken(ctx context.Context, prefix string, m scopeMap, ttl 
 	return name, username, password, expires, nil
 }
 
-func (s *Server) removeRepository(ctx context.Context, caller Caller, app string) (string, error) {
-	if s.Registry.Server == "" {
-		return "", nil
-	}
+func (s *Server) withDeleteToken(ctx context.Context, caller Caller, scope string, use func(bearer string) error) error {
 	name, username, password, _, err := s.issueToken(ctx, DeleteTokenPrefix, deleteScopeMap(), DeleteTokenTTL)
 	if name != "" {
 		defer func() {
@@ -367,13 +364,30 @@ func (s *Server) removeRepository(ctx context.Context, caller Caller, app string
 		}()
 	}
 	if err != nil {
-		return "", fmt.Errorf("delete token: %w", err)
+		return fmt.Errorf("delete token: %w", err)
 	}
-	repo := AppsRepoPrefix + app
-	bearer, err := s.registryBearer(ctx, username, password, "repository:"+repo+":delete")
+	bearer, err := s.registryBearer(ctx, username, password, scope)
 	if err != nil {
-		return "", err
+		return err
 	}
+	return use(bearer)
+}
+
+func (s *Server) removeRepository(ctx context.Context, caller Caller, app string) (string, error) {
+	if s.Registry.Server == "" {
+		return "", nil
+	}
+	removed := ""
+	err := s.withDeleteToken(ctx, caller, "repository:"+AppsRepoPrefix+app+":delete", func(bearer string) error {
+		var err error
+		removed, err = s.deleteRepository(ctx, bearer, app)
+		return err
+	})
+	return removed, err
+}
+
+func (s *Server) deleteRepository(ctx context.Context, bearer, app string) (string, error) {
+	repo := AppsRepoPrefix + app
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, s.Registry.dataURL()+"/acr/v1/"+repo, nil)
 	if err != nil {
 		return "", err

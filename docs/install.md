@@ -69,7 +69,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 | Key Vault Secrets Officer | The Key Vault | Secrets, tokens and settings |
 | Log Analytics Reader | The workspace | `shipelle logs` |
 | Managed Identity Operator | The pull identity | Giving each app the identity it pulls with |
-| Registry token issuer (custom, below) | The registry | `shipelle auth docker` and deploy tokens |
+| Registry token issuer (custom, below) | The registry | `shipelle auth docker`, deploy tokens, and removing images with `shipelle images prune` and `shipelle destroy` |
 | Storage Account Contributor | The storage account | Buckets and volumes |
 | Environment storage (custom, below) | The Container Apps environment | Mounting volumes |
 | Container Apps Jobs Operator | Each test job | `shipelle test` |
@@ -239,7 +239,7 @@ Set `SHIPELLE_SERVER_DEPLOYERS` to name the people of the environment with a lev
 | Level | May |
 |---|---|
 | `reader` | See apps, their status and logs, the names of secrets, databases, buckets, volumes, tokens and settings. It changes nothing and reads no secret value |
-| `deployer` | Also create, deploy, scale, stop and destroy apps, read and set their secrets, open sessions in apps and databases, and make app tokens |
+| `deployer` | Also create, deploy, scale, stop and destroy apps, remove their old images, read and set their secrets, open sessions in apps and databases, and make app tokens |
 | `admin` | Also run `shipelle release`, change the company setting, and read and change the server's own secrets |
 
 Each level includes the one before it. Everyone who is not on the list is refused, and `SHIPELLE_SERVER_ADMINS` is not used, so give at least one person the level `admin`. The app tokens a person made stop working when they leave the list or become a reader. The list is only in the container app's environment: change it there, and Azure starts a new revision that reads it.

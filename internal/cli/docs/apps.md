@@ -22,6 +22,22 @@ shipelle exec web -- env
 - **Protected apps.** An app is protected when it is the shipelle server itself, carries the tag `Protected=true`, or was not made by shipelle (it lacks the tag `ManagedBy=shipelle`). `shipelle apps` shows it in the `PROTECTED` column, `shipelle status` prints `protected    yes (<why>)`, `--json` carries `protected` and `protectedBy`, and the dashboard marks it. The shipelle server refuses `shipelle destroy`, `shipelle stop`, `shipelle scale --min 0`, `shipelle deploy` and every secrets roll (`shipelle secrets set|import|unset` without `--stage`, `secrets deploy`, `secrets sync`) on it, naming the protection; `shipelle secrets sync --global` skips it. Restart, start and scaling with `--min 1` or more still work. `shipelle release` is the only way the shipelle server's own app changes; no shipelle command removes the tag.
 - `shipelle exec <app>` opens a shell in a running replica; `shipelle exec <app> -- <command> [args]` runs one command and exits with its exit code (`--json` gives the output and code). Arguments are quoted for you: use `-- sh -c '...'` for pipes and redirects. stdout and stderr arrive merged, as a terminal shows them. Without `--`, input piped to it runs as a script. When Azure throttles exec (429), the replica is not ready yet (just after a deploy or restart) or Azure fails to issue the exec token (409 ErrorGeneratingAuthToken, which the shipelle server itself retries a few times first), `shipelle exec` says so and retries, waiting what the server asks and at most 30 s a time: up to 6 tries (150 s) for a throttle, 3 for the rest. Azure limits exec sessions per app, not per replica: about 7 sessions back to back go through, then Azure refuses new ones for up to about 2 minutes, and a steady pace gets about one session every 40 s. Space out scripted calls rather than run them in a tight loop. "The replica closed the exec session before the command started" means the command never ran (shipelle retries it once); "the session ended while the command ran" means it may have run and its exit code is unknown (shipelle never retries that).
 
+## Remove old images
+
+`shipelle images prune <app> --keep N` removes old images from the app's registry repository, `apps/<app>`. Look first with `--dry-run`, which shows the same list and removes nothing:
+
+```sh
+shipelle images prune web --keep 10 --dry-run
+shipelle images prune web --keep 10 --keep-image v1.4.0,v1.5.2
+```
+
+- **What stays.** The newest N images, by the time each was first pushed. Every image that an app or job of the environment uses, whichever app that is: in an active revision, in the revision that a failed deploy would go back to, or in a sandbox that shipelle deployed. Every image that `--keep-image` names by tag or `sha256:` digest. Every image that is locked against deletion in the registry. These stay in addition to the newest N.
+- **What shipelle cannot see.** An image that runs elsewhere, such as in another environment or in a sandbox that shipelle did not deploy, is not known to be in use. Name it with `--keep-image`. The app need not be deployed, so this works on a repository that only others run.
+- **Multi-platform images.** An image with several platforms counts as one. It is removed with its parts, except a part that an image that stays also has. An image without a tag counts as an image too; a signature attached to an image does not, and goes with its image.
+- **When it refuses.** Nothing is removed when `--keep-image` names an image that is not in the repository, when shipelle cannot read what is in use, or when the app is protected.
+- Do not push to the repository or deploy an old image from it while images are removed. A removed image cannot be brought back. When the command stops halfway, run it again.
+- `--json` gives `kept`, each with its `reason`, `removed` and `wouldRemove`, each with its `parts`. The shipelle server removes the images; the sign-in of `shipelle auth docker` still cannot delete. It needs a person or agent who may deploy, and an app's deploy token is refused. New after v0.6.0.
+
 ## An app that runs as a sandbox
 
 - **Stop and start.** `shipelle stop` ends the compute and keeps the sandbox: Azure takes a snapshot of it, and `shipelle apps` still lists it, as Stopped. `shipelle start` runs it again from there. Each waits up to 90 seconds and says when Azure has not finished by then.
