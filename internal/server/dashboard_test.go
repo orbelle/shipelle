@@ -1488,4 +1488,9 @@ func TestDashboardDeletesApp(t *testing.T) {
 	if gone.code != http.StatusNotFound || !strings.Contains(gone.body, "app not found in env dev") {
 		t.Fatalf("delete of a gone app: %d %s", gone.code, gone.body)
 	}
+	e.az.Fail["DELETE "+azfake.GroupPath+"/providers/Microsoft.App/containerApps/web"] = http.StatusNoContent
+	gone = e.do(t, "POST", "/apps/web/destroy", jar, url.Values{"csrf": {csrf}, "confirm": {"web"}}, publicURL)
+	if gone.code != http.StatusNotFound || !strings.Contains(gone.body, "app not found in env dev") {
+		t.Fatalf("delete of a gone app that Azure answers with 204: %d %s", gone.code, gone.body)
+	}
 }
