@@ -334,6 +334,10 @@ func (s *Server) sandboxImages(ctx context.Context) ([]string, error) {
 		}
 	}
 	names, err := s.Sandboxes.ImageNames(ctx)
+	deployed := slices.ContainsFunc(list, func(b sandboxes.Sandbox) bool { return s.Sandboxes.AppOf(b) != "" })
+	if errors.Is(err, arm.ErrNoAccess) && !deployed {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("the images of the sandboxes could not be read: %w", hidden(err))
 	}

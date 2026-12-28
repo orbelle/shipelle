@@ -244,6 +244,20 @@ func TestPruneKeepsTheImageOfASandbox(t *testing.T) {
 	}
 }
 
+func TestPruneNeedsNoRightToDiskImagesWithoutADeployedSandbox(t *testing.T) {
+	group := newFakeSandboxGroup(t)
+	group.items["sandboxes/box-1"] = map[string]any{"id": "box-1", "state": "Running", "labels": map[string]string{"owner": "someone"}}
+	_, _, f, prune := newImagesAPI(t, fiveImages(), withSandboxes("westeurope/workers"), func(s *Server) { s.Sandboxes.URL = group.srv.URL })
+	group.refuse["GET diskimages"] = 500
+	if code, raw := prune(`{"keep":1}`); code != 502 || len(f.deletes) != 0 {
+		t.Errorf("disk images that fail to read: %d %s, removed %v", code, raw, f.deletes)
+	}
+	group.refuse["GET diskimages"] = 403
+	if code, raw := prune(`{"keep":1}`); code != 200 || f.left() != "v5" {
+		t.Errorf("no right to read disk images: %d %s, left %s", code, raw, f.left())
+	}
+}
+
 func TestPruneDryRunRemovesNothing(t *testing.T) {
 	e, _, f, prune := newImagesAPI(t, fiveImages())
 	code, raw := prune(`{"keep":2,"dryRun":true}`)
