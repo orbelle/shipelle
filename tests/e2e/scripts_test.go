@@ -1,8 +1,12 @@
 package e2e
 
 import (
+	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -12,6 +16,106 @@ func TestTokenScript(t *testing.T) {
 
 func TestEventsScript(t *testing.T) {
 	runScript(t, "events_test.sh", "bash", "awk")
+}
+
+func TestStartScript(t *testing.T) {
+	runScript(t, "start_test.sh", "bash")
+}
+
+var fixedPorts = []*regexp.Regexp{
+	regexp.MustCompile(`(127\.0\.0\.1|0\.0\.0\.0|localhost|\[::1?\]):[0-9]`),
+	regexp.MustCompile(`\b180(80|81|90)\b`),
+	regexp.MustCompile(`_PORT(:?[-=]|:\s|\s*\?\?)\s*["']?[0-9]`),
+	regexp.MustCompile(`^\s*-\s*["']?[0-9]+:[0-9]+["']?\s*$`),
+	regexp.MustCompile(`^\s*published:\s*["']?[0-9]`),
+}
+
+func fixedPort(line string) bool {
+	for _, p := range fixedPorts {
+		if p.MatchString(line) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestNoFixedPortOfTheMachine(t *testing.T) {
+	seen := map[string]bool{}
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case "node_modules", "test-results", "playwright-report":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		seen[filepath.ToSlash(path)] = true
+		for i, line := range strings.Split(string(content), "\n") {
+			if fixedPort(line) {
+				t.Errorf("%s:%d names a fixed port of the machine: %s", path, i+1, strings.TrimSpace(line))
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"compose.yaml", "run.sh", "sandbox.sh", "smallest.sh", "bin/clerk-token", "browser/dashboard.spec.ts", "browser/playwright.config.ts"} {
+		if !seen[want] {
+			t.Errorf("%s was not read", want)
+		}
+	}
+}
+
+func TestFixedPortIsFound(t *testing.T) {
+	port := "180" + "90"
+	for _, line := range []string{
+		"curl http://127.0.0.1" + ":21000/token",
+		"const fake = 'http://localhost" + ":21000'",
+		"fake=" + port,
+		"export E2E_FAKE_PORT" + "=21000",
+		`- "127.0.0.1:${E2E_FAKE_PORT` + `:-21000}:8090"`,
+		`      - "21000` + `:8090"`,
+		"        published" + ": 21000",
+	} {
+		if !fixedPort(line) {
+			t.Errorf("not found: %s", line)
+		}
+	}
+	for _, line := range []string{
+		`      - "127.0.0.1:${E2E_FAKE_PORT:?}:8090"`,
+		"SHIPELLE_SERVER_ARM_URL: http://fakeazure:8090/arm",
+		"e2e-app listening on :8080",
+	} {
+		if fixedPort(line) {
+			t.Errorf("found: %s", line)
+		}
+	}
+}
+
+func TestContainersBelongToTheProject(t *testing.T) {
+	content, err := os.ReadFile("compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	compose := string(content)
+	for _, port := range []string{"E2E_SERVER_PORT", "E2E_FAKE_PORT", "E2E_SMALLEST_PORT"} {
+		if !strings.Contains(compose, `- "127.0.0.1:${`+port+`:?}:`) {
+			t.Errorf("compose.yaml does not publish %s", port)
+		}
+	}
+	for _, shared := range []string{"container_name:", "network_mode:", "external:"} {
+		if strings.Contains(compose, shared) {
+			t.Errorf("compose.yaml shares %s between runs", shared)
+		}
+	}
 }
 
 func runScript(t *testing.T, name string, tools ...string) {

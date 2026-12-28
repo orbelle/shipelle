@@ -16,14 +16,11 @@ fail() { echo "E2E FAIL: $*" >&2; exit 1; }
 step() { echo "== $*"; }
 . "$here/token.sh"
 . "$here/events.sh"
+. "$here/start.sh"
 
 step "build and start fakeazure and the real shipelle image"
-"${compose[@]}" up -d --build >/dev/null
-for _ in $(seq 1 60); do
-  curl -fsS http://127.0.0.1:18080/healthz >/dev/null 2>&1 && break
-  sleep 1
-done
-grep -q '"ok"' <<<"$(curl -fsS http://127.0.0.1:18080/healthz)" || fail "shipelle-server /healthz"
+start_containers
+wait_healthy server "$E2E_SERVER"
 
 step "the image holds shipelle and shipelle-server"
 for entry in /shipelle /shipelle-server; do
@@ -54,11 +51,11 @@ export SHIPELLE_TOKEN
 exec "$E2E_SHIPELLE_BIN" "$@"
 EOF
 chmod +x "$work/shipelle"
-export SHIPELLE_SERVER_URL=http://127.0.0.1:18080
+export SHIPELLE_SERVER_URL="$E2E_SERVER"
 shipelle="$work/shipelle"
-vault_value() { curl -fsS "http://127.0.0.1:18090/debug/vault/$1"; }
-app_field() { curl -fsS "http://127.0.0.1:18090/debug/app/e2e-app" | sed -n "s/.*\"$1\":\([a-z0-9]*\).*/\1/p"; }
-app_rev() { curl -fsS "http://127.0.0.1:18090/debug/app/e2e-app" | sed -n 's/.*"rev":"\([a-z0-9]*\)".*/\1/p'; }
+vault_value() { curl -fsS "$E2E_FAKE/debug/vault/$1"; }
+app_field() { curl -fsS "$E2E_FAKE/debug/app/e2e-app" | sed -n "s/.*\"$1\":\([a-z0-9]*\).*/\1/p"; }
+app_rev() { curl -fsS "$E2E_FAKE/debug/app/e2e-app" | sed -n 's/.*"rev":"\([a-z0-9]*\)".*/\1/p'; }
 expect_out() {
   local pattern=$1 msg=$2 out rc=0
   shift 2
@@ -69,7 +66,7 @@ expect_out() {
 
 step "environments: env add records the server under its own name, --env picks it, a wrong name is refused"
 named() { env -u SHIPELLE_SERVER_URL XDG_CONFIG_HOME="$work/named" "$shipelle" "$@"; }
-expect_out "added environment dev (http://127.0.0.1:18080), the default" "env add" named env add http://127.0.0.1:18080
+expect_out "added environment dev ($E2E_SERVER), the default" "env add" named env add "$E2E_SERVER"
 expect_out "no secrets for e2e-app" "a command in the default environment" named secrets list e2e-app
 expect_out "no secrets for e2e-app" "a command with --env" named secrets list e2e-app --env dev
 if out="$(named secrets list e2e-app --env other 2>&1)"; then fail "an unknown environment was accepted: $out"; fi
@@ -144,7 +141,7 @@ grep -q "created bucket e2e-app for app e2e-app in env dev (storage account e2es
 sas="$(vault_value e2e-app--azure-storage-sas-token)"
 grep -q "si=shipelle-" <<<"$sas" && grep -q "sr=c" <<<"$sas" && grep -q "sig=" <<<"$sas" || fail "SAS: $sas"
 grep -qF "$sas" <<<"$out" && fail "storage create printed the SAS"
-curl -fsS http://127.0.0.1:18090/debug/storage/e2e-app | grep -q '"policies":\["shipelle-' || fail "no access policy on the bucket"
+curl -fsS "$E2E_FAKE/debug/storage/e2e-app" | grep -q '"policies":\["shipelle-' || fail "no access policy on the bucket"
 out="$("$shipelle" secrets list e2e-app)"
 for n in BUCKET_NAME AZURE_STORAGE_ACCOUNT AZURE_STORAGE_BLOB_ENDPOINT AZURE_STORAGE_SAS_TOKEN; do
   grep -q "$n" <<<"$out" || fail "secrets list lacks $n: $out"
@@ -155,7 +152,7 @@ out="$("$shipelle" storage create other -a e2e-app 2>&1)" && fail "a second buck
 grep -q "already has bucket e2e-app" <<<"$out" || fail "second bucket refusal: $out"
 before="$(app_rev)"
 expect_out "destroyed bucket e2e-app in env dev; its access key is revoked" "storage destroy" "$shipelle" storage destroy e2e-app --confirm e2e-app
-curl -fsS http://127.0.0.1:18090/debug/storage/e2e-app | grep -q '"exists":false' || fail "the bucket is still there"
+curl -fsS "$E2E_FAKE/debug/storage/e2e-app" | grep -q '"exists":false' || fail "the bucket is still there"
 vault_value e2e-app--bucket-name >/dev/null 2>&1 && fail "BUCKET_NAME left in the vault"
 [ "$(app_rev)" != "$before" ] || fail "storage destroy did not roll a revision"
 expect_out "no buckets in env dev" "storage list after destroy" "$shipelle" storage list
@@ -174,7 +171,7 @@ expect_out "restarted e2e-app" "restart output" "$shipelle" restart e2e-app
 [ "$(app_field restarts)" = "$((r + 1))" ] || fail "restart not applied"
 
 step "provisioning: Azure's failure of a scale is reported, shipelle status flags it, shipelle restart recovers it"
-curl -fsS -X POST "http://127.0.0.1:18090/debug/app/e2e-app/fail-next?code=ContainerAppInvalidScale&message=min%201%20refused%20by%20the%20fake" >/dev/null || fail "the fake ARM did not take fail-next"
+curl -fsS -X POST "$E2E_FAKE/debug/app/e2e-app/fail-next?code=ContainerAppInvalidScale&message=min%201%20refused%20by%20the%20fake" >/dev/null || fail "the fake ARM did not take fail-next"
 if out="$("$shipelle" scale e2e-app --min 1 --max 3 2>&1)"; then fail "a scale Azure failed exited 0: $out"; fi
 grep -q "Azure failed to scale e2e-app: ContainerAppInvalidScale: min 1 refused by the fake" <<<"$out" || fail "failed scale message: $out"
 out="$("$shipelle" status e2e-app)"
@@ -183,7 +180,7 @@ grep -q "^warning      Azure's last change to e2e-app failed: shipelle restart e
 expect_out "its failed provisioning was cleared first" "restart recovers" "$shipelle" restart e2e-app
 grep -q "^provisioning Succeeded" <<<"$("$shipelle" status e2e-app)" || fail "restart did not recover the provisioning"
 [ "$(app_field min)" = "0" ] && [ "$(app_field max)" = "3" ] || fail "recovery changed the scale"
-curl -fsS -X POST "http://127.0.0.1:18090/debug/app/e2e-app/busy?n=1" >/dev/null || fail "the fake ARM did not take busy"
+curl -fsS -X POST "$E2E_FAKE/debug/app/e2e-app/busy?n=1" >/dev/null || fail "the fake ARM did not take busy"
 if out="$("$shipelle" scale e2e-app --min 0 --max 3 2>&1)"; then fail "a scale during an operation exited 0: $out"; fi
 grep -q "Azure is still applying an earlier change to e2e-app; try again in 30s" <<<"$out" || fail "busy message: $out"
 "$shipelle" stop e2e-app >/dev/null && [ "$(app_field running)" = "false" ] || fail "stop"
@@ -203,7 +200,7 @@ grep -q '"exit_code": 0' <<<"$json" || fail "exec json: $json"
 grep -q '"replica": "e2e-app--d[a-z0-9]*-abc"' <<<"$json" || fail "exec json replica: $json"
 
 step "exec: Azure's transient 409 ErrorGeneratingAuthToken is retried by the shipelle server"
-curl -fsS -X POST "http://127.0.0.1:18090/debug/exec-token-fail?n=2" >/dev/null || fail "the fake ARM did not take the token failures"
+curl -fsS -X POST "$E2E_FAKE/debug/exec-token-fail?n=2" >/dev/null || fail "the fake ARM did not take the token failures"
 out="$("$shipelle" exec e2e-app -- echo "after token retry" 2>"$work/exec-token.err")" || fail "exec after token failures: $(cat "$work/exec-token.err")"
 [ "$out" = "after token retry" ] || fail "exec after token failures output: $out"
 
@@ -250,7 +247,7 @@ grep -q "dashboard client shipelle_dashboard_e2e accepted" <<<"$out" || fail "sh
 step "shipelle login: Clerk device sign-in learned from the shipelle server, refresh, logout revokes"
 cfg="$work/login-config"
 mkdir -p "$cfg"
-fake=http://127.0.0.1:18090/clerk
+fake=$E2E_FAKE/clerk
 login_bin() { env -u SHIPELLE_TOKEN XDG_CONFIG_HOME="$cfg" HOME="$cfg" SHIPELLE_CLERK_ISSUER="$fake" "$E2E_SHIPELLE_BIN" "$@"; }
 [ "$(curl -fsS "$SHIPELLE_SERVER_URL/v1/auth/config")" = '{"clientId":"shipelle_cli_e2e","issuer":"http://fakeazure:8090/clerk"}' ] || fail "auth config"
 curl -fsS -X POST "$fake/debug/device?access_ttl=30" >/dev/null
@@ -262,7 +259,7 @@ code="$(sed -n 's/.*"user_code":"\([^"]*\)".*/\1/p' "$work/login.out" | head -1)
 curl -fsS -X POST "$fake/debug/device?user_code=$code&decision=approved&user=dev" >/dev/null
 wait "$login_pid" || fail "shipelle login: $(cat "$work/login.out")"
 grep -q '"email":"dev@example.com"' "$work/login.out" || grep -q '"credentials"' "$work/login.out" || fail "shipelle login result: $(cat "$work/login.out")"
-grep -q '"issuer": "http://127.0.0.1:18090/clerk"' "$cfg/shipelle/credentials.json" || fail "stored issuer: $(cat "$cfg/shipelle/credentials.json")"
+grep -q "\"issuer\": \"$E2E_FAKE/clerk\"" "$cfg/shipelle/credentials.json" || fail "stored issuer: $(cat "$cfg/shipelle/credentials.json")"
 before="$(sed -n 's/.*"refresh_token": "\([^"]*\)".*/\1/p' "$cfg/shipelle/credentials.json")"
 out="$(login_bin apps 2>&1)" || fail "shipelle apps after shipelle login: $out"
 grep -q e2e-app <<<"$out" || fail "shipelle apps after shipelle login: $out"
@@ -287,7 +284,7 @@ for decision in denied expired; do
 done
 
 step "dashboard: server-rendered sign-in page, security headers and footer"
-server=http://127.0.0.1:18080
+server="$E2E_SERVER"
 jar="$work/jar"
 page="$(curl -fsS -D "$work/headers" "$server/")"
 grep -q 'href="/login"' <<<"$page" || fail "dashboard sign-in page"
@@ -310,7 +307,7 @@ for p in /app.js /config.json; do
 done
 
 step "dashboard: Clerk sign-in (faked) with the state and PKCE checked"
-clerk_code() { curl -fsS "$(sed 's#http://fakeazure:8090#http://127.0.0.1:18090#' <<<"$1")" | grep -o "code=$2_[0-9]*" | head -1 | cut -d= -f2; }
+clerk_code() { curl -fsS "$(sed "s#http://fakeazure:8090#$E2E_FAKE#" <<<"$1")" | grep -o "code=$2_[0-9]*" | head -1 | cut -d= -f2; }
 loc="$(curl -sS -c "$jar" -o /dev/null -w '%{redirect_url}' "$server/login")"
 case "$loc" in http://fakeazure:8090/clerk/oauth/authorize\?*code_challenge_method=S256*) ;; *) fail "login redirect: $loc" ;; esac
 state="$(printf '%s' "$loc" | sed -n 's/.*[?&]state=\([^&]*\).*/\1/p')"
@@ -357,7 +354,7 @@ step "dashboard: SSE pushes a health change to an open stream"
 curl -sS -N -b "$jar" --max-time 30 "$server/events" >"$work/events" 2>/dev/null &
 events_pid=$!
 sleep 1
-curl -fsS -X POST "http://127.0.0.1:18090/debug/app/e2e-app/health?health=Unhealthy" >/dev/null
+curl -fsS -X POST "$E2E_FAKE/debug/app/e2e-app/health?health=Unhealthy" >/dev/null
 curl -fsS -b "$jar" -H 'Accept: application/json' --data-urlencode "csrf=$csrf" "$server/refresh" >/dev/null || fail "refresh"
 named=yes
 wait_change "$work/events" e2e-app 20 || named=no
@@ -371,7 +368,7 @@ for _ in $(seq 1 20); do
   sleep 1
 done
 grep -q 'Unhealthy' <<<"$state_fragment" || fail "the state fragment is not Unhealthy"
-curl -fsS -X POST "http://127.0.0.1:18090/debug/app/e2e-app/health?health=" >/dev/null
+curl -fsS -X POST "$E2E_FAKE/debug/app/e2e-app/health?health=" >/dev/null
 
 step "dashboard: 20 concurrent Refresh requests start one collect"
 sleep 3
@@ -388,7 +385,7 @@ server_log="$("${compose[@]}" logs server 2>&1)"
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -b "$jar" -H 'Accept: application/json' -d csrf=wrong "$server/refresh")" = 403 ] || fail "refresh without its csrf token"
 
 step "dashboard: with Azure down the pages still load from the cache, and say the last collect failed"
-curl -fsS -X POST "http://127.0.0.1:18090/debug/arm-down?on=true" >/dev/null
+curl -fsS -X POST "$E2E_FAKE/debug/arm-down?on=true" >/dev/null
 sleep 3
 curl -fsS -o /dev/null -b "$jar" -H 'Accept: application/json' --data-urlencode "csrf=$csrf" "$server/refresh" || fail "refresh with Azure down"
 for _ in $(seq 1 10); do
@@ -396,7 +393,7 @@ for _ in $(seq 1 10); do
   grep -q 'data-testid="stale"' <<<"$down_page" && break
   sleep 1
 done
-curl -fsS -X POST "http://127.0.0.1:18090/debug/arm-down?on=false" >/dev/null
+curl -fsS -X POST "$E2E_FAKE/debug/arm-down?on=false" >/dev/null
 grep -q 'data-testid="stale"' <<<"$down_page" || fail "the Apps list does not say the last collect failed: $down_page"
 grep -q 'href="/apps/e2e-app"' <<<"$down_page" || fail "the Apps list with Azure down lost e2e-app: $down_page"
 [ "$(curl -sS -o /dev/null -w '%{http_code}' -b "$jar" "$server/apps/e2e-app")" = 200 ] || fail "the app page with Azure down"
@@ -417,25 +414,26 @@ step "dashboard: an outsider is refused, and sign-out revokes the Clerk refresh 
 loc="$(curl -sS -c "$work/jar2" -o /dev/null -w '%{redirect_url}' "$server/login")"
 state2="$(printf '%s' "$loc" | sed -n 's/.*[?&]state=\([^&]*\).*/\1/p')"
 [ "$(curl -sS -b "$work/jar2" -o /dev/null -w '%{http_code}' "$server/?code=$(clerk_code "$loc" outsider)&state=$state2")" = 403 ] || fail "outsider signed in"
-revoked_before="$(curl -fsS http://127.0.0.1:18090/clerk/debug/revoked)"
+revoked_before="$(curl -fsS "$E2E_FAKE/clerk/debug/revoked")"
 loc="$(curl -sS -b "$jar" -c "$jar" -o /dev/null -w '%{redirect_url}' --data-urlencode "csrf=$csrf" "$server/logout")"
 [ "$loc" = "$server/signed-out" ] || fail "logout redirect: $loc"
-[ "$(curl -fsS http://127.0.0.1:18090/clerk/debug/revoked)" != "$revoked_before" ] || fail "sign-out revoked nothing"
+[ "$(curl -fsS "$E2E_FAKE/clerk/debug/revoked")" != "$revoked_before" ] || fail "sign-out revoked nothing"
 grep -q 'href="/login"' <<<"$(curl -fsS -b "$jar" "$server/")" || fail "still signed in after logout"
 
 step "dashboard: sign-in, an app action, sign-out and a server restart in a real browser (Playwright, Chromium)"
+copy_browser_tests
 (
-  cd "$here/browser"
+  cd "$browser"
   npm ci --no-audit --no-fund >/dev/null
   npx playwright install chromium >/dev/null
-  SHIPELLE_E2E_URL="$server" SHIPELLE_E2E_COMPOSE="$here/compose.yaml" npx playwright test
+  SHIPELLE_E2E_URL="$server" SHIPELLE_E2E_FAKE_HOST="127.0.0.1:$E2E_FAKE_PORT" SHIPELLE_E2E_COMPOSE="$here/compose.yaml" npx playwright test
 ) || fail "browser test"
 
 step "dashboard: the agent key reads the app Secrets table and Settings read-only in a browser (scripts/agent-browse.sh, the release check)"
 e2e_agent_key="$(sed -n 's/^const e2eAgentKey = "\(.*\)"$/\1/p' "$here/fakeazure/main.go")"
 [ ${#e2e_agent_key} -ge 32 ] || fail "no e2e agent key in fakeazure"
 (umask 077 && printf 'Authorization: Bearer %s' "$e2e_agent_key" >"$work/agent.h")
-out="$(SHIPELLE_AGENT_HEADER_FILE="$work/agent.h" SHIPELLE_AGENT_OUTPUT_DIR="$work/agent-browse" bash "$root/scripts/agent-browse.sh" "$server" e2e-app 2>&1)" || fail "agent-browse: $out"
+out="$(SHIPELLE_AGENT_HEADER_FILE="$work/agent.h" SHIPELLE_AGENT_OUTPUT_DIR="$work/agent-browse" bash "$agent_browse" "$server" e2e-app 2>&1)" || fail "agent-browse: $out"
 grep -q "^ok $server/apps/e2e-app and $server/settings read with the agent key" <<<"$out" || fail "agent-browse output: $out"
 grep -q "app e2e-app: Secrets table, [1-9][0-9]* rows read" <<<"$out" || fail "agent-browse read no Secrets rows: $out"
 grep -q "theme: 4 pages captured in light and dark" <<<"$out" || fail "agent-browse took no theme screenshots: $out"
@@ -485,10 +483,10 @@ json="$("$shipelle" test --only control --json 2>/dev/null)" || fail "shipelle t
 grep -q '"passed": true' <<<"$json" || fail "shipelle test json: $json"
 
 step "shipelle test: an isolation run that reaches the platform fails"
-curl -fsS -X POST "http://127.0.0.1:18090/debug/isolation-result?result=1%20reached" >/dev/null
+curl -fsS -X POST "$E2E_FAKE/debug/isolation-result?result=1%20reached" >/dev/null
 if out="$("$shipelle" test --only isolation 2>&1)"; then fail "a reached isolation run passed: $out"; fi
 grep -q "^isolation: FAIL" <<<"$out" || fail "isolation failure output: $out"
-curl -fsS -X POST "http://127.0.0.1:18090/debug/isolation-result?result=all%20refused" >/dev/null
+curl -fsS -X POST "$E2E_FAKE/debug/isolation-result?result=all%20refused" >/dev/null
 
 step "shipelle test: refused for an outsider"
 if out="$(E2E_EMAIL=someone@customer.example "$shipelle" test --only smoke 2>&1)"; then fail "outsider shipelle test passed"; fi
@@ -498,11 +496,11 @@ step "deploy: examples/hello through the shipelle server, its secret as a file"
 hello="$root/examples/hello"
 if out="$("$shipelle" deploy --dir "$hello" --tag v0.0.1 2>&1)"; then fail "deploy with its secret unset: $out"; fi
 grep -q "not set in env dev: greeting" <<<"$out" || fail "deploy missing-secret message: $out"
-if curl -fsS http://127.0.0.1:18090/debug/app/hello >/dev/null 2>&1; then fail "a refused deploy created the app"; fi
+if curl -fsS "$E2E_FAKE/debug/app/hello" >/dev/null 2>&1; then fail "a refused deploy created the app"; fi
 printf 'hi' | "$shipelle" secrets set hello greeting --stage >/dev/null
 out="$("$shipelle" deploy --dir "$hello" --tag v0.0.1)" || fail "deploy: $out"
 grep -q "^deployed sharedregistry.azurecr.io/shipelle-hello:v0.0.1 to hello in env dev: revision hello--d[a-z0-9]* is healthy at https://hello.apps.e2e.example.com$" <<<"$out" || fail "deploy output: $out"
-grep -q '"image":"sharedregistry.azurecr.io/shipelle-hello:v0.0.1"' <<<"$(curl -fsS http://127.0.0.1:18090/debug/app/hello)" || fail "deploy did not reach the app"
+grep -q '"image":"sharedregistry.azurecr.io/shipelle-hello:v0.0.1"' <<<"$(curl -fsS "$E2E_FAKE/debug/app/hello")" || fail "deploy did not reach the app"
 hello_tags() { "$shipelle" apps --json | jq -c '.[] | select(.name == "hello") | .tags'; }
 [ "$(hello_tags)" = '{"group":"examples"}' ] || fail "shipelle apps --json after the deploy lacks hello's app.toml tags: $(hello_tags)"
 printf 'hi' | "$shipelle" secrets set hello greeting >/dev/null || fail "secrets set hello greeting"
@@ -515,7 +513,7 @@ expect_out "shipelle-hello:v0.0.2" "status after redeploy" "$shipelle" status he
 [ "$(hello_tags)" = '{"group":"examples"}' ] || fail "the redeploy dropped hello's tags: $(hello_tags)"
 
 step "domains: a public app answers at <app>.<domain>, bound with the wildcard certificate"
-grep -q '"customDomains":\[{"bindingType":"SniEnabled","certificateId":"/subscriptions/e2e-sub/resourceGroups/dev-e2e-rg/providers/Microsoft.App/managedEnvironments/dev-e2e-cae/certificates/e2e-wildcard","name":"hello.apps.e2e.example.com"}\]' <<<"$(curl -fsS http://127.0.0.1:18090/debug/app/hello)" || fail "hello is not bound: $(curl -fsS http://127.0.0.1:18090/debug/app/hello)"
+grep -q '"customDomains":\[{"bindingType":"SniEnabled","certificateId":"/subscriptions/e2e-sub/resourceGroups/dev-e2e-rg/providers/Microsoft.App/managedEnvironments/dev-e2e-cae/certificates/e2e-wildcard","name":"hello.apps.e2e.example.com"}\]' <<<"$(curl -fsS "$E2E_FAKE/debug/app/hello")" || fail "hello is not bound: $(curl -fsS "$E2E_FAKE/debug/app/hello")"
 [ "$("$shipelle" status hello | sed -n 's/^url  *//p' | head -1)" = "https://hello.apps.e2e.example.com" ] || fail "status does not list hello.apps.e2e.example.com first: $("$shipelle" status hello)"
 out="$("$shipelle" domains sync)" || fail "domains sync: $out"
 grep -q "^hello: unchanged https://hello.apps.e2e.example.com$" <<<"$out" || fail "domains sync output: $out"
@@ -539,7 +537,7 @@ for a in web worker; do
   expect_out "^name *multi-$a$" "config --config deploy/$a.toml" sh -c 'cd "$1" && "$2" config --config "deploy/$3.toml"' _ "$multi" "$shipelle" "$a"
   out="$(cd "$multi" && "$shipelle" deploy --config "deploy/$a.toml" --tag v0.0.1)" || fail "deploy --config deploy/$a.toml: $out"
   grep -q "^deployed sharedregistry.azurecr.io/shipelle-hello:v0.0.1 to multi-$a in env dev: revision multi-$a--d[a-z0-9]* is healthy" <<<"$out" || fail "deploy --config $a output: $out"
-  grep -q '"image":"sharedregistry.azurecr.io/shipelle-hello:v0.0.1"' <<<"$(curl -fsS "http://127.0.0.1:18090/debug/app/multi-$a")" || fail "deploy --config did not reach multi-$a"
+  grep -q '"image":"sharedregistry.azurecr.io/shipelle-hello:v0.0.1"' <<<"$(curl -fsS "$E2E_FAKE/debug/app/multi-$a")" || fail "deploy --config did not reach multi-$a"
 done
 if out="$(cd "$multi" && "$shipelle" deploy --dir . --config deploy/web.toml --tag v0.0.2 2>&1)"; then fail "deploy took --dir and --config: $out"; fi
 grep -q "give --dir or --config, not both" <<<"$out" || fail "--dir with --config refusal: $out"
@@ -555,7 +553,7 @@ relcfg() {
   sed -e 's/^name = "hello"/name = "relapp"/' -e '/^secrets = /d' -e '/^GREETING_FILE = /d' "$hello/deploy/app.toml" >"$rel/deploy/relapp.toml"
   if [ -n "$1" ]; then printf '\n[deploy]\nrelease_command = %s\n' "$1" >>"$rel/deploy/relapp.toml"; fi
 }
-relapp() { curl -fsS http://127.0.0.1:18090/debug/app/relapp; }
+relapp() { curl -fsS "$E2E_FAKE/debug/app/relapp"; }
 printf 'tok' | "$shipelle" secrets set relapp token --stage >/dev/null || fail "stage relapp's secret"
 relcfg '["/bin/sh", "-c", "echo migrated"]'
 expect_out '^release */bin/sh -c "echo migrated"$' "shipelle config shows the release command" "$shipelle" config --config "$rel/deploy/relapp.toml"
@@ -581,7 +579,7 @@ jq -e '(.initContainers // []) | length == 0' <<<"$(relapp)" >/dev/null || fail 
 step "deploy: extra internal ports, as fly [[services]]"
 sed -e 's/^name = "hello"/name = "grpcapp"/' -e '/^secrets = /d' -e '/^GREETING_FILE = /d' "$hello/deploy/app.toml" >"$rel/deploy/grpcapp.toml"
 printf '\n[[ports]]\nport = 9090\nname = "grpc"\n' >>"$rel/deploy/grpcapp.toml"
-grpcapp() { curl -fsS http://127.0.0.1:18090/debug/app/grpcapp; }
+grpcapp() { curl -fsS "$E2E_FAKE/debug/app/grpcapp"; }
 expect_out '^ports *9090/tcp grpc [(]internal: grpcapp:9090[)]$' "shipelle config shows the extra port" "$shipelle" config --config "$rel/deploy/grpcapp.toml"
 out="$("$shipelle" deploy --config "$rel/deploy/grpcapp.toml" --tag v0.0.1)" || fail "deploy with an extra port: $out"
 jq -e '.additionalPortMappings == [{"external":false,"targetPort":9090,"exposedPort":9090}]' <<<"$(grpcapp)" >/dev/null || fail "the extra port mapping: $(grpcapp)"
@@ -596,8 +594,8 @@ vol="$work/vol"
 mkdir -p "$vol/deploy"
 sed -e 's/^name = "hello"/name = "volapp"/' -e '/^secrets = /d' -e '/^GREETING_FILE = /d' "$hello/deploy/app.toml" >"$vol/deploy/app.toml"
 printf '\n[[mounts]]\nsource = "data"\ndestination = "/data"\n' >>"$vol/deploy/app.toml"
-volapp() { curl -fsS http://127.0.0.1:18090/debug/app/volapp; }
-volumes() { curl -fsS http://127.0.0.1:18090/debug/volumes; }
+volapp() { curl -fsS "$E2E_FAKE/debug/app/volapp"; }
+volumes() { curl -fsS "$E2E_FAKE/debug/volumes"; }
 if out="$("$shipelle" deploy --dir "$vol" --tag v0.0.1 2>&1)"; then fail "deploy mounted a missing volume: $out"; fi
 grep -q "shipelle volumes create data -a volapp" <<<"$out" || fail "missing volume refusal: $out"
 expect_out "created volume data (2 GB) for app volapp in env dev" "volumes create" "$shipelle" volumes create data -a volapp --size 2
@@ -633,7 +631,7 @@ mkdir -p "$work/agent-bin"
 cp "$work/shipelle" "$work/agent-bin/shipelle"
 out="$(cd "$root" && PATH="$work/agent-bin:$PATH" GREETING=hi-agent TAG=v0.0.9 sh -e -c "$flow" 2>&1)" || fail "the skill's deploy flow failed: $out"
 case "$out" in *hi-agent*) fail "the flow printed the secret value" ;; esac
-grep -q '"image":"sharedregistry.azurecr.io/shipelle-hello:v0.0.9"' <<<"$(curl -fsS http://127.0.0.1:18090/debug/app/hello)" || fail "the skill's flow did not deploy v0.0.9: $out"
+grep -q '"image":"sharedregistry.azurecr.io/shipelle-hello:v0.0.9"' <<<"$(curl -fsS "$E2E_FAKE/debug/app/hello")" || fail "the skill's flow did not deploy v0.0.9: $out"
 [ "$(vault_value hello--greeting)" = "hi-agent" ] || fail "the skill's flow did not set the greeting"
 "$shipelle" skill install --dir "$work" | grep -c '^wrote ' | grep -qx 3 || fail "skill install"
 
@@ -654,14 +652,14 @@ grep -q '^login exampleregistry.azurecr.io --username shipellepush-[0-9]*-[0-9a-
 grep -q '^e2e-push-shipellepush-' "$DOCKER_LOG.stdin" || fail "the password did not reach docker's stdin"
 case "$out" in *e2e-push-*) fail "auth docker printed the password" ;; esac
 grep -q "may push exampleregistry.azurecr.io/apps/\*" <<<"$out" || fail "auth docker output: $out"
-reg="$(curl -fsS http://127.0.0.1:18090/debug/registry)"
+reg="$(curl -fsS "$E2E_FAKE/debug/registry")"
 grep -q '"scopeMapId":"/subscriptions/e2e-sub/resourceGroups/dev-e2e-rg/providers/Microsoft.ContainerRegistry/registries/exampleregistry/scopeMaps/shipelle-apps-push"' <<<"$reg" || fail "token scope map: $reg"
 grep -q '"expiry":"20[0-9-]*T[0-9:]*Z"' <<<"$reg" || fail "token expiry: $reg"
 if json="$(PATH="$work/docker-bin:$PATH" "$shipelle" auth docker --json)"; then case "$json" in *e2e-push-*) fail "auth docker --json printed the password" ;; esac; else fail "auth docker --json"; fi
 out="$(cd "$root/examples/hello" && "$shipelle" deploy --image hello:v1.0.0)" || fail "deploy --image: $out"
-grep -q '"image":"exampleregistry.azurecr.io/apps/hello:v1.0.0"' <<<"$(curl -fsS http://127.0.0.1:18090/debug/app/hello)" || fail "deploy --image did not reach the app: $out"
+grep -q '"image":"exampleregistry.azurecr.io/apps/hello:v1.0.0"' <<<"$(curl -fsS "$E2E_FAKE/debug/app/hello")" || fail "deploy --image did not reach the app: $out"
 if out="$(cd "$root/examples/hello" && "$shipelle" deploy --image other:v1 2>&1)"; then fail "deploy --image for another app"; fi
-curl -fsS -X POST http://127.0.0.1:18090/debug/registry/apps/hello >/dev/null || fail "the fake registry did not take the pushed apps/hello"
+curl -fsS -X POST "$E2E_FAKE/debug/registry/apps/hello" >/dev/null || fail "the fake registry did not take the pushed apps/hello"
 
 step "pipeline: shipelle tokens create, then SHIPELLE_API_TOKEN alone pushes and deploys hello, as FLY_API_TOKEN"
 tok="$("$shipelle" tokens create hello --name e2e-ci --expiry 1d 2>"$work/token.err")" || fail "tokens create: $(cat "$work/token.err")"
@@ -683,25 +681,25 @@ case "$1" in
 login) printf '%s' "$4" >"$PUSH_STATE.user"; cat >"$PUSH_STATE.pass"; echo "Login Succeeded" ;;
 push)
   path="${2#*/}"; repo="${path%:*}"; tag="${path##*:}"
-  bearer="$(curl -fsS -u "$(cat "$PUSH_STATE.user"):$(cat "$PUSH_STATE.pass")" "http://127.0.0.1:18090/acr/oauth2/token?service=exampleregistry.azurecr.io&scope=repository:$repo:push" | jq -r .access_token)"
-  curl -fsS -X PUT -H "Authorization: Bearer $bearer" "http://127.0.0.1:18090/acr/v2/$repo/manifests/$tag" ;;
+  bearer="$(curl -fsS -u "$(cat "$PUSH_STATE.user"):$(cat "$PUSH_STATE.pass")" "$E2E_FAKE/acr/oauth2/token?service=exampleregistry.azurecr.io&scope=repository:$repo:push" | jq -r .access_token)"
+  curl -fsS -X PUT -H "Authorization: Bearer $bearer" "$E2E_FAKE/acr/v2/$repo/manifests/$tag" ;;
 *) exit 2 ;;
 esac
 EOF
 chmod +x "$work/push-bin/docker"
-pipe() { env -i PATH="$work/push-bin:$PATH" HOME="$work/pipe-home" SHIPELLE_SERVER_URL="$SHIPELLE_SERVER_URL" SHIPELLE_API_TOKEN="$tok" PUSH_STATE="$work/push" "$@"; }
+pipe() { env -i PATH="$work/push-bin:$PATH" HOME="$work/pipe-home" SHIPELLE_SERVER_URL="$SHIPELLE_SERVER_URL" SHIPELLE_API_TOKEN="$tok" PUSH_STATE="$work/push" E2E_FAKE="$E2E_FAKE" "$@"; }
 out="$(cd "$root/examples/hello" && pipe "$E2E_SHIPELLE_BIN" auth docker 2>&1)" || fail "pipeline auth docker: $out"
 grep -q "may push exampleregistry.azurecr.io/apps/hello only" <<<"$out" || fail "pipeline auth docker output: $out"
-reg="$(curl -fsS http://127.0.0.1:18090/debug/registry)"
+reg="$(curl -fsS "$E2E_FAKE/debug/registry")"
 jq -e '.scopeMaps["shipelle-app-hello-push"] == ["repositories/apps/hello/content/read","repositories/apps/hello/content/write","repositories/apps/hello/metadata/read"]' <<<"$reg" >/dev/null || fail "the app scope map: $reg"
 pipe docker push exampleregistry.azurecr.io/apps/hello:e2e-sha1 || fail "pipeline docker push apps/hello"
 if pipe docker push exampleregistry.azurecr.io/apps/other:e2e-sha1 2>/dev/null; then fail "the deploy token's docker login pushed apps/other"; fi
-jq -e '.pushed | index("apps/hello:e2e-sha1") != null and index("apps/other:e2e-sha1") == null' <<<"$(curl -fsS http://127.0.0.1:18090/debug/registry)" >/dev/null || fail "pushes: $(curl -fsS http://127.0.0.1:18090/debug/registry)"
+jq -e '.pushed | index("apps/hello:e2e-sha1") != null and index("apps/other:e2e-sha1") == null' <<<"$(curl -fsS "$E2E_FAKE/debug/registry")" >/dev/null || fail "pushes: $(curl -fsS "$E2E_FAKE/debug/registry")"
 out="$(cd "$root/examples/hello" && pipe "$E2E_SHIPELLE_BIN" deploy --image hello:e2e-sha1 2>&1)" || fail "pipeline deploy --image: $out"
-grep -q '"image":"exampleregistry.azurecr.io/apps/hello:e2e-sha1"' <<<"$(curl -fsS http://127.0.0.1:18090/debug/app/hello)" || fail "the pipeline deploy did not reach the app: $out"
+grep -q '"image":"exampleregistry.azurecr.io/apps/hello:e2e-sha1"' <<<"$(curl -fsS "$E2E_FAKE/debug/app/hello")" || fail "the pipeline deploy did not reach the app: $out"
 { cat "$root/examples/hello/deploy/app.toml"; printf '\n[deploy]\nrelease_command = ["/hello", "migrate"]\n'; } >"$work/hello-release.toml"
 out="$(cd "$root/examples/hello" && pipe "$E2E_SHIPELLE_BIN" deploy --image hello:e2e-sha1 --config "$work/hello-release.toml" 2>&1)" || fail "pipeline deploy with a release command: $out"
-jq -e '.initContainers[0].name == "release" and .initContainers[0].command == ["/hello","migrate"] and .initContainers[0].image == "exampleregistry.azurecr.io/apps/hello:e2e-sha1"' <<<"$(curl -fsS http://127.0.0.1:18090/debug/app/hello)" >/dev/null || fail "the deploy token's deploy did not run the release command: $(curl -fsS http://127.0.0.1:18090/debug/app/hello)"
+jq -e '.initContainers[0].name == "release" and .initContainers[0].command == ["/hello","migrate"] and .initContainers[0].image == "exampleregistry.azurecr.io/apps/hello:e2e-sha1"' <<<"$(curl -fsS "$E2E_FAKE/debug/app/hello")" >/dev/null || fail "the deploy token's deploy did not run the release command: $(curl -fsS "$E2E_FAKE/debug/app/hello")"
 out="$(pipe "$E2E_SHIPELLE_BIN" status hello 2>&1)" || fail "pipeline status: $out"
 
 step "pipeline: the deploy token is refused for another app, secrets, exec, destroy, scale, db and tokens"
@@ -778,14 +776,14 @@ person secrets unset hello OP_ONLY_E2E --stage >/dev/null || fail "unset the ope
 
 step "destroy: refused without confirmation, done with --confirm"
 if "$shipelle" destroy e2e-app </dev/null >/dev/null 2>&1; then fail "destroy without --confirm"; fi
-curl -fsS http://127.0.0.1:18090/debug/app/e2e-app >/dev/null || fail "app gone before confirm"
+curl -fsS "$E2E_FAKE/debug/app/e2e-app" >/dev/null || fail "app gone before confirm"
 expect_out "destroyed e2e-app" "destroy output" "$shipelle" destroy e2e-app --confirm e2e-app
-if curl -fsS http://127.0.0.1:18090/debug/app/e2e-app >/dev/null 2>&1; then fail "app still there"; fi
+if curl -fsS "$E2E_FAKE/debug/app/e2e-app" >/dev/null 2>&1; then fail "app still there"; fi
 if "$shipelle" restart e2e-app >/dev/null 2>&1; then fail "restart of a destroyed app"; fi
 left="$("$shipelle" secrets list e2e-app)" || fail "secrets list after destroy: $left"
 if grep -v '(global)' <<<"$left" | grep -q 'sha256:'; then fail "destroy left the app's secrets: $left"; fi
 expect_out "removed the registry repository exampleregistry.azurecr.io/apps/hello" "destroy removes the pushed repository" "$shipelle" destroy hello --confirm hello
-reg="$(curl -fsS http://127.0.0.1:18090/debug/registry)"
+reg="$(curl -fsS "$E2E_FAKE/debug/registry")"
 grep -q '"apps/hello"' <<<"$(jq -c '.repos' <<<"$reg")" && fail "apps/hello is still in the registry: $reg"
 grep -q '"removed":\["apps/hello"\]' <<<"$reg" || fail "apps/hello was not removed: $reg"
 jq -e '.tokens | keys | map(select(startswith("shipelledel-"))) | length == 0' <<<"$reg" >/dev/null || fail "a delete token was left: $reg"
@@ -810,7 +808,7 @@ if out="$(E2E_ENTRA=true "$shipelle" secrets list e2e-app 2>&1)"; then fail "ent
 grep -q "shipelle login" <<<"$out" || fail "entra message: $out"
 
 step "no token: refused"
-code="$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/v1/apps/e2e-app/secrets)"
+code="$(curl -s -o /dev/null -w '%{http_code}' "$E2E_SERVER/v1/apps/e2e-app/secrets")"
 [ "$code" = "401" ] || fail "no token: $code"
 
 step "audit: changes logged with the caller, never a value"
