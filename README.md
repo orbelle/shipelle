@@ -71,7 +71,7 @@ Run these on your own machine before a change lands; no GitHub workflow tests it
 gofmt -l .                 # names each file that is not formatted
 go vet ./...
 go test ./...
-bash tests/e2e/run.sh      # end-to-end against the real image, with a browser; needs Docker and Node.js
+bash tests/e2e/run.sh      # end-to-end against the real image, with a browser; needs Docker and Node.js, and takes free ports
 ```
 
 ## Documentation

@@ -1,4 +1,4 @@
-boxes() { curl -fsS http://127.0.0.1:18090/debug/sandboxes; }
+boxes() { curl -fsS "$E2E_FAKE/debug/sandboxes"; }
 box_status() { "$shipelle" status e2e-box --json | jq -r "$1"; }
 
 step "sandbox: shipelle deploy runs an image as a sandbox, and shipelle status shows it"
@@ -7,7 +7,7 @@ mkdir -p "$box/deploy"
 printf 'version = 1\ntype = "sandbox"\nname = "e2e-box"\nimage = "e2e-box"\ncpu = 1\nsecrets = ["box-key"]\n\n[vars]\nMODE = "e2e"\n' >"$box/deploy/app.toml"
 boxes_before="$(boxes | jq -c 'del(.made)')" || fail "the fake Azure does not list its sandboxes"
 printf 'box-secret-e2e' | "$shipelle" secrets set e2e-box BOX_KEY --stage >/dev/null || fail "a secret of the sandbox"
-curl -fsS -X POST http://127.0.0.1:18090/debug/registry/apps/e2e-box >/dev/null || fail "the fake registry did not take apps/e2e-box"
+curl -fsS -X POST "$E2E_FAKE/debug/registry/apps/e2e-box" >/dev/null || fail "the fake registry did not take apps/e2e-box"
 out="$(cd "$box" && "$shipelle" deploy --image e2e-box:v1)" || fail "deploy of a sandbox: $out"
 grep -q "^deployed exampleregistry.azurecr.io/apps/e2e-box@sha256:[0-9a-f]* to e2e-box in env dev: sandbox .* in group e2e-boxes is Running" <<<"$out" || fail "deploy of a sandbox output: $out"
 out="$("$shipelle" status e2e-box)" || fail "status of a sandbox: $out"

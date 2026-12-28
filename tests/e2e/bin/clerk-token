@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-curl -fsS --get "http://127.0.0.1:18090/token" \
+curl -fsS --get "$E2E_FAKE/token" \
   --data-urlencode "email=${E2E_EMAIL:-dev@example.com}" \
   --data-urlencode "verified=${E2E_VERIFIED:-true}" \
   --data-urlencode "entra=${E2E_ENTRA:-false}" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'

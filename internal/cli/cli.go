@@ -53,6 +53,7 @@ func commands() []command {
 		{name: "logout", topic: "auth", summary: "Forget the stored sign-in", run: logout},
 		{name: "env", topic: "auth", subs: envSubs, summary: "Show the environment's scope and who is signed in; env add, list, use and remove keep the environments this machine knows", run: envCmd},
 		{name: "apps", topic: "apps", subs: []string{"create"}, summary: "List the apps in an environment; apps create <app> sets one up for its first push", run: listApps},
+		{name: "images", topic: "apps", subs: []string{"prune"}, summary: "Remove old images of an app from the registry, except the newest, those in use and those you name (images prune)", run: imagesCmd},
 		{name: "auth", topic: "auth", subs: []string{"docker"}, summary: "Log Docker in to the registry with a short-lived push token (auth docker)", run: authCmd},
 		{name: "tokens", topic: "auth", subs: []string{"create", "list", "revoke"}, summary: "Create, list or revoke an app's deploy or secrets tokens, for a pipeline's SHIPELLE_API_TOKEN (as fly tokens create deploy)", run: tokensCmd},
 		{name: "status", topic: "apps", summary: "Show one app's revisions, traffic, health and URL", run: showStatus},

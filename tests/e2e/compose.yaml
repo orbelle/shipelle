@@ -8,7 +8,7 @@ services:
     environment:
       FAKE_IDENTITY_HEADER: e2e-identity-header
     ports:
-      - "127.0.0.1:18090:8090"
+      - "127.0.0.1:${E2E_FAKE_PORT:?}:8090"
 
   cache:
     image: postgres:17
@@ -42,7 +42,7 @@ services:
       SHIPELLE_SERVER_ARM_URL: http://fakeazure:8090/arm
       SHIPELLE_SERVER_REGISTRY_URL: http://fakeazure:8090/acr
       SHIPELLE_SERVER_LOGS_URL: http://fakeazure:8090/logs
-      SHIPELLE_SERVER_PUBLIC_URL: http://127.0.0.1:18080
+      SHIPELLE_SERVER_PUBLIC_URL: http://127.0.0.1:${E2E_SERVER_PORT:?}
       CONTAINER_APP_NAME: shipelle
       SHIPELLE_SERVER_ADMINS: admin@example.com
       SHIPELLE_SERVER_STORAGE_ACCOUNT: e2estorage
@@ -60,7 +60,7 @@ services:
       SHIPELLE_SERVER_COLLECT_EVERY: 10s
       SHIPELLE_SERVER_REFRESH_GAP: 2s
     ports:
-      - "127.0.0.1:18080:8080"
+      - "127.0.0.1:${E2E_SERVER_PORT:?}:8080"
 
   smallest:
     build: *shipelle
@@ -74,7 +74,7 @@ services:
       AZURE_CLIENT_ID: mi-client
       SHIPELLE_SERVER_SUBSCRIPTION: e2e-sub
       SHIPELLE_SERVER_RESOURCE_GROUP: dev-e2e-rg
-      SHIPELLE_SERVER_PUBLIC_URL: http://127.0.0.1:18081
+      SHIPELLE_SERVER_PUBLIC_URL: http://127.0.0.1:${E2E_SMALLEST_PORT:?}
       SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN: example.com
       SHIPELLE_SERVER_REGISTRY: exampleregistry.azurecr.io
       SHIPELLE_SERVER_CLERK_ISSUER: http://fakeazure:8090/clerk
@@ -89,4 +89,4 @@ services:
       SHIPELLE_SERVER_REGISTRY_URL: http://fakeazure:8090/acr
       SHIPELLE_SERVER_LOGS_URL: http://fakeazure:8090/logs
     ports:
-      - "127.0.0.1:18081:8080"
+      - "127.0.0.1:${E2E_SMALLEST_PORT:?}:8080"

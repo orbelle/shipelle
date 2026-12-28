@@ -85,12 +85,13 @@ Shipelle does what fly.io does, under the same names, unless this list says othe
 | Remote builders | The developer or pipeline builds and pushes | Not decided against; later |
 | Tigris object storage | Azure Blob storage | The platform |
 
-In Shipelle and not in fly.io: the register of internal APIs, attach, data sets, tokens that may only write secrets, marking a secret as operator only, agents that sign in under their own name with a level, and guarded environments with their proofs, requests, approvals and emergency deploys.
+In Shipelle and not in fly.io: the register of internal APIs, attach, data sets, tokens that may only write secrets, marking a secret as operator only, removing old images, agents that sign in under their own name with a level, and guarded environments with their proofs, requests, approvals and emergency deploys.
 
 ## Apps
 
 - shipelle deploy creates or updates the app, waits for the new revision to be healthy, and otherwise puts the last healthy revision back and says so.
 - An app has secrets, databases, volumes, object storage, extra internal ports, a release command and scaling, each through the CLI, with no infrastructure change.
+- shipelle images prune removes old images of an app from the registry. It keeps the newest, as many as asked, every image that an app of the environment runs and every image named to be kept, and with --dry-run it only shows what it would remove. The server removes them; the sign-in that pushes images cannot delete.
 - An app may run as an identity the operator has allowed by name.
 - When the operator names the environment's Azure sandbox groups, shipelle apps and the dashboard show their sandboxes. One list has every app, with its type, container or sandbox. Sandboxes that shipelle did not deploy are in a table of their own. A group that cannot be read is named with the reason. Shipelle changes no sandbox that it did not deploy.
 - An app is a container app, or an Azure sandbox when its deploy/app.toml has the type sandbox. One image and one file serve both.

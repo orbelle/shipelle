@@ -17,9 +17,10 @@ var errNoHealthyRevision = errors.New("no earlier healthy revision")
 type revisionRow struct {
 	Name       string `json:"name"`
 	Properties struct {
-		CreatedTime arm.Time `json:"createdTime"`
-		Active      bool     `json:"active"`
-		HealthState string   `json:"healthState"`
+		CreatedTime arm.Time          `json:"createdTime"`
+		Active      bool              `json:"active"`
+		HealthState string            `json:"healthState"`
+		Template    containerTemplate `json:"template"`
 	} `json:"properties"`
 }
 

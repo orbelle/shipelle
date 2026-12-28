@@ -88,6 +88,7 @@ var routeRules = []routeRule{
 	{pattern: "POST /v1/apps/{app}/deploy", refuses: []routeCall{{"/v1/apps/theirs/deploy", deployBody(strings.Replace(helloTOML, `name = "hello"`, `name = "theirs"`, 1), "v1")}}},
 	{pattern: "POST /v1/apps/{app}/rollback", refuses: []routeCall{{"/v1/apps/theirs/rollback", `{"failed":"theirs--r2"}`}}},
 	{pattern: "POST /v1/apps/{app}/create", refuses: []routeCall{{"/v1/apps/theirs/create", ""}}},
+	{pattern: "POST /v1/apps/{app}/images/prune", refuses: []routeCall{{"/v1/apps/theirs/images/prune", `{"keep":1}`}}},
 	{pattern: "POST /v1/registry/token", leavesApp: "makes a registry token, no app"},
 	{pattern: "POST /v1/apps/{app}/tokens", refuses: []routeCall{{"/v1/apps/theirs/tokens", "{}"}}},
 	{pattern: "GET /v1/apps/{app}/tokens", leavesApp: reads},
