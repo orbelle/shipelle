@@ -46,12 +46,17 @@ func hidden(err error) error {
 	return fmt.Errorf("%s %s: %s (the rest of Azure's answer is left out, because it may repeat the value of a secret)", se.Method, se.Path, se.StatusText)
 }
 
-func sandboxSize(cfg appconfig.Config) (cpu, memory string) {
-	cores := cfg.CPU
+func sandboxCoresAndGi(cfg appconfig.Config) (cores, gi float64) {
+	cores = cfg.CPU
 	if cores == 0 {
 		cores = defaultCPU
 	}
-	gi, _ := strconv.ParseFloat(strings.TrimSuffix(memoryFor(cfg, cores), "Gi"), 64)
+	gi, _ = strconv.ParseFloat(strings.TrimSuffix(memoryFor(cfg, cores), "Gi"), 64)
+	return cores, gi
+}
+
+func sandboxSize(cfg appconfig.Config) (cpu, memory string) {
+	cores, gi := sandboxCoresAndGi(cfg)
 	return strconv.Itoa(int(cores*1000)) + "m", strconv.Itoa(int(math.Round(gi*1024))) + "Mi"
 }
 
@@ -165,6 +170,16 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		s.armFail(w, "app.deploy", app, caller, err)
 		return
 	}
+	if box.ID == "" {
+		err := s.SandboxLimits.checkSize(req.cfg)
+		if err == nil {
+			_, err = s.sandboxRoom(ctx, app, revision)
+		}
+		if err != nil {
+			refused(limitStatus(err), "checking the limits of the sandboxes", err)
+			return
+		}
+	}
 	names := append([]string{}, req.cfg.Secrets...)
 	sort.Strings(names)
 	for _, n := range names {
@@ -239,7 +254,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 			labels[k] = v
 		}
 		cpu, memory := sandboxSize(req.cfg)
-		box, err = s.Sandboxes.Create(ctx, sandboxes.New{
+		box, err = s.createSandbox(ctx, app, revision, sandboxes.New{
 			DiskImage: disk.ID, PullIdentity: identity, CPU: cpu, Memory: memory, Labels: labels,
 			Environment: sandboxEnvironment(req.cfg.Vars, set), SuspendAfter: req.cfg.SuspendAfter(),
 		})
@@ -327,7 +342,7 @@ func (s *Server) sandboxRuns(ctx context.Context, id string) (bool, string, erro
 func (s *Server) sandboxFailed(ctx context.Context, w http.ResponseWriter, caller Caller, app, revision, boxID, imageID string, cause error) {
 	msg := "the sandbox " + revision + " did not come up: " + cause.Error() + "; " + s.dropRevision(ctx, app, revision, boxID, imageID)
 	s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "type", appconfig.TypeSandbox, "revision", revision, "error", msg)
-	fail(w, http.StatusBadGateway, msg)
+	fail(w, limitStatus(cause), msg)
 }
 
 func (s *Server) dropRevision(ctx context.Context, app, revision, boxID, imageID string) string {

@@ -50,6 +50,9 @@ The server takes no secret value from an environment variable or a file. A secre
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated email addresses of the admins, who may change the company setting and use the server's own secrets. Not used while `SHIPELLE_SERVER_DEPLOYERS` is set: its people with the level `admin` are the admins. | Read from the vault secret `<self>--admins`; without either, no one may. |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids of the user-assigned identities an app may name in `identities` in `deploy/app.toml`. The server's own identity needs Managed Identity Operator on each. | No app may name one. |
 | `SHIPELLE_SERVER_SANDBOX_GROUPS` | Comma-separated Azure sandbox groups of the env, each as `<region>/<sandbox group>`, such as `australiaeast/workers`. The groups are in `SHIPELLE_SERVER_RESOURCE_GROUP`. `shipelle apps` and the dashboard then show their sandboxes, and `shipelle deploy` puts an app with `type = "sandbox"` in the first group. The server's identity needs a right on each group: see [Sandboxes](#sandboxes). The server does not start with an entry it cannot read. | No sandboxes are shown, the server asks Azure for none, and the deploy of a sandbox is refused, naming this setting. |
+| `SHIPELLE_SERVER_SANDBOX_MAX_COUNT` | The highest number of sandboxes in the first group of `SHIPELLE_SERVER_SANDBOX_GROUPS`, as a whole number of at least 1. The deploy of one more is refused: see [Limits](#limits-on-sandboxes). The server does not start with another value. | No limit on the number. |
+| `SHIPELLE_SERVER_SANDBOX_MAX_CPU` | The most cpu of one sandbox, in cores as in `deploy/app.toml`, such as `4`. The deploy of a larger one is refused. The server does not start with a value that is not a number above 0. | No limit but Azure's. |
+| `SHIPELLE_SERVER_SANDBOX_MAX_MEMORY` | The most memory of one sandbox, in Gi as in `deploy/app.toml`, such as `8Gi`. The deploy of a larger one is refused. The server does not start with a value that is not a size above 0 in Gi. | No limit but Azure's. |
 | `SHIPELLE_SERVER_SANDBOX_URL` | Endpoint of the sandbox data plane, for every group. | `https://management.<region>.azuredevcompute.io`, with the region of each group. |
 | `SHIPELLE_SERVER_DATA_APP` | Name of the data service app. | The `shipelle data` commands say that no data service is configured. |
 | `SHIPELLE_SERVER_DATA_AUDIENCE` | Entra audience of the data service. | `api://<tenant>/<SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX><SHIPELLE_SERVER_DATA_APP>`. |
@@ -163,6 +166,17 @@ With `SHIPELLE_SERVER_SANDBOX_GROUPS` set, `shipelle apps` and the Apps page lis
 - **Changing the first group.** Shipelle looks for its sandboxes only in the first group. Destroy them before you put another group first.
 - **A group that cannot be read.** The apps are still shown. `shipelle apps` and the Apps page name the group and the reason, and the server logs it as `sandboxes.list`. When only the disk images cannot be read, the sandboxes are listed without their image, and the server logs `sandboxes.images`.
 - The sandboxes are kept in memory only. After a restart the Apps page says that they have not been read, until the first collect.
+
+### Limits on sandboxes
+
+`SHIPELLE_SERVER_SANDBOX_MAX_COUNT`, `SHIPELLE_SERVER_SANDBOX_MAX_CPU` and `SHIPELLE_SERVER_SANDBOX_MAX_MEMORY` limit how many sandboxes the first group has and how large each may be. Each works without the others. A deploy above a limit is refused with 409, names the setting, and leaves no sandbox and no disk image.
+
+- **What counts.** Every sandbox in the first group, also one that is stopped or suspended, because it can be started again, and one that shipelle did not make. The other groups are not counted.
+- **An app that already runs as a sandbox** can be deployed again when the number is reached, because its new sandbox takes the place of the old one. Both run for a short time, until the new one is running and the old one is removed, so for that time the group has one more than the number for each such deploy. While both are there, both count for the deploy of another app.
+- **Size.** The limits are compared with `cpu` and `memory` in `deploy/app.toml`, or with the default where they are not given: 0.5 cores, and 2Gi for each core. They also hold when an app is deployed again.
+- **Two deploys at once.** The server counts before it builds the disk image, and again just before it makes the sandbox. When another app took the last place meanwhile, the deploy is refused then, and its disk image is removed.
+- **A group that cannot be read.** With a limit on the number, no sandbox is made while the server cannot count.
+- **What they do not limit.** They hold only for what shipelle deploys, and not for a sandbox that is made in Azure directly. They remove and stop nothing that is there, also when you lower them. They are not a limit on money: shipelle reads no price and no budget.
 
 ### The agent key
 

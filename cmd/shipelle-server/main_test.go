@@ -50,6 +50,19 @@ func TestRunNamesOnlyTheMissingSettings(t *testing.T) {
 	}
 }
 
+func TestRunRefusesToStartWithASandboxLimitThatIsNotValid(t *testing.T) {
+	for _, name := range []string{server.SandboxMaxCountSetting, server.SandboxMaxCPUSetting, server.SandboxMaxMemorySetting} {
+		set := map[string]string{name: "0"}
+		for _, required := range server.RequiredSettings() {
+			set[required] = "x"
+		}
+		var stderr strings.Builder
+		if code := run(func(k string) string { return set[k] }, &stderr); code != 2 || !strings.Contains(stderr.String(), name) {
+			t.Errorf("%s: exit %d, %s", name, code, stderr.String())
+		}
+	}
+}
+
 func startLog(t *testing.T, people string) string {
 	t.Helper()
 	set := map[string]string{"SHIPELLE_SERVER_DEPLOYERS": people}
