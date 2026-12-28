@@ -77,6 +77,8 @@ type Reader struct {
 	Tokens auth.TokenSource
 	HTTP   *http.Client
 
+	Creating sync.Mutex
+
 	mu   sync.Mutex
 	last map[string][]Sandbox
 }

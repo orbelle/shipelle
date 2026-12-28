@@ -59,6 +59,7 @@ type Config struct {
 	AppIdentities          string
 	SandboxGroups          []sandboxes.Group
 	SandboxURL             string
+	SandboxLimits          SandboxLimits
 }
 
 const (
@@ -152,6 +153,9 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if c.SandboxGroups, err = sandboxes.ParseGroups(getenv(sandboxes.Setting)); err != nil {
+		return Config{}, err
+	}
+	if c.SandboxLimits, err = parseSandboxLimits(getenv); err != nil {
 		return Config{}, err
 	}
 	c.SandboxURL = strings.TrimRight(strings.TrimSpace(getenv("SHIPELLE_SERVER_SANDBOX_URL")), "/")

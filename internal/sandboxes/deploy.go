@@ -80,8 +80,10 @@ func (r *Reader) Known(app string) (boxes []Sandbox, read bool) {
 	return boxes, read
 }
 
+func (r *Reader) InHome(ctx context.Context) ([]Sandbox, error) { return r.group(ctx, r.Home()) }
+
 func (r *Reader) Of(ctx context.Context, app string) ([]Sandbox, error) {
-	list, err := r.group(ctx, r.Home())
+	list, err := r.InHome(ctx)
 	var out []Sandbox
 	for _, s := range list {
 		if r.made(s.Labels, app) {

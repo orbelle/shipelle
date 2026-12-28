@@ -45,7 +45,7 @@ suspend_after = "30m"
 - **Tags** are labels of the sandbox. A tag may not start with `shipelle-`: shipelle finds its own sandboxes by the labels `shipelle-env`, `shipelle-app` and `shipelle-revision`.
 - **What works on it.** `shipelle status`, `exec` with a command, `stop`, `start` and `destroy`, and the dashboard's Stop and Start. `shipelle logs`, a shell, `scale`, `restart`, `db attach` and the other commands for what a sandbox does not have are refused with the reason (see `shipelle help apps`).
 - **Changing the type.** An app is one or the other. A deploy that would change its type is refused until `shipelle destroy <app>` has removed it, which also removes its secrets.
-- The operator names the group in `SHIPELLE_SERVER_SANDBOX_GROUPS` and gives the server the rights for it. Without a group the deploy is refused and names that setting.
+- The operator names the group in `SHIPELLE_SERVER_SANDBOX_GROUPS` and gives the server the rights for it. Without a group the deploy is refused and names that setting. The operator can also limit the number of sandboxes and the cpu and memory of one: a deploy above a limit is refused and names the setting.
 
 ## Volumes, as fly [[mounts]]
 

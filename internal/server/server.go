@@ -55,6 +55,7 @@ type Server struct {
 	Images        ImageCheck
 	AppIdentities map[string]string
 	Sandboxes     *sandboxes.Reader
+	SandboxLimits SandboxLimits
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
