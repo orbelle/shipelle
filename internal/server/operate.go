@@ -284,12 +284,14 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		return destroyResult{}, err
 	}
 	var existing deployedApp
-	private := s.Entra.configured() && s.ARM.Get(ctx, appPath(app), appsAPI, &existing) == nil && existing.private()
+	readErr := s.ARM.Get(ctx, appPath(app), appsAPI, &existing)
+	private := s.Entra.configured() && readErr == nil && existing.private()
 	status, err := s.ARM.Do(ctx, http.MethodDelete, appPath(app), appsAPI, nil, nil)
 	gone := errors.Is(err, arm.ErrNotFound)
 	if err != nil && !gone {
 		return destroyResult{}, err
 	}
+	absent := gone || status == http.StatusNoContent && errors.Is(readErr, arm.ErrNotFound)
 	boxes := []string{}
 	if gone || status == http.StatusNoContent {
 		var berr error
@@ -312,8 +314,8 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		beforeVolumes()
 	}
 	vols, volsLeft, verr := s.dropAppVolumes(ctx, app)
-	if gone && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && rerr == nil && len(revoked) == 0 && terr == nil && len(vols) == 0 && verr == nil {
-		return destroyResult{}, err
+	if absent && len(boxes) == 0 && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && rerr == nil && len(revoked) == 0 && terr == nil && merr == nil && len(vols) == 0 && verr == nil {
+		return destroyResult{}, arm.ErrNotFound
 	}
 	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes)
 	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols}

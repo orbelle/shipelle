@@ -78,3 +78,13 @@ func TestScaleAndCreateWaitForTheServer(t *testing.T) {
 		}
 	}
 }
+
+func TestDestroyOfAnAppThatIsNotFound(t *testing.T) {
+	d := operateServer(t, 404, `{"error":"app web not found in env dev"}`)
+	for _, args := range [][]string{{"destroy", "web", "--confirm", "web"}, {"destroy", "web", "--confirm", "web", "--json"}} {
+		code, out, errOut := runCmd(d, args...)
+		if code != 1 || out != "" || !strings.Contains(errOut, "app web not found in env") {
+			t.Errorf("%v: %d %q %q", args, code, out, errOut)
+		}
+	}
+}
