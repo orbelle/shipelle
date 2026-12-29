@@ -132,13 +132,15 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 	revision, previous := req.revision, ""
 	var box sandboxes.Sandbox
 	var disk sandboxes.DiskImage
+	var building *openPost
 	if revision != "" {
 		for _, d := range images {
 			if d.Labels[sandboxes.RevisionLabel] == revision {
 				disk = d
 			}
 		}
-		if disk.ID == "" {
+		if building = s.posts.get(imagePost, revision); disk.ID == "" && building == nil {
+			s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "type", appconfig.TypeSandbox, "revision", revision, "error", "no such deploy is under way: a disk image that Azure lists for it later is left, until the next deploy or destroy of the app")
 			fail(w, http.StatusConflict, "no deploy "+revision+" of "+app+" is under way: run shipelle deploy again")
 			return
 		}
@@ -220,13 +222,10 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		image = registry + "/" + repo + "@" + digest
 		revision = app + "--" + revisionSuffix(time.Now())
 		s.audit("app.deploy.build", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision)
-		if disk, err = s.Sandboxes.BuildImage(ctx, image, identity, s.Sandboxes.Labels(app, revision)); err == nil && disk.ID == "" {
-			err = errors.New("Azure gave the disk image no id")
-		}
-		if err != nil {
-			s.sandboxFailed(ctx, w, caller, app, revision, "", "", fmt.Errorf("building its disk image: %w", err))
-			return
-		}
+		building = s.postOnce(ctx, imagePost, app, revision, req.timeout, func(ctx context.Context) (string, error) {
+			d, err := s.Sandboxes.BuildImage(ctx, image, identity, s.Sandboxes.Labels(app, revision))
+			return d.ID, err
+		})
 	}
 
 	started = true
@@ -244,8 +243,19 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		s.sandboxFailed(ctx, w, caller, app, revision, box.ID, disk.ID, err)
 	}
 
-	if err := waitUntil(until, func() (bool, string, error) { return s.imageReady(ctx, disk.ID) }); err != nil {
-		unfinished(fmt.Errorf("its disk image: %w", err))
+	if disk.ID == "" {
+		disk.ID, err = building.wait(until)
+	}
+	if err == nil {
+		err = waitUntil(until, func() (bool, string, error) { return s.imageReady(ctx, disk.ID) })
+	}
+	if errors.Is(err, errNotYet) {
+		err = fmt.Errorf("the build of its disk image took longer than --timeout, so give shipelle deploy a longer --timeout: %w", err)
+	} else if err != nil {
+		err = fmt.Errorf("building its disk image: %w", err)
+	}
+	if err != nil {
+		unfinished(err)
 		return
 	}
 	if box.ID == "" {
@@ -254,13 +264,13 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 			labels[k] = v
 		}
 		cpu, memory := sandboxSize(req.cfg)
-		box, err = s.createSandbox(ctx, app, revision, sandboxes.New{
-			DiskImage: disk.ID, PullIdentity: identity, CPU: cpu, Memory: memory, Labels: labels,
-			Environment: sandboxEnvironment(req.cfg.Vars, set), SuspendAfter: req.cfg.SuspendAfter(),
-		})
-		if err == nil && box.ID == "" {
-			err = errors.New("Azure gave the sandbox no id")
-		}
+		box.ID, err = s.postOnce(ctx, sandboxPost, app, revision, req.timeout, func(ctx context.Context) (string, error) {
+			made, err := s.createSandbox(ctx, app, revision, sandboxes.New{
+				DiskImage: disk.ID, PullIdentity: identity, CPU: cpu, Memory: memory, Labels: labels,
+				Environment: sandboxEnvironment(req.cfg.Vars, set), SuspendAfter: req.cfg.SuspendAfter(),
+			})
+			return made.ID, err
+		}).wait(until)
 		if err != nil {
 			unfinished(fmt.Errorf("creating it: %w", hidden(err)))
 			return
@@ -346,34 +356,31 @@ func (s *Server) sandboxFailed(ctx context.Context, w http.ResponseWriter, calle
 }
 
 func (s *Server) dropRevision(ctx context.Context, app, revision, boxID, imageID string) string {
-	boxes, err := s.sandboxesOf(ctx, app)
-	images, ierr := s.Sandboxes.ImagesOf(ctx, app)
-	err = errors.Join(err, ierr)
-	ids, diskIDs, kept := map[string]bool{}, map[string]bool{}, ""
+	ids, diskIDs := map[string]bool{}, map[string]bool{}
 	if boxID != "" {
 		ids[boxID] = true
 	}
 	if imageID != "" {
 		diskIDs[imageID] = true
 	}
-	for _, b := range boxes {
-		if rev := b.Labels[sandboxes.RevisionLabel]; rev == revision {
-			ids[b.ID] = true
-		} else if rev > kept {
-			kept = rev
-		}
+	madeImage, imageOpen := s.posts.drop(imagePost, revision)
+	if madeImage != "" {
+		diskIDs[madeImage] = true
 	}
-	for _, d := range images {
-		if d.Labels[sandboxes.RevisionLabel] == revision {
-			diskIDs[d.ID] = true
-		}
+	madeBox, boxOpen := s.posts.drop(sandboxPost, revision)
+	if madeBox != "" {
+		ids[madeBox] = true
 	}
+	kept, err := s.removeRevision(ctx, app, revision, ids, diskIDs)
 	msg := revision + " is removed"
-	if err = errors.Join(err, s.removeSandboxes(ctx, ids, diskIDs)); err != nil {
+	if err != nil {
 		msg = revision + " is not all removed: " + err.Error()
 	}
 	if kept != "" {
 		msg += ", and sandbox " + kept + " stays"
+	}
+	if imageOpen || boxOpen {
+		msg += "; Azure has not answered the last request for it, and the shipelle server removes what still comes of that"
 	}
 	return msg
 }

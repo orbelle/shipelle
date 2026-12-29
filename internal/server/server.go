@@ -56,6 +56,7 @@ type Server struct {
 	AppIdentities map[string]string
 	Sandboxes     *sandboxes.Reader
 	SandboxLimits SandboxLimits
+	posts         *openPosts
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -83,6 +84,9 @@ func checkNames(app, name string) string {
 }
 
 func (s *Server) Handler() http.Handler {
+	if s.posts == nil {
+		s.posts = &openPosts{all: map[postKey]*openPost{}}
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "env": s.Env, "version": s.Version})

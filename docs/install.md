@@ -345,4 +345,5 @@ To go back, release the tag of the version before, or, when your code updates th
 | `shipelle destroy` or a deploy leaves a snapshot in the sandbox group, and the server logs `sandboxes.snapshots` | The role Sandbox deployer lacks the data actions for `snapshots`. Add them, and remove the snapshot by hand |
 | `shipelle logs` says it cannot show what a sandbox printed | Azure does not document how to read it. Let the program write to a file as well, and read that with `shipelle exec <app> -- cat <file>` |
 | The deploy of a sandbox fails while its disk image is built | The first sandbox group does not carry the pull identity, or that identity lacks AcrPull on the registry |
+| The server logs `app.deploy.late` with an error | A deploy of a sandbox failed or the server stopped while Azure still worked on a request. The disk image or sandbox with the revision in the log may be left. The next deploy of the app that succeeds, or its destroy, removes it |
 | The dashboard is off | The log line `dashboard off` gives the reason, usually the client secret |

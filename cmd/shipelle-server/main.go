@@ -136,6 +136,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 	go s.KeepSignInSecret(ctx, server.SecretKeepEvery)
 	go func() {
 		<-ctx.Done()
+		s.LogOpenPosts()
 		shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shut)

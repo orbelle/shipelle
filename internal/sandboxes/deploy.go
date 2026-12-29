@@ -123,7 +123,7 @@ func (r *Reader) images(ctx context.Context, keep func(DiskImage) bool) ([]DiskI
 
 func (r *Reader) BuildImage(ctx context.Context, image, pullIdentity string, labels map[string]string) (DiskImage, error) {
 	var out DiskImage
-	_, err := r.client().Do(ctx, http.MethodPost, r.path("diskimages", ""), DeployAPIVersion, map[string]any{
+	_, err := r.untimed().Do(ctx, http.MethodPost, r.path("diskimages", ""), DeployAPIVersion, map[string]any{
 		"labels": labels,
 		"source": map[string]any{
 			"kind":           "registry",
@@ -145,7 +145,7 @@ func (r *Reader) Create(ctx context.Context, n New) (Sandbox, error) {
 		suspend = map[string]any{"enabled": true, "interval": int(n.SuspendAfter.Seconds())}
 	}
 	var out Sandbox
-	_, err := r.client().Do(ctx, http.MethodPost, r.path("sandboxes", ""), DeployAPIVersion, map[string]any{
+	_, err := r.untimed().Do(ctx, http.MethodPost, r.path("sandboxes", ""), DeployAPIVersion, map[string]any{
 		"labels":           n.Labels,
 		"environment":      n.Environment,
 		"sourcesRef":       map[string]any{"diskImage": map[string]any{"id": n.DiskImage, "isPublic": false}},
