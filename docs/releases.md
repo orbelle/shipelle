@@ -4,6 +4,33 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+## v0.8.1
+
+The deploy of a sandbox with a large image now works when Azure takes longer than 30 seconds to answer the request for its disk image. It failed before. Update if you deploy sandboxes; for every other install nothing changes.
+
+### Settings
+
+- New: no setting.
+- Changed: no setting. The deploy of a sandbox changed:
+  - Before, `shipelle deploy` of a sandbox failed when Azure held the request that builds the disk image open for more than 30 seconds, as it can for a large image. The error was `building its disk image: Post "<address>": context deadline exceeded (Client.Timeout exceeded while awaiting headers)`, and a longer `--timeout` did not help. The request that creates the sandbox had the same limit, and its error began with `creating it:`.
+  - Now the deploy waits for both up to `--timeout`, which is 10 minutes unless you give another. For a large image give a longer one, such as `--timeout 30m`. When the build takes longer than that, the deploy fails and the error says to give a longer `--timeout`.
+  - When Azure still makes the disk image or the sandbox after the deploy failed, the server now removes it. The new log line `app.deploy.late` says so. With an error, it names what may be left until the next deploy of the app that succeeds, or its destroy. The server also logs it when it stops while Azure works on such a request.
+- Removed: no setting.
+
+The server alone has to be updated for this. A CLI of v0.7.0 or v0.8.0 works with it as it is. In the CLI of v0.8.1 only the text of `shipelle help deploy` is new.
+
+This has been tested only against a stand-in for Azure, and not yet against a real sandbox group.
+
+### Rights and resources
+
+Nothing to add or change.
+
+### Going back to v0.8.0
+
+- The deploy of a sandbox with a large image fails there again, when Azure takes longer than 30 seconds to answer. A longer `--timeout` does not help.
+- What Azure still makes after a deploy failed is not removed at once there, and no log line `app.deploy.late` names it. The next deploy of the app that succeeds, or its destroy, removes it.
+- Nothing else changes. Sandboxes that v0.8.1 deployed keep running, and v0.8.0 works on them as before. No app, sandbox, secret or other data is lost by going back.
+
 ## v0.8.0
 
 You can now limit the number and the size of the sandboxes that shipelle deploys, so set the limits you want. Nothing is limited until you do. For every install, `shipelle destroy` of an app that is gone can now answer that the app is not found where it said before that it was destroyed, so check the scripts that read that answer.
