@@ -43,6 +43,7 @@ type Server struct {
 	Then      map[string][]string
 	Async     map[string]string
 	Busy      map[string]bool
+	Merge     bool
 	ops       int
 	Logs      func(query string) (int, string)
 	Requests  []Request
@@ -56,7 +57,7 @@ func New(t *testing.T) *Server {
 }
 
 func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
-	req := Request{Method: r.Method, Path: r.URL.Path, Auth: r.Header.Get("Authorization")}
+	req := Request{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Auth: r.Header.Get("Authorization")}
 	if strings.HasPrefix(r.URL.Path, "/v1/workspaces/") {
 		var body struct {
 			Query string `json:"query"`
@@ -127,6 +128,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write(raw)
 		return
+	case r.Method == http.MethodPatch && ok && s.Merge:
+		var held, patch map[string]any
+		_ = json.Unmarshal([]byte(body), &held)
+		_ = json.Unmarshal(raw, &patch)
+		merged, _ := json.Marshal(merge(held, patch))
+		s.ARM[r.URL.Path] = string(merged)
+		_, _ = w.Write(merged)
+		return
 	case r.Method == http.MethodPatch && ok:
 		w.WriteHeader(http.StatusAccepted)
 		return
@@ -141,6 +150,20 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = w.Write([]byte(body))
+}
+
+func merge(held, patch map[string]any) map[string]any {
+	if held == nil {
+		held = map[string]any{}
+	}
+	for k, v := range patch {
+		if part, ok := v.(map[string]any); ok {
+			old, _ := held[k].(map[string]any)
+			v = merge(old, part)
+		}
+		held[k] = v
+	}
+	return held
 }
 
 func (s *Server) record(r Request) {

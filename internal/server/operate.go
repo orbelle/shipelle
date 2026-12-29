@@ -301,10 +301,11 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		gone = gone && len(boxes) == 0
 	}
 	if private {
-		if err := s.dropCallback(ctx, app, existing.environment()); err != nil {
+		if err := s.dropCallback(ctx, app, existing.environment(), addedHosts(existing.customDomains())); err != nil {
 			s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "sign-in callback removal", "error", err.Error())
 		}
 	}
+	certProblems := s.dropAppCerts(ctx, app, existing)
 	removed, left, serr := s.dropAppSecrets(ctx, app)
 	repo, rerr := s.removeRepository(ctx, caller, app)
 	revoked, terr := s.revokeAppTokens(ctx, app)
@@ -319,7 +320,10 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	}
 	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes)
 	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols}
-	var problems []string
+	problems := certProblems
+	for _, p := range certProblems {
+		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "certificate removal", "error", p)
+	}
 	if serr != nil {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "secrets removal", "secretsLeft", left, "error", serr.Error())
 		problems = append(problems, "its secrets "+strings.Join(left, ", ")+" are not removed ("+serr.Error()+")")

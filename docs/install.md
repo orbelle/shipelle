@@ -51,6 +51,7 @@ Leave out what you do not want. The server starts without it and refuses only th
 | `shipelle db`, and a dashboard cache that survives restarts | Postgres flexible server | Version 16 or later; 17 is what shipelle is tested on. Entra sign-in on, password sign-in off, private access through the delegated subnet, a private DNS zone linked to the network whose name ends in `.postgres.database.azure.com`, and the server's identity as an Entra administrator, by its principal (object) id. Shipelle makes the databases and roles, its own cache database included |
 | `shipelle storage` and `shipelle volumes` | Storage account, StorageV2 | Any redundancy. Reachable from the Container Apps environment and by whoever holds a bucket's key, shared key access on, public blob access off, TLS 1.2, and soft delete for blobs, containers and shares. Shared keys are needed because Azure Files mounts and bucket keys depend on them |
 | Private apps, which is the default access for an app | Entra application | See [Entra](#4-entra) |
+| An app's own domain, with `shipelle certs` | None to create | The role App certificates in [Rights](#3-the-servers-rights), and an environment that is reachable from the internet. Azure makes and renews the certificate |
 | `<app>.<domain>` addresses | Wildcard certificate on the Container Apps environment | See [DNS and certificate](#6-dns-and-certificate) |
 | Sandboxes shown beside the apps | Azure sandbox groups (`Microsoft.App/sandboxGroups`) | In the resource group of the environment. Shipelle shows the sandboxes in them |
 | Apps with `type = "sandbox"` | The first of those sandbox groups | The pull identity assigned to it as a user-assigned identity. Shipelle makes the disk images and sandboxes in it |
@@ -72,6 +73,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 | Registry token issuer (custom, below) | The registry | `shipelle auth docker`, deploy tokens, and removing images with `shipelle images prune` and `shipelle destroy` |
 | Storage Account Contributor | The storage account | Buckets and volumes |
 | Environment storage (custom, below) | The Container Apps environment | Mounting volumes |
+| App certificates (custom, below) | The Container Apps environment | `shipelle certs`: a certificate for an app's own domain |
 | Container Apps Jobs Operator | Each test job | `shipelle test` |
 | Managed Identity Operator | Each identity in `SHIPELLE_SERVER_APP_IDENTITIES` | Letting an app run as an identity you allow |
 | Sandbox reader (custom, below) | Each sandbox group in `SHIPELLE_SERVER_SANDBOX_GROUPS` | Showing its sandboxes |
@@ -80,7 +82,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 
 Assign to the **pull** identity: AcrPull on the registry, and nothing else.
 
-The custom roles exist so the server gets no broader built-in one. These two have only actions, with no data actions:
+The custom roles exist so the server gets no broader built-in one. These three have only actions, with no data actions:
 
 ```
 Registry token issuer
@@ -100,6 +102,12 @@ Environment storage
   Microsoft.App/managedEnvironments/storages/read
   Microsoft.App/managedEnvironments/storages/write
   Microsoft.App/managedEnvironments/storages/delete
+
+App certificates
+  Microsoft.App/managedEnvironments/read
+  Microsoft.App/managedEnvironments/managedCertificates/read
+  Microsoft.App/managedEnvironments/managedCertificates/write
+  Microsoft.App/managedEnvironments/managedCertificates/delete
 ```
 
 Sandbox reader has no actions and one data action:
@@ -337,6 +345,8 @@ To go back, release the tag of the version before, or, when your code updates th
 | `shipelle deploy` says the server names no registry pulled with an identity | The server app has no registry entry. See [The server](#8-the-server) |
 | A private app's sign-in fails with a consent message | Step 3 of [Entra](#4-entra) |
 | An app's address does not bind | The `*` TXT record is missing |
+| `shipelle certs add` says there is no access to `managedCertificates` | The server's identity lacks the role App certificates on the Container Apps environment. See [Rights](#3-the-servers-rights) |
+| `shipelle certs add` says Azure made no certificate | The app was stopped, or a CAA record of the domain does not allow `digicert.com`. Correct it and run the command again |
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
 | A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |
 | `shipelle apps` says a sandbox group could not be read | The server's identity lacks the role Sandbox reader on that group, or `SHIPELLE_SERVER_SANDBOX_GROUPS` gives the wrong region or name. See [Rights](#3-the-servers-rights) |

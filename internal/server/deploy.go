@@ -383,7 +383,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		fail(w, http.StatusBadGateway, msg)
 	}
 	if private && !opening {
-		if err := s.enableSignIn(r.Context(), app, envID, ad); err != nil {
+		if err := s.enableSignIn(r.Context(), app, envID, ad, addedHosts(existing.customDomains())); err != nil {
 			signInFail(err)
 			return
 		}
@@ -415,7 +415,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 			signInFail(err)
 			return
 		}
-		if err := s.enableSignIn(r.Context(), app, envID, ad); err != nil {
+		if err := s.enableSignIn(r.Context(), app, envID, ad, addedHosts(existing.customDomains())); err != nil {
 			signInFail(err)
 			return
 		}
@@ -428,7 +428,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 			return
 		}
 	case wasPrivate && !private:
-		if err := s.disableSignIn(r.Context(), app, envID); err != nil {
+		if err := s.disableSignIn(r.Context(), app, envID, addedHosts(existing.customDomains())); err != nil {
 			s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "access", access, "step", "sign-in removal", "error", err.Error())
 			fail(w, http.StatusBadGateway, fmt.Sprintf("app %s is deployed %s, but shipelle deploy could not remove its Entra sign-in: %v", app, access, err))
 			return

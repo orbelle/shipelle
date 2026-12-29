@@ -106,6 +106,8 @@ var routeRules = []routeRule{
 	{pattern: "POST /v1/tests/{test}/start", leavesApp: "starts a configured test job, no app"},
 	{pattern: "GET /v1/tests/{test}/runs/{execution}", leavesApp: reads},
 	{pattern: "POST /v1/release", leavesApp: "changes only the server's own app, by design"},
+	{pattern: "POST /v1/apps/{app}/certs/{domain}", refuses: []routeCall{{"/v1/apps/theirs/certs/www.example.net", ""}}},
+	{pattern: "DELETE /v1/apps/{app}/certs/{domain}", refuses: []routeCall{{"/v1/apps/theirs/certs/www.example.net", ""}}},
 	{pattern: "POST /v1/domains/sync", skips: []routeCall{{"/v1/domains/sync", ""}}},
 	{pattern: "POST /v1/checks/login", leavesApp: "checks the sign-in, no app"},
 	{pattern: "GET /download/{$}", leavesApp: reads},

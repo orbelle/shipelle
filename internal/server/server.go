@@ -159,6 +159,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/tests/{test}/start", s.deployer(s.startTest))
 	mux.HandleFunc("GET /v1/tests/{test}/runs/{execution}", s.reader(s.testRun))
 	mux.HandleFunc("POST /v1/release", s.kicks("api:release", s.admin(slow(s.release))))
+	mux.HandleFunc("POST /v1/apps/{app}/certs/{domain}", s.kicks("api:certs.add", s.deployer(slow(s.certRoute("certs.add", s.addCert)))))
+	mux.HandleFunc("DELETE /v1/apps/{app}/certs/{domain}", s.kicks("api:certs.remove", s.deployer(slow(s.certRoute("certs.remove", s.removeCert)))))
 	mux.HandleFunc("POST /v1/domains/sync", s.deployer(s.syncDomains))
 	mux.HandleFunc("POST /v1/checks/login", s.reader(s.checkLogin))
 	mux.HandleFunc("GET /download/{$}", s.downloadIndex)

@@ -73,6 +73,7 @@ func commands() []command {
 		{name: "start", topic: "apps", summary: "Start a stopped app", run: appAction("start", "started")},
 		{name: "destroy", topic: "apps", summary: "Delete an app (needs its name to confirm)", run: destroyApp},
 		{name: "exec", topic: "apps", summary: "Open a shell in a running replica, or run one command with -- (through the shipelle server)", run: execApp},
+		{name: "certs", topic: "apps", subs: []string{"add", "remove"}, summary: "Give an app a domain of its own with a certificate, or take it off again (as fly certs); prints the DNS records to make while they are missing", run: certsCmd},
 		{name: "domains", topic: "server", subs: []string{"sync"}, summary: "Bind <app>.<domain> on every public or private app with the current wildcard certificate (domains sync)", run: domains},
 		{name: "release", topic: "server", summary: "Release the shipelle server: it runs image shipelle:<tag> (through the shipelle server)", run: releaseCmd},
 		{name: "check", topic: "server", subs: []string{"login"}, summary: "Check the shipelle server's Clerk sign-in is ready (check login; headless, signs nobody in)", run: checkCmd},
