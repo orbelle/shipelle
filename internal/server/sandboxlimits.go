@@ -118,6 +118,9 @@ func (s *Server) createSandbox(ctx context.Context, app, revision string, n sand
 	if s.SandboxLimits.Count > 0 {
 		s.Sandboxes.Creating.Lock()
 		defer s.Sandboxes.Creating.Unlock()
+		if !s.posts.wanted(sandboxPost, revision) {
+			return sandboxes.Sandbox{}, errors.New("the deploy failed before the sandbox was made")
+		}
 		if made, err := s.sandboxRoom(ctx, app, revision); err != nil || made.ID != "" {
 			return made, err
 		}

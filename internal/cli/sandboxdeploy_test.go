@@ -95,3 +95,11 @@ func TestConfigShowsASandbox(t *testing.T) {
 		t.Fatalf("%d %q %q", code, out, errOut)
 	}
 }
+
+func TestHelpSaysThatALargeImageNeedsALongerTimeout(t *testing.T) {
+	_, help, _ := runShipelle("help", "deploy")
+	_, section, _ := strings.Cut(help, "Sandboxes: the same image as an Azure sandbox")
+	if !strings.Contains(section, "A large image takes longer to build, and `--timeout` (default 10m) has to allow for it") {
+		t.Error("shipelle help deploy does not say that --timeout has to allow for a large image")
+	}
+}

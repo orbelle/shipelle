@@ -50,10 +50,13 @@ type fakeSandboxGroup struct {
 	power   []string
 	ran     string
 	slow    time.Duration
+	hold    map[string]chan struct{}
+	listEnd bool
+	open    map[string]bool
 }
 
 func newFakeSandboxGroup(t *testing.T) *fakeSandboxGroup {
-	f := &fakeSandboxGroup{t: t, items: map[string]map[string]any{}, bodies: map[string][]map[string]any{}, image: []string{"Ready"}, state: []string{"Running"}, refuse: map[string]int{}}
+	f := &fakeSandboxGroup{t: t, items: map[string]map[string]any{}, bodies: map[string][]map[string]any{}, image: []string{"Ready"}, state: []string{"Running"}, refuse: map[string]int{}, hold: map[string]chan struct{}{}, open: map[string]bool{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
@@ -130,20 +133,34 @@ func (f *fakeSandboxGroup) serve(w http.ResponseWriter, r *http.Request) {
 		if src, ok := raw["sourcesRef"].(map[string]any); ok {
 			it["disk"] = src["diskImage"].(map[string]any)["id"]
 		}
-		f.items[p+"/"+id] = it
+		if hold := f.hold[kind]; hold != nil {
+			if !f.listEnd {
+				f.items[p+"/"+id] = it
+			}
+			f.open[p+"/"+id] = true
+			f.mu.Unlock()
+			<-hold
+			f.mu.Lock()
+			delete(f.open, p+"/"+id)
+		}
+		if f.hold[kind] == nil || f.listEnd {
+			f.items[p+"/"+id] = it
+		}
 		w.WriteHeader(201)
 		_ = json.NewEncoder(w).Encode(it)
 	case f.items[p] == nil:
 		w.WriteHeader(404)
 	case r.Method == "GET":
 		if kind == "diskimages" {
-			state := next(&f.image)
-			msg := ""
+			state, msg := "Building", ""
+			if !f.open[p] {
+				state = next(&f.image)
+			}
 			if state == "Failed" {
 				msg = "no such platform"
 			}
 			f.items[p]["status"] = map[string]any{"state": state, "errorMessage": msg}
-		} else {
+		} else if !f.open[p] {
 			f.items[p]["state"] = next(&f.state)
 		}
 		_ = json.NewEncoder(w).Encode(f.items[p])
