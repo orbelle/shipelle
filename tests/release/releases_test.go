@@ -368,6 +368,58 @@ func TestV080SaysWhatChangedSinceV070(t *testing.T) {
 	}
 }
 
+func TestV081SaysWhatChangedSinceV080(t *testing.T) {
+	body := versionSections(t)["v0.8.1"]
+	first, rest, ok := strings.Cut(body, "\n### Settings\n")
+	if !ok {
+		t.Fatalf("v0.8.1 does not say which settings change: %q", body)
+	}
+	settings, rest, ok := strings.Cut(rest, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatalf("v0.8.1 does not say which rights and resources change: %q", body)
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.8.0\n")
+	if !ok {
+		t.Fatalf("v0.8.1 does not say what going back to v0.8.0 loses: %q", body)
+	}
+	if strings.TrimSpace(rights) != "Nothing to add or change." {
+		t.Errorf("the rights and resources of v0.8.1 are %q", rights)
+	}
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the start of v0.8.1", first, []string{
+			"The deploy of a sandbox with a large image now works when Azure takes longer than 30 seconds to answer the request for its disk image.",
+		}},
+		{"the settings of v0.8.1", settings, []string{
+			"- New: no setting.\n",
+			"- Changed: no setting. ",
+			"- Removed: no setting.\n",
+			"`shipelle deploy` of a sandbox failed when Azure held the request that builds the disk image open for more than 30 seconds",
+			"`building its disk image: Post \"<address>\": context deadline exceeded (Client.Timeout exceeded while awaiting headers)`",
+			"The request that creates the sandbox had the same limit, and its error began with `creating it:`.",
+			"Now the deploy waits for both up to `--timeout`, which is 10 minutes unless you give another.",
+			"When Azure still makes the disk image or the sandbox after the deploy failed, the server now removes it.",
+			"The new log line `app.deploy.late` says so.",
+			"The server alone has to be updated for this. A CLI of v0.7.0 or v0.8.0 works with it as it is.",
+			"In the CLI of v0.8.1 only the text of `shipelle help deploy` is new.",
+			"This has been tested only against a stand-in for Azure, and not yet against a real sandbox group.",
+		}},
+		{"going back to v0.8.0", back, []string{
+			"- The deploy of a sandbox with a large image fails there again",
+			"- What Azure still makes after a deploy failed is not removed at once there",
+			"- Nothing else changes.",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+}
+
 func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	for _, path := range []string{"docs/install.md", "docs/SPEC.md"} {
 		doc := readDoc(t, path)
