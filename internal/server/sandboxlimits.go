@@ -96,7 +96,7 @@ func (s *Server) sandboxRoom(ctx context.Context, app, revision string) (made sa
 	group := s.Sandboxes.Home().Name
 	list, err := s.Sandboxes.InHome(ctx)
 	if err != nil {
-		return made, fmt.Errorf("%s=%d limits the sandboxes in group %s, and they could not be counted: %w", SandboxMaxCountSetting, limit, group, hidden(err))
+		return made, fmt.Errorf("%s=%d limits the sandboxes in group %s, and they could not be counted: %w", SandboxMaxCountSetting, limit, group, hidden(ctx, err))
 	}
 	replaces := false
 	for _, b := range list {

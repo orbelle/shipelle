@@ -120,7 +120,7 @@ func (s *Server) dropLate(ctx context.Context, key postKey, p *openPost) {
 	_, err := s.removeRevision(ctx, p.app, key.revision, ids, diskIDs)
 	fields := []any{"app", p.app, "type", appconfig.TypeSandbox, "revision", key.revision, "late", key.kind}
 	if err = errors.Join(p.err, err); err != nil {
-		s.Log.Error("app.deploy.late", append(fields, "error", "what Azure made of it after the deploy failed may be left, until the next deploy or destroy of the app: "+hidden(err).Error())...)
+		s.Log.Error("app.deploy.late", append(fields, "error", "what Azure made of it after the deploy failed may be left, until the next deploy or destroy of the app: "+err.Error())...)
 		return
 	}
 	s.Log.Info("app.deploy.late", append(fields, "removed", true)...)
@@ -156,5 +156,5 @@ func (s *Server) removeRevision(ctx context.Context, app, revision string, ids, 
 			diskIDs[d.ID] = true
 		}
 	}
-	return kept, errors.Join(err, ierr, s.removeSandboxes(ctx, ids, diskIDs))
+	return kept, errors.Join(err, shown(ctx, ierr), s.removeSandboxes(ctx, ids, diskIDs))
 }

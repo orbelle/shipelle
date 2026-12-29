@@ -96,6 +96,15 @@ func TestConfigShowsASandbox(t *testing.T) {
 	}
 }
 
+func TestHelpSaysWhatASuspendKeeps(t *testing.T) {
+	_, help, _ := runShipelle("help", "deploy")
+	_, suspending, _ := strings.Cut(help, "**Suspending.**")
+	suspending, _, _ = strings.Cut(suspending, "**The deploy.**")
+	if !strings.Contains(suspending, "The memory of the sandbox is kept, and its program goes on from there when it is started again.") {
+		t.Errorf("shipelle help deploy does not say what a suspend keeps: %s", suspending)
+	}
+}
+
 func TestHelpSaysThatALargeImageNeedsALongerTimeout(t *testing.T) {
 	_, help, _ := runShipelle("help", "deploy")
 	_, section, _ := strings.Cut(help, "Sandboxes: the same image as an Azure sandbox")

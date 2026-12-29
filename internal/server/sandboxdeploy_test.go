@@ -34,6 +34,14 @@ group = "shop"
 	groupPath    = azfake.GroupPath + "/sandboxGroups/workers/"
 )
 
+const modeRequired = `{"errors":{"AutoSuspendPolicy.Mode":["Mode is required when auto-suspend is enabled."]}}`
+
+func suspendsWithoutMode(raw map[string]any) bool {
+	lifecycle, _ := raw["lifecycle"].(map[string]any)
+	suspend, _ := lifecycle["autoSuspendPolicy"].(map[string]any)
+	return suspend["enabled"] == true && suspend["mode"] == nil
+}
+
 type fakeSandboxGroup struct {
 	t       *testing.T
 	mu      sync.Mutex
@@ -47,6 +55,7 @@ type fakeSandboxGroup struct {
 	held    int
 	n       int
 	message string
+	answer  string
 	power   []string
 	ran     string
 	slow    time.Duration
@@ -96,6 +105,10 @@ func (f *fakeSandboxGroup) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&raw)
 	if status := f.refuse[r.Method+" "+kind]; status != 0 {
 		w.WriteHeader(status)
+		if f.answer != "" {
+			_, _ = w.Write([]byte(f.answer))
+			return
+		}
 		_, _ = fmt.Fprintf(w, `{"error":{"code":"Refused","message":%q}}`, f.message)
 		return
 	}
@@ -125,6 +138,9 @@ func (f *fakeSandboxGroup) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"value": list})
+	case r.Method == "POST" && kind == "sandboxes" && id == "" && suspendsWithoutMode(raw):
+		w.WriteHeader(400)
+		_, _ = w.Write([]byte(modeRequired))
 	case r.Method == "POST" && id == "":
 		f.n++
 		f.bodies[kind] = append(f.bodies[kind], raw)
@@ -297,7 +313,7 @@ func TestASandboxIsSuspendedOnlyWhenTheFileAsks(t *testing.T) {
 		t.Fatalf("%d %s", code, raw)
 	}
 	got, _ := json.Marshal(f.bodies["sandboxes"][0]["lifecycle"])
-	if string(got) != `{"autoDeletePolicy":{"enabled":false},"autoSuspendPolicy":{"enabled":true,"interval":1800}}` {
+	if string(got) != `{"autoDeletePolicy":{"enabled":false},"autoSuspendPolicy":{"enabled":true,"interval":1800,"mode":"Memory"}}` {
 		t.Fatalf("%s", got)
 	}
 }

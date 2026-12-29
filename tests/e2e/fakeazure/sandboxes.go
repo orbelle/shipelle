@@ -179,8 +179,18 @@ func (f *sandboxFake) create(w http.ResponseWriter, r *http.Request) {
 				ID string `json:"id"`
 			} `json:"diskImage"`
 		} `json:"sourcesRef"`
+		Lifecycle struct {
+			Suspend struct {
+				Enabled bool   `json:"enabled"`
+				Mode    string `json:"mode"`
+			} `json:"autoSuspendPolicy"`
+		} `json:"lifecycle"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&b)
+	if b.Lifecycle.Suspend.Enabled && b.Lifecycle.Suspend.Mode == "" {
+		writeJSON(w, 400, map[string]any{"errors": map[string][]string{"AutoSuspendPolicy.Mode": {"Mode is required when auto-suspend is enabled."}}})
+		return
+	}
 	disk := f.disks[b.SourcesRef.DiskImage.ID]
 	if disk == nil || diskState(disk) != "Ready" {
 		sandboxError(w, 400, "DiskImageNotReady")

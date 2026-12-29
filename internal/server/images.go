@@ -339,7 +339,7 @@ func (s *Server) sandboxImages(ctx context.Context) ([]string, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("the images of the sandboxes could not be read: %w", hidden(err))
+		return nil, fmt.Errorf("the images of the sandboxes could not be read: %w", hidden(ctx, err))
 	}
 	for _, b := range list {
 		if app := s.Sandboxes.AppOf(b); app != "" && names[b.Labels[sandboxes.RevisionLabel]] == "" {

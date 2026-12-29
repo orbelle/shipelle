@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/orbelle/shipelle/internal/auth"
@@ -48,6 +49,21 @@ func TestArmDo(t *testing.T) {
 		if _, err := c.Do(ctx, http.MethodDelete, rel, "v", nil, nil); err == nil {
 			t.Errorf("%q accepted", rel)
 		}
+	}
+}
+
+func TestARefusalKeepsItsCodeAndFieldsWhenItIsLong(t *testing.T) {
+	long := strings.Repeat("x", 2000)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"errors":{"B":["` + long + `"],"A":"no"},"error":{"message":"` + long + `","code":"Bad"}}`))
+	}))
+	defer srv.Close()
+	c := Client{BaseURL: srv.URL, Scope: azfake.Scope, Tokens: auth.Static("tok"), HTTP: srv.Client()}
+	_, err := c.Do(context.Background(), http.MethodPost, "/providers/x/y", "v", nil, nil)
+	var se *StatusError
+	if !errors.As(err, &se) || se.Code != "Bad" || strings.Join(se.Fields, " ") != "A B" || len(se.Body) != 512 {
+		t.Fatalf("%#v", err)
 	}
 }
 
