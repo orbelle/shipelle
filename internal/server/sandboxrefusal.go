@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 
 	"github.com/orbelle/shipelle/internal/arm"
 )
+
+var refusalName = regexp.MustCompile(`^[A-Za-z0-9_.$'\[\]-]{1,128}$`)
 
 type valuesKey struct{}
 
@@ -65,12 +68,12 @@ func refusal(ctx context.Context, err error, bodyWithoutNames bool) error {
 		return err
 	}
 	said := se.StatusText
-	if known && se.Code != "" && !repeats(se.Code, values) {
+	if known && refusalName.MatchString(se.Code) && !repeats(se.Code, values) {
 		said += ", code " + se.Code
 	}
 	var fields []string
 	for _, f := range se.Fields {
-		if known && f != "" && !repeats(f, values) {
+		if known && refusalName.MatchString(f) && !repeats(f, values) {
 			fields = append(fields, f)
 		}
 	}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -67,24 +68,52 @@ func TestARefusalOfAzureNamesTheCodeAndTheFields(t *testing.T) {
 }
 
 func TestARefusalOfAzureNeverRepeatsASecret(t *testing.T) {
-	const value = `s3cr3t"value`
-	const quoted = `s3cr3t\"value`
-	secret := func(e *apiEnv) { e.fv.secrets["hello--greeting"] = value }
+	for _, value := range []string{"s3cr3t-value", `s3cr3t"value`} {
+		quoted := strings.ReplaceAll(value, `"`, `\"`)
+		secret := func(e *apiEnv) { e.fv.secrets["hello--greeting"] = value }
+		for name := range refusedCommands {
+			t.Run(name+" "+value, func(t *testing.T) {
+				refused := refusedCommand(t, name, secret)
+				for answer, want := range map[string]string{
+					`{"errors":{"Environment.` + quoted + `":["` + quoted + `"],"Mode":["` + quoted + `"]}}`: "400 Bad Request, refused fields Mode" + leftOut,
+					`{"error":{"code":"Bad` + quoted + `","message":"` + quoted + `"}}`:                      "400 Bad Request" + leftOut,
+					`{"message":"` + quoted + `"}`: "400 Bad Request" + leftOut,
+					value:                          "400 Bad Request" + leftOut,
+				} {
+					raw, logs := refused(answer)
+					if !strings.Contains(raw, want) {
+						t.Errorf("%s lacks %s", raw, want)
+					}
+					if strings.Contains(raw+logs, "s3cr3t") {
+						t.Errorf("the secret is in %s or %s", raw, logs)
+					}
+				}
+			})
+		}
+	}
+}
+
+func TestARefusalLeavesOutACodeOrNameOfAnUnusualForm(t *testing.T) {
 	for name := range refusedCommands {
 		t.Run(name, func(t *testing.T) {
-			refused := refusedCommand(t, name, secret)
-			for answer, want := range map[string]string{
-				`{"errors":{"Environment.` + quoted + `":["` + quoted + `"],"Mode":["` + quoted + `"]}}`: "400 Bad Request, refused fields Mode" + leftOut,
-				`{"error":{"code":"Bad` + quoted + `","message":"` + quoted + `"}}`:                      "400 Bad Request" + leftOut,
-				`{"message":"` + quoted + `"}`: "400 Bad Request" + leftOut,
-				value:                          "400 Bad Request" + leftOut,
-			} {
-				raw, logs := refused(answer)
-				if !strings.Contains(raw, want) {
-					t.Errorf("%s lacks %s", raw, want)
-				}
-				if strings.Contains(raw+logs, "s3cr3t") {
-					t.Errorf("the secret is in %s or %s", raw, logs)
+			refused := refusedCommand(t, name)
+			for _, odd := range []string{"odd name", strings.Repeat("odd", 43), `odd\nname`} {
+				for answer, want := range map[string]string{
+					`{"error":{"code":"` + odd + `","message":"beside"}}`:              "400 Bad Request" + leftOut,
+					`{"errors":{"` + odd + `":["beside"]}}`:                            "400 Bad Request" + leftOut,
+					`{"errors":{"` + odd + `":["beside"],"$.a['B-c'][0]":["beside"]}}`: "400 Bad Request, refused fields $.a['B-c'][0]" + leftOut,
+				} {
+					raw, logs := refused(answer)
+					var said struct {
+						Error string `json:"error"`
+					}
+					_ = json.Unmarshal([]byte(raw), &said)
+					if !strings.Contains(said.Error, want) {
+						t.Errorf("%s lacks %s", raw, want)
+					}
+					if strings.Contains(raw+logs, "odd") || strings.Contains(raw+logs, "beside") {
+						t.Errorf("an unusual name or a text of Azure is in %s or %s", raw, logs)
+					}
 				}
 			}
 		})
