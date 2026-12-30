@@ -3,9 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"github.com/orbelle/shipelle/internal/apps"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
@@ -121,27 +121,19 @@ func (s *Server) restartActive(ctx context.Context, app string) ([]string, error
 	return active, nil
 }
 
-func (s *Server) declaredSecrets(ctx context.Context, w http.ResponseWriter, action string, caller Caller, app string, names []string) ([]map[string]string, bool) {
-	secrets := []map[string]string{}
-	var missing []string
-	for _, n := range names {
-		value, err := s.Vault.Get(ctx, secretname.Vault(app, n))
-		switch {
-		case errors.Is(err, ErrSecretNotFound):
-			missing = append(missing, n)
-			continue
-		case err != nil:
-			s.Log.Error(action, "caller", caller.Name, "app", app, "name", n, "error", err.Error())
-			fail(w, http.StatusBadGateway, err.Error())
-			return nil, false
-		}
-		secrets = append(secrets, map[string]string{"name": n, "value": value})
+func (s *Server) deployedSecrets(ctx context.Context, w http.ResponseWriter, action string, caller Caller, app string, declared, present []string) (appSecretSet, bool) {
+	set, err := s.appSecrets(ctx, app, slices.Concat(declared, present)...)
+	if err != nil {
+		s.Log.Error(action, "caller", caller.Name, "app", app, "step", "secrets", "error", err.Error())
+		fail(w, http.StatusBadGateway, err.Error()+"; nothing is changed")
+		return set, false
 	}
+	missing := slices.DeleteFunc(slices.Clone(declared), func(n string) bool { return slices.Contains(set.own, n) })
 	if len(missing) > 0 {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "app " + app + " declares secrets that are not set in env " + s.Env + " (shipelle secrets set " + app + " <name>)", "missing": missing})
-		return nil, false
+		return set, false
 	}
-	return secrets, true
+	return set, true
 }
 
 func checkSecretNames(names []string) string {
@@ -183,9 +175,6 @@ func (s *Server) syncSecrets(w http.ResponseWriter, r *http.Request, caller Call
 	if s.failProtected(w, "secrets.sync", app, caller, protectedRefusal("sync secrets into", app, apps.SelfProtection(app, s.Self))) {
 		return
 	}
-	if _, ok := s.declaredSecrets(r.Context(), w, "secrets.sync", caller, app, names); !ok {
-		return
-	}
 	var def appDefinition
 	if err := s.ARM.Get(r.Context(), appPath(app), appsAPI, &def); err != nil {
 		s.armFail(w, "secrets.sync", app, caller, s.orSandbox(r.Context(), "sync secrets into", app, err))
@@ -200,10 +189,8 @@ func (s *Server) syncSecrets(w http.ResponseWriter, r *http.Request, caller Call
 		fail(w, http.StatusBadGateway, "app "+app+" has no containers")
 		return
 	}
-	set, err := s.appSecrets(r.Context(), app)
-	if err != nil {
-		s.Log.Error("secrets.sync", "caller", caller.Name, "app", app, "error", err.Error())
-		fail(w, http.StatusBadGateway, err.Error())
+	set, ok := s.deployedSecrets(r.Context(), w, "secrets.sync", caller, app, names, secretsIn(def.Properties.Configuration))
+	if !ok {
 		return
 	}
 	config := def.Properties.Configuration
@@ -236,7 +223,7 @@ func (s *Server) syncSecrets(w http.ResponseWriter, r *http.Request, caller Call
 	}
 	revision := app + "--" + suffix
 	s.audit("secrets.sync", caller, app, "names", names, "secrets", set.Names, "revision", revision)
-	out := map[string]any{"env": s.Env, "app": app, "names": names, "vars": set.Vars, "newRevision": true, "revision": revision, "restarted": []string{}, "state": state(status)}
+	out := map[string]any{"env": s.Env, "app": app, "names": names, "secrets": set.given(want), "vars": set.Vars, "newRevision": true, "revision": revision, "restarted": []string{}, "state": state(status)}
 	if want {
 		out["mount"] = SecretsMount
 	}

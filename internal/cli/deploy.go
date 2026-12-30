@@ -150,6 +150,12 @@ func untilBuilt(d deps, timeout time.Duration, step func(revision string, left t
 	}
 }
 
+func printGiven(stdout io.Writer, app string, secrets []string) {
+	if len(secrets) > 0 {
+		fmt.Fprintf(stdout, "%s has the secrets: %s\n", app, strings.Join(secrets, ", "))
+	}
+}
+
 func deployUsage(stderr io.Writer) int {
 	fmt.Fprintln(stderr, "shipelle: usage: shipelle deploy (--image <app>:<tag> | --tag <image tag>) [--dir . | --config <file>] [--env NAME] [--canary PERCENT [--canary-for 5m]] [--no-wait] [--timeout 10m] [--json]")
 	return 2
@@ -273,7 +279,7 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "shipelle: deploy %s: %v\n", app, err)
 		return 1
 	}
-	out := map[string]any{"env": label, "app": app, "image": res.Image, "revision": res.Revision, "previous": res.Previous, "created": res.Created, "deployed": true}
+	out := map[string]any{"env": label, "app": app, "image": res.Image, "revision": res.Revision, "previous": res.Previous, "created": res.Created, "deployed": true, "secrets": res.Secrets}
 	if cfg.IsSandbox() {
 		if *asJSON {
 			out["type"], out["sandbox"], out["group"] = cfg.Type, res.Sandbox, res.Group
@@ -281,6 +287,7 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 			return 0
 		}
 		fmt.Fprintf(stdout, "deployed %s to %s in env %s: sandbox %s in group %s is Running as %s, which does not prove that the program in it runs\n", res.Image, app, label, res.Sandbox, res.Group, res.Revision)
+		printGiven(stdout, app, res.Secrets)
 		return 0
 	}
 	if *noWait {
@@ -289,6 +296,7 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 			return 0
 		}
 		fmt.Fprintf(stdout, "deploying %s to %s in env %s as revision %s: not waiting (shipelle status %s)\n", res.Image, app, label, res.Revision, app)
+		printGiven(stdout, app, res.Secrets)
 		return 0
 	}
 	got := waitRevision(ctx, d, c, app, res.Revision, 0, *timeout)
@@ -340,5 +348,6 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	fmt.Fprintf(stdout, "deployed %s to %s in env %s: revision %s is healthy at %s\n", res.Image, app, label, res.Revision, orDash(got.url))
+	printGiven(stdout, app, res.Secrets)
 	return 0
 }

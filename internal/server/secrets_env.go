@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/orbelle/shipelle/internal/apps"
+	"maps"
 	"net/http"
+	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -24,27 +27,35 @@ type appSecretSet struct {
 	Env    []any
 	Names  []string
 	Vars   []string
+	own    []string
 }
 
 type storedSecret struct {
 	name, value string
 }
 
-func (s *Server) scopeSecrets(ctx context.Context, scope string) ([]storedSecret, error) {
+func (s *Server) scopeSecrets(ctx context.Context, scope string, named ...string) ([]storedSecret, error) {
 	prefix := scope + "--"
 	full, err := s.Vault.List(ctx, prefix)
 	if err != nil {
 		return nil, err
 	}
-	sort.Strings(full)
-	out := []storedSecret{}
+	listed := map[string]bool{}
 	for _, f := range full {
-		name := strings.TrimPrefix(f, prefix)
+		listed[strings.TrimPrefix(f, prefix)] = true
+	}
+	names := slices.Concat(slices.Collect(maps.Keys(listed)), named)
+	slices.Sort(names)
+	out := []storedSecret{}
+	for _, name := range slices.Compact(names) {
 		if secretname.CheckSecret(name) != nil || name == authSecret {
 			continue
 		}
-		value, err := s.Vault.Get(ctx, f)
+		value, err := s.readStored(ctx, scope, name, listed[name])
 		if errors.Is(err, ErrSecretNotFound) {
+			if listed[name] {
+				s.Log.Warn("secrets.removed", "app", scope, "name", name, "reason", "the Key Vault still lists it, and it is removed")
+			}
 			continue
 		}
 		if err != nil {
@@ -53,6 +64,61 @@ func (s *Server) scopeSecrets(ctx context.Context, scope string) ([]storedSecret
 		out = append(out, storedSecret{name, value})
 	}
 	return out, nil
+}
+
+func (s *Server) readStored(ctx context.Context, scope, name string, listed bool) (string, error) {
+	full := scope + "--" + name
+	every := s.waiting().secretEvery
+	until := time.Now().Add(s.waiting().secretRead)
+	for {
+		value, err := s.Vault.Get(ctx, full)
+		if err == nil {
+			return value, nil
+		}
+		if errors.Is(err, ErrSecretNotFound) && (!listed || s.Vault.removed(ctx, full)) {
+			return "", ErrSecretNotFound
+		}
+		if !time.Now().Add(every).Before(until) || pause(ctx, every) != nil {
+			return "", fmt.Errorf("secret %s of %s is stored in env %s, but the Key Vault does not give it: %v; try again, and if it stays so, set it again or unset it", name, scope, s.Env, err)
+		}
+	}
+}
+
+func (s *Server) storeListed(ctx context.Context, scope, name, value string) (listed bool, err error) {
+	full := secretname.Vault(scope, name)
+	_, since, had := s.Vault.get(ctx, full)
+	var removed int64
+	if had != nil {
+		stale, err := s.Vault.items(ctx, full)
+		if err != nil {
+			return false, err
+		}
+		for _, i := range stale {
+			if path.Base(i.ID) == full {
+				removed = i.Attributes.Updated
+			}
+		}
+	}
+	updated, err := s.Vault.put(ctx, full, value)
+	if err != nil {
+		return false, err
+	}
+	if had != nil || since == 0 {
+		since = updated
+	}
+	every := s.waiting().secretEvery
+	until := time.Now().Add(s.waiting().secretListed)
+	for {
+		items, err := s.Vault.items(ctx, full)
+		if err == nil && since > 0 && slices.ContainsFunc(items, func(i secretItem) bool {
+			return path.Base(i.ID) == full && i.Attributes.Updated >= since && i.Attributes.Updated > removed
+		}) {
+			return true, nil
+		}
+		if !time.Now().Add(every).Before(until) || pause(ctx, every) != nil {
+			return false, nil
+		}
+	}
 }
 
 func sourceOf(scope string) string {
@@ -71,12 +137,16 @@ func secretEntry(name, value, source string) map[string]string {
 	return entry
 }
 
-func (s *Server) appSecrets(ctx context.Context, app string) (appSecretSet, error) {
-	globals, err := s.scopeSecrets(ctx, secretname.Global)
+func (s *Server) appSecrets(ctx context.Context, app string, named ...string) (appSecretSet, error) {
+	own, err := s.scopeSecrets(ctx, app, named...)
 	if err != nil {
 		return appSecretSet{}, err
 	}
-	own, err := s.scopeSecrets(ctx, app)
+	ownNames := []string{}
+	for _, o := range own {
+		ownNames = append(ownNames, o.name)
+	}
+	globals, err := s.scopeSecrets(ctx, secretname.Global, slices.DeleteFunc(slices.Clone(named), func(n string) bool { return slices.Contains(ownNames, n) })...)
 	if err != nil {
 		return appSecretSet{}, err
 	}
@@ -92,7 +162,7 @@ func (s *Server) appSecrets(ctx context.Context, app string) (appSecretSet, erro
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	set := appSecretSet{Config: []map[string]string{}, Env: []any{}, Names: []string{}, Vars: []string{}}
+	set := appSecretSet{Config: []map[string]string{}, Env: []any{}, Names: []string{}, Vars: []string{}, own: ownNames}
 	for _, name := range names {
 		set.Config = append(set.Config, map[string]string{"name": name, "value": values[name]})
 		set.Names = append(set.Names, name)
@@ -105,6 +175,37 @@ func (s *Server) appSecrets(ctx context.Context, app string) (appSecretSet, erro
 		return appSecretSet{}, fmt.Errorf("app %s has %d secrets, at most %d", app, len(set.Config), maxAppSecrets)
 	}
 	return set, nil
+}
+
+func (set appSecretSet) given(files bool) []string {
+	return slices.DeleteFunc(slices.Clone(set.Names), func(n string) bool {
+		_, env := secretname.EnvName(n)
+		return !env && !files
+	})
+}
+
+func secretsIn(config map[string]any) []string {
+	var names []string
+	list, _ := config["secrets"].([]any)
+	for _, e := range list {
+		m, _ := e.(map[string]any)
+		if n, ok := m["name"].(string); ok {
+			names = append(names, n)
+		}
+	}
+	return names
+}
+
+func (s *Server) lastDeclared(ctx context.Context, app string) ([]string, error) {
+	kept, err := s.readConfigs(ctx, app)
+	if err != nil || len(kept) == 0 {
+		return nil, err
+	}
+	cfg, err := appconfig.Parse(kept[len(kept)-1].Config, s.Env)
+	if err != nil {
+		s.Log.Warn("secrets.declared", "app", app, "error", err.Error())
+	}
+	return cfg.Secrets, nil
 }
 
 func envEntry(e any) (string, bool) {
@@ -146,11 +247,12 @@ func (e *rollRefusal) Error() string {
 
 type rolled struct {
 	set      appSecretSet
+	given    []string
 	revision string
 	status   int
 }
 
-func (s *Server) rollSecrets(ctx context.Context, app string) (rolled, error) {
+func (s *Server) rollSecrets(ctx context.Context, app string, named ...string) (rolled, error) {
 	var def appDefinition
 	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &def); err != nil {
 		return rolled{}, s.orSandbox(ctx, "deploy secrets into", app, err)
@@ -162,7 +264,11 @@ func (s *Server) rollSecrets(ctx context.Context, app string) (rolled, error) {
 	if len(containers) == 0 {
 		return rolled{}, &rollRefusal{http.StatusBadGateway, "app " + app + " has no containers"}
 	}
-	set, err := s.appSecrets(ctx, app)
+	declared, err := s.lastDeclared(ctx, app)
+	if err != nil {
+		return rolled{}, &rollRefusal{http.StatusBadGateway, err.Error()}
+	}
+	set, err := s.appSecrets(ctx, app, slices.Concat(named, declared, secretsIn(def.Properties.Configuration))...)
 	if err != nil {
 		return rolled{}, &rollRefusal{http.StatusBadGateway, err.Error()}
 	}
@@ -192,7 +298,7 @@ func (s *Server) rollSecrets(ctx context.Context, app string) (rolled, error) {
 	if err := s.followApp(ctx, app, def.Tags, containers, volumes, set.Config); err != nil {
 		return rolled{}, err
 	}
-	return rolled{set: set, revision: app + "--" + suffix, status: status}, nil
+	return rolled{set: set, given: set.given(slices.ContainsFunc(containers, mounted)), revision: app + "--" + suffix, status: status}, nil
 }
 
 func (s *Server) deploySecrets(w http.ResponseWriter, r *http.Request, caller Caller) {
@@ -211,8 +317,8 @@ func (s *Server) deploySecrets(w http.ResponseWriter, r *http.Request, caller Ca
 		s.armFail(w, "secrets.deploy", app, caller, err)
 		return
 	}
-	s.audit("secrets.deploy", caller, app, "names", res.set.Names, "revision", res.revision)
-	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "names": res.set.Names, "vars": res.set.Vars, "revision": res.revision, "state": state(res.status)})
+	s.audit("secrets.deploy", caller, app, "names", res.given, "revision", res.revision)
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "names": res.set.Names, "secrets": res.given, "vars": res.set.Vars, "revision": res.revision, "state": state(res.status)})
 }
 
 func (s *Server) deployGlobalSecrets(w http.ResponseWriter, r *http.Request, caller Caller) {

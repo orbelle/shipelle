@@ -52,12 +52,24 @@ func (e *storageRefusal) Error() string {
 	return e.msg
 }
 
-func bucketSecret(app, v string) string {
+func storedName(v string) string {
 	name, err := secretname.Normalize(v)
 	if err != nil {
-		name = v
+		return v
 	}
-	return secretname.Vault(app, name)
+	return name
+}
+
+func storedNames(vars []string) []string {
+	out := make([]string, 0, len(vars))
+	for _, v := range vars {
+		out = append(out, storedName(v))
+	}
+	return out
+}
+
+func bucketSecret(app, v string) string {
+	return secretname.Vault(app, storedName(v))
 }
 
 func checkBucket(name string) error {
@@ -350,7 +362,7 @@ func (s *Server) makeBucket(ctx context.Context, name, app string, caller Caller
 			return nil, err
 		}
 	}
-	rolled, err := s.rollSecrets(ctx, app)
+	rolled, err := s.rollSecrets(ctx, app, storedNames(bucketVars)...)
 	if err != nil {
 		return nil, err
 	}

@@ -414,6 +414,8 @@ To go back, release the tag of the version before, or, when your code updates th
 | `shipelle certs add` says there is no access to `managedCertificates` | The server's identity lacks the role App certificates on the Container Apps environment. See [Rights](#3-the-servers-rights) |
 | `shipelle certs add` says Azure made no certificate | The app was stopped, or a CAA record of the domain does not allow `digicert.com`. Correct it and run the command again |
 | `shipelle deploy` says that the app is deployed but its schedules are not in line, with no access to `jobs` | The server's identity lacks the role Scheduled jobs on the resource group. Assign it and deploy again. See [Rights](#3-the-servers-rights) |
+| `shipelle secrets set` says that the secret is stored, but that the Key Vault did not list it | The vault is slow to list a new or recovered secret. Run the same command again before the next deploy |
+| A deploy fails and names a secret that the Key Vault does not give | The secret is disabled in the vault, or was purged a moment ago. Set it again or unset it, and deploy again |
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
 | A person or an agent is refused with 403 that says they are limited to apps | Their entry in `SHIPELLE_SERVER_DEPLOYERS` names apps after the level. See [People](#people) |
 | A deploy or `shipelle releases rollback` is refused with 403 that names `image` or `identities` | The caller is limited to apps. The image must be of the repository `apps/<app>` of this app or one of `SHIPELLE_SERVER_SHARED_IMAGES`, in `SHIPELLE_SERVER_REGISTRY`. Someone without a limit deploys the app with a new identity once |

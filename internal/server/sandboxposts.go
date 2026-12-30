@@ -21,6 +21,7 @@ type postKey struct{ kind, revision string }
 
 type openPost struct {
 	app     string
+	secrets []string
 	done    chan struct{}
 	id      string
 	err     error
@@ -84,14 +85,14 @@ func (p *openPost) wait(until time.Time) (string, error) {
 	}
 }
 
-func (s *Server) postOnce(ctx context.Context, kind, app, revision string, left time.Duration, post func(context.Context) (string, error)) *openPost {
+func (s *Server) postOnce(ctx context.Context, kind, app, revision string, secrets []string, left time.Duration, post func(context.Context) (string, error)) *openPost {
 	key := postKey{kind, revision}
 	s.posts.mu.Lock()
 	defer s.posts.mu.Unlock()
 	if p := s.posts.all[key]; p != nil {
 		return p
 	}
-	p := &openPost{app: app, done: make(chan struct{})}
+	p := &openPost{app: app, secrets: secrets, done: make(chan struct{})}
 	s.posts.all[key] = p
 	go func() {
 		limited, cancel := context.WithTimeout(ctx, left+latePost)

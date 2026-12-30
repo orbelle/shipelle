@@ -165,7 +165,7 @@ func newFakeServer(t *testing.T) *fakeServer {
 				}
 			}
 			sortStrings(vars)
-			_ = json.NewEncoder(w).Encode(map[string]any{"env": "dev", "app": app, "vars": vars, "revision": app + "--d2", "state": "accepted"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"env": "dev", "app": app, "names": []string{"1x", "existing"}, "secrets": []string{"existing"}, "vars": vars, "revision": app + "--d2", "state": "accepted"})
 		case r.Method == http.MethodGet && len(parts) == 5:
 			v, ok := f.secrets[app+"--"+parts[4]]
 			if !ok {

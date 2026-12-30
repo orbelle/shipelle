@@ -33,6 +33,7 @@ func secretsUsage(stderr io.Writer) int {
 	fmt.Fprintln(stderr, "  shipelle secrets list|get|set|import|unset|export --global ...           the environment's global secrets, no app argument")
 	fmt.Fprintln(stderr, "  shipelle secrets sync --global [--env NAME] [--json]                      rolls every app with its secrets and the global ones")
 	fmt.Fprintln(stderr, "  every secret of the app is an environment variable NAME; set, import and unset roll a new revision, --stage skips it")
+	fmt.Fprintln(stderr, "  a deploy gives the app every stored secret, or fails with the name of one it cannot read or that deploy/app.toml declares and is not set")
 	fmt.Fprintln(stderr, "  every app also gets each global secret; an app's own secret of the same name wins")
 	return 2
 }
@@ -151,7 +152,7 @@ func secrets(d deps, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "shipelle: %v\n", err)
 		return exitFor(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute+time.Duration(len(pairs))*time.Minute)
 	defer cancel()
 	if (sub == "set" || sub == "import" || sub == "unset") && !*global && !*stage {
 		if by := protectedBy(ctx, c, app); by != "" {
@@ -206,7 +207,7 @@ func secrets(d deps, args []string, stdout, stderr io.Writer) int {
 		}
 		rs := rollState(app, res, err)
 		if *asJSON {
-			printJSON(stdout, map[string]any{"env": envLabel, "app": app, "restart": rs.state, "revision": rs.revision})
+			printJSON(stdout, map[string]any{"env": envLabel, "app": app, "restart": rs.state, "revision": rs.revision, "secrets": res.Secrets})
 		} else if rs.note != "" {
 			fmt.Fprintln(stdout, rs.note)
 		}
@@ -369,7 +370,7 @@ func secretsSync(d deps, args []string, stdout, stderr io.Writer) int {
 		res.Restarted = []string{}
 	}
 	if *asJSON {
-		printJSON(stdout, map[string]any{"env": envLabel, "app": app, "names": res.Names, "mount": res.Mount, "newRevision": res.NewRevision, "restarted": res.Restarted})
+		printJSON(stdout, map[string]any{"env": envLabel, "app": app, "names": res.Names, "secrets": res.Secrets, "mount": res.Mount, "newRevision": res.NewRevision, "restarted": res.Restarted})
 		return 0
 	}
 	if len(res.Names) == 0 {

@@ -25,6 +25,7 @@ type fakeDeploy struct {
 	rollback int
 	rolled   []string
 	health   []string
+	secrets  []string
 	state    string
 	polls    int
 	requests []string
@@ -50,7 +51,7 @@ func newFakeDeploy(t *testing.T, health ...string) *fakeDeploy {
 				_, _ = w.Write([]byte(f.errBody))
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"env": "dev", "app": "hello", "image": "sharedregistry.azurecr.io/shipelle-hello:" + b["tag"], "revision": "hello--d1", "previous": f.previous, "created": f.previous == "", "state": "accepted"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"env": "dev", "app": "hello", "image": "sharedregistry.azurecr.io/shipelle-hello:" + b["tag"], "revision": "hello--d1", "previous": f.previous, "created": f.previous == "", "secrets": f.secrets, "state": "accepted"})
 		case r.Method == "POST" && r.URL.Path == "/v1/apps/hello/rollback":
 			var b map[string]string
 			_ = json.NewDecoder(r.Body).Decode(&b)
@@ -119,6 +120,30 @@ func TestDeploySendsConfigAndTag(t *testing.T) {
 	raw, _ := os.ReadFile(filepath.Join(exampleDir, appconfig.File))
 	if len(f.bodies) != 1 || f.bodies[0]["tag"] != "v0.1.0" || f.bodies[0]["config"] != string(raw) {
 		t.Fatalf("bodies: %v", f.bodies)
+	}
+}
+
+func TestDeployNamesTheSecretsThatTheAppWasGiven(t *testing.T) {
+	const line = "hello has the secrets: greeting, log-level\n"
+	for _, more := range [][]string{nil, {"--no-wait"}} {
+		f := newFakeDeploy(t, "Healthy")
+		f.secrets = []string{"greeting", "log-level"}
+		args := append([]string{"--dir", exampleDir, "--tag", "v0.1.0"}, more...)
+		if code, out, errOut := runDeploy(f.deps(), args...); code != 0 || !strings.HasSuffix(out, line) {
+			t.Errorf("%v: %d %q %q", more, code, out, errOut)
+		}
+		code, out, _ := runDeploy(f.deps(), append(args, "--json")...)
+		var got struct{ Secrets []string }
+		if err := json.Unmarshal([]byte(out), &got); code != 0 || err != nil || strings.Join(got.Secrets, " ") != "greeting log-level" {
+			t.Errorf("%v --json: %d %q", more, code, out)
+		}
+	}
+	d, _, dir := sandboxDeploy(t, workerSandbox, strings.Replace(sandboxDone, `"state"`, `"secrets":["key"],"state"`, 1))
+	if code, out, _ := runDeploy(d, "--dir", dir, "--tag", "v1"); code != 0 || !strings.HasSuffix(out, "worker has the secrets: key\n") {
+		t.Errorf("sandbox: %d %q", code, out)
+	}
+	if code, out, _ := runDeploy(d, "--dir", dir, "--tag", "v1", "--json"); code != 0 || !strings.Contains(out, "\"secrets\": [\n    \"key\"\n  ]") {
+		t.Errorf("sandbox --json: %d %q", code, out)
 	}
 }
 

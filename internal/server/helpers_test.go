@@ -193,11 +193,21 @@ func (is *issuer) sign(kid string, c jwt.MapClaims) string {
 	return s
 }
 
+type vaultView struct {
+	listed map[string]int64
+	lists  int
+}
+
 type fakeVault struct {
 	mu          sync.Mutex
 	secrets     map[string]string
 	deleted     map[string]string
 	recovering  map[string]int
+	updated     map[string]int64
+	clock       int64
+	clockStops  bool
+	untimed     bool
+	views       []vaultView
 	tokens      []string
 	pageSize    int
 	srv         *httptest.Server
@@ -230,7 +240,7 @@ func fakeSkip(token string) int {
 }
 
 func newFakeVault(t *testing.T) *fakeVault {
-	v := &fakeVault{secrets: map[string]string{}, deleted: map[string]string{}, recovering: map[string]int{}, pageSize: 2}
+	v := &fakeVault{secrets: map[string]string{}, deleted: map[string]string{}, recovering: map[string]int{}, updated: map[string]int64{}, pageSize: 2}
 	v.srv = httptest.NewServer(http.HandlerFunc(v.serve))
 	t.Cleanup(v.srv.Close)
 	return v
@@ -248,7 +258,11 @@ func (v *fakeVault) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && len(parts) == 1 && parts[0] == "secrets":
 		var names []string
-		for n := range v.secrets {
+		listed := v.view()
+		if len(v.views) > 0 {
+			listed = v.views[0].listed
+		}
+		for n := range listed {
 			names = append(names, n)
 		}
 		sortStrings(names)
@@ -257,9 +271,9 @@ func (v *fakeVault) serve(w http.ResponseWriter, r *http.Request) {
 		if end > len(names) {
 			end = len(names)
 		}
-		var value []map[string]string
+		var value []map[string]any
 		for _, n := range names[skip:end] {
-			value = append(value, map[string]string{"id": v.URL() + "/secrets/" + n})
+			value = append(value, map[string]any{"id": v.URL() + "/secrets/" + n, "attributes": map[string]int64{"updated": listed[n]}})
 		}
 		out := map[string]any{"value": value}
 		if end < len(names) {
@@ -271,6 +285,10 @@ func (v *fakeVault) serve(w http.ResponseWriter, r *http.Request) {
 				base = v.nextBase
 			}
 			out["nextLink"] = base + "/secrets?api-version=7.4&$skiptoken=" + fakeSkipToken(end) + "&maxresults=25"
+		} else if len(v.views) > 0 {
+			if v.views[0].lists--; v.views[0].lists == 0 {
+				v.views = v.views[1:]
+			}
 		}
 		_ = json.NewEncoder(w).Encode(out)
 	case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "secrets":
@@ -279,7 +297,7 @@ func (v *fakeVault) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"value": val, "id": parts[1]})
+		_ = json.NewEncoder(w).Encode(map[string]any{"value": val, "id": parts[1], "attributes": map[string]int64{"updated": v.updated[parts[1]]}})
 	case r.Method == http.MethodPut && len(parts) == 2 && parts[0] == "secrets":
 		name := parts[1]
 		if _, gone := v.deleted[name]; gone {
@@ -297,7 +315,15 @@ func (v *fakeVault) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		v.secrets[name] = body.Value
-		_ = json.NewEncoder(w).Encode(map[string]string{"id": "x"})
+		if !v.clockStops {
+			v.clock++
+		}
+		v.updated[name] = v.clock
+		if v.untimed {
+			_, _ = w.Write([]byte("{"))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"id": "x", "attributes": map[string]int64{"updated": v.clock}})
 	case r.Method == http.MethodDelete && len(parts) == 2 && parts[0] == "secrets":
 		name := parts[1]
 		val, ok := v.secrets[name]
@@ -308,6 +334,10 @@ func (v *fakeVault) serve(w http.ResponseWriter, r *http.Request) {
 		delete(v.secrets, name)
 		v.deleted[name] = val
 		_ = json.NewEncoder(w).Encode(map[string]string{})
+	case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "deletedsecrets":
+		if _, ok := v.deleted[parts[1]]; !ok {
+			w.WriteHeader(http.StatusNotFound)
+		}
 	case r.Method == http.MethodPost && len(parts) == 3 && parts[0] == "deletedsecrets" && parts[2] == "recover":
 		name := parts[1]
 		val, ok := v.deleted[name]
@@ -322,6 +352,20 @@ func (v *fakeVault) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+func (v *fakeVault) view() map[string]int64 {
+	out := map[string]int64{}
+	for n := range v.secrets {
+		out[n] = v.updated[n]
+	}
+	return out
+}
+
+func (v *fakeVault) lagFor(lists int) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.views = append(v.views, vaultView{v.view(), lists})
 }
 
 func (v *fakeVault) value(name string) (string, bool) {

@@ -11,6 +11,9 @@ type waits struct {
 	sandboxEvery      time.Duration
 	sandboxPowerLimit time.Duration
 	sandboxExecLimit  time.Duration
+	secretEvery       time.Duration
+	secretRead        time.Duration
+	secretListed      time.Duration
 }
 
 var normalWaits = waits{
@@ -22,6 +25,9 @@ var normalWaits = waits{
 	sandboxEvery:      3 * time.Second,
 	sandboxPowerLimit: 90 * time.Second,
 	sandboxExecLimit:  200 * time.Second,
+	secretEvery:       2 * time.Second,
+	secretRead:        20 * time.Second,
+	secretListed:      60 * time.Second,
 }
 
 func (s *Server) waiting() *waits {

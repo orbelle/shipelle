@@ -55,6 +55,9 @@ type deployedApp struct {
 		ManagedEnvironmentID    string `json:"managedEnvironmentId"`
 		Configuration           struct {
 			pullConfiguration
+			Secrets []struct {
+				Name string `json:"name"`
+			} `json:"secrets"`
 			Ingress *struct {
 				TargetPort    int            `json:"targetPort"`
 				CustomDomains []customDomain `json:"customDomains"`
@@ -385,16 +388,15 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	}
 	names := append([]string{}, cfg.Secrets...)
 	sort.Strings(names)
-	secrets, ok := s.declaredSecrets(r.Context(), w, "app.deploy", caller, app, names)
+	present := []string{}
+	for _, sec := range existing.Properties.Configuration.Secrets {
+		present = append(present, sec.Name)
+	}
+	set, ok := s.deployedSecrets(r.Context(), w, "app.deploy", caller, app, names, present)
 	if !ok {
 		return
 	}
-	set, err := s.appSecrets(r.Context(), app)
-	if err != nil {
-		s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "error", err.Error())
-		fail(w, http.StatusBadGateway, err.Error())
-		return
-	}
+	given := set.given(len(names) > 0)
 	wasPrivate := exists && existing.private()
 	configSecrets, scope, err := s.withSignIn(r.Context(), private || staged && wasPrivate, set)
 	if err != nil {
@@ -432,7 +434,7 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	if promoted {
 		revision = dr.revision
 	}
-	containers, volumes := withSecretsMount([]map[string]any{containerFor(cfg, image)}, nil, len(secrets) > 0)
+	containers, volumes := withSecretsMount([]map[string]any{containerFor(cfg, image)}, nil, len(names) > 0)
 	if vars := attachedVars(existing.Tags, app); vars != nil {
 		withDatabaseEnv(containers[0], vars)
 	}
@@ -634,7 +636,7 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	for _, id := range named {
 		identities = append(identities, identityName(id))
 	}
-	s.audit("app.deploy", caller, app, "image", image, "revision", revision, "previous", previous, "created", !exists, "secrets", names, "access", access, "principalId", principal, "releaseCommand", release, "mounts", cfg.Mounts, "identities", identities, "schedules", schedules)
+	s.audit("app.deploy", caller, app, "image", image, "revision", revision, "previous", previous, "created", !exists, "secrets", given, "access", access, "principalId", principal, "releaseCommand", release, "mounts", cfg.Mounts, "identities", identities, "schedules", schedules)
 	problem := ""
 	if scheduleErr != nil {
 		s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "step", "schedules", "error", scheduleErr.Error())
@@ -652,5 +654,5 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	if staged {
 		answered = releaseStaged
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "image": image, "revision": revision, "previous": previous, "created": !exists, "secrets": names, "access": access, "principalId": principal, "identities": identities, "schedules": schedules, "state": answered, "url": url, "problem": problem})
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "image": image, "revision": revision, "previous": previous, "created": !exists, "secrets": given, "access": access, "principalId": principal, "identities": identities, "schedules": schedules, "state": answered, "url": url, "problem": problem})
 }
