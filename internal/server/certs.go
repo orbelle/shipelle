@@ -226,7 +226,11 @@ func (s *Server) addCert(ctx context.Context, caller Caller, app, domain string)
 	if err != nil {
 		return certResult{}, err
 	}
-	if label, under := strings.CutSuffix(domain, "."+ad.domain); ad.on() && (domain == ad.domain || under && !strings.Contains(label, ".")) {
+	label, under := strings.CutSuffix(domain, "."+ad.domain)
+	if ad.on() && under && !strings.Contains(label, ".") && caller.outside(label) {
+		return certResult{}, s.domainRefusal(caller, domain)
+	}
+	if ad.on() && (domain == ad.domain || under && !strings.Contains(label, ".")) {
 		return certResult{}, &certRefusal{http.StatusConflict, domain + " is kept for the environment's own names, <app>." + ad.domain + ": give the app a domain outside them"}
 	}
 	environment := a.environmentPath()
@@ -245,6 +249,9 @@ func (s *Server) addCert(ctx context.Context, caller Caller, app, domain string)
 	}
 	if cert != nil && !cert.madeFor(app) {
 		owner := cert.Tags["App"]
+		if caller.outside(owner) {
+			return certResult{}, s.domainRefusal(caller, domain)
+		}
 		return certResult{}, &certRefusal{http.StatusConflict, domain + " has a certificate that shipelle made for app " + owner + ": run shipelle certs remove " + domain + " -a " + owner + " first"}
 	}
 	if !onApp || cert == nil {
@@ -257,7 +264,7 @@ func (s *Server) addCert(ctx context.Context, caller Caller, app, domain string)
 		if err := s.ARM.Get(ctx, environment, appsAPI, &env); err != nil {
 			return certResult{}, fmt.Errorf("reading the Container Apps environment of %s: %v", app, err)
 		}
-		validation, missing, err := s.checkRecords(ctx, app, domain, a, env.Properties.StaticIP, onApp)
+		validation, missing, err := s.checkRecords(ctx, caller, app, domain, a, env.Properties.StaticIP, onApp)
 		if err != nil || missing.State != "" {
 			return missing, err
 		}
@@ -313,6 +320,10 @@ func (s *Server) addCert(ctx context.Context, caller Caller, app, domain string)
 	return res, nil
 }
 
+func (s *Server) domainRefusal(caller Caller, domain string) error {
+	return s.limitRefusal(caller.Name, "this is about the domain "+domain+", which is not one of theirs")
+}
+
 func (s *Server) addHostCallback(ctx context.Context, domain string) (string, error) {
 	if !s.Entra.configured() {
 		return callbackNoRegistration, nil
@@ -327,7 +338,7 @@ func (s *Server) addHostCallback(ctx context.Context, domain string) (string, er
 	return callbackPresent, nil
 }
 
-func (s *Server) checkRecords(ctx context.Context, app, domain string, a certApp, address string, onApp bool) (string, certResult, error) {
+func (s *Server) checkRecords(ctx context.Context, caller Caller, app, domain string, a certApp, address string, onApp bool) (string, certResult, error) {
 	fqdn, verification := strings.ToLower(a.Properties.Configuration.Ingress.FQDN), a.Properties.CustomDomainVerificationID
 	if fqdn == "" || verification == "" || address == "" {
 		return "", certResult{}, fmt.Errorf("Azure does not give the address, the default host name or the verification id of app %s, so its records are not known", app)
@@ -338,6 +349,9 @@ func (s *Server) checkRecords(ctx context.Context, app, domain string, a certApp
 	}
 	other := seen.ConflictingApp[strings.LastIndex(seen.ConflictingApp, "/")+1:]
 	if seen.EnvironmentConflict || seen.Conflict && !onApp && !strings.EqualFold(other, app) {
+		if caller.outside(strings.ToLower(other)) {
+			return "", certResult{}, s.domainRefusal(caller, domain)
+		}
 		return "", certResult{}, &certRefusal{http.StatusConflict, domain + " is already in use in env " + s.Env + ", by " + cmp.Or(other, "another app or the environment itself")}
 	}
 	validation := ""
@@ -407,10 +421,13 @@ func (s *Server) removeCert(ctx context.Context, caller Caller, app, domain stri
 		return certResult{}, err
 	}
 	made := cert.madeFor(app)
+	host, onApp := a.binding(domain)
+	if caller.Apps != nil && !made && !onApp {
+		return certResult{}, s.domainRefusal(caller, domain)
+	}
 	if gone != nil && !made {
 		return certResult{}, gone
 	}
-	host, onApp := a.binding(domain)
 	switch {
 	case host.CertificateID != "" && !host.added():
 		return certResult{}, &certRefusal{http.StatusConflict, domain + " is bound to app " + app + " with a certificate that shipelle did not make, so shipelle does not remove it"}

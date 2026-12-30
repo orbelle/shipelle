@@ -127,7 +127,7 @@ func (d DashActions) SetSecretAccess(ctx context.Context, c *dashpb.Caller, scop
 	if err := checkScope(scope); err != nil {
 		return nil, err
 	}
-	about := scopeTarget(scope, false)
+	about := scopeTarget(scope, scope != secretname.Global)
 	if err := d.within(c, "secrets.access", about); err != nil {
 		return nil, err
 	}

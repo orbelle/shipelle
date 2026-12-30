@@ -273,15 +273,41 @@ func (t containerTemplate) images() []string {
 	return out
 }
 
-func (s *Server) imagesInUse(ctx context.Context) ([]string, error) {
+type imageUse struct {
+	app   string
+	image string
+}
+
+func usesOf(app string, images []string) []imageUse {
+	var out []imageUse
+	for _, image := range images {
+		out = append(out, imageUse{app, image})
+	}
+	return out
+}
+
+func (s *Server) imagesInUseFor(ctx context.Context, caller Caller) ([]imageUse, error) {
+	uses, err := s.imagesInUse(ctx)
+	if err != nil && caller.Apps != nil {
+		s.Log.Error("images.use", "caller", caller.Name, "error", err.Error())
+		err = errors.New("Azure did not give them all, and the server's log says which")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("finding the images in use: %w", err)
+	}
+	return uses, nil
+}
+
+func (s *Server) imagesInUse(ctx context.Context) ([]imageUse, error) {
 	type resource struct {
-		Name       string `json:"name"`
+		Name       string            `json:"name"`
+		Tags       map[string]string `json:"tags"`
 		Properties struct {
 			LatestRevisionName string            `json:"latestRevisionName"`
 			Template           containerTemplate `json:"template"`
 		} `json:"properties"`
 	}
-	var out []string
+	var out []imageUse
 	var found []resource
 	for _, kind := range []string{"containerApps", "jobs"} {
 		err := s.ARM.List(ctx, "/providers/Microsoft.App/"+kind, appsAPI, func(raw json.RawMessage) error {
@@ -289,10 +315,13 @@ func (s *Server) imagesInUse(ctx context.Context) ([]string, error) {
 			if err := json.Unmarshal(raw, &a); err != nil {
 				return err
 			}
-			out = append(out, a.Properties.Template.images()...)
+			app := a.Name
 			if kind == "containerApps" {
 				found = append(found, a)
+			} else if app = a.Tags[appTag]; !(scheduledJob{Tags: a.Tags}).isOf(app) {
+				app = ""
 			}
+			out = append(out, usesOf(app, a.Properties.Template.images())...)
 			return nil
 		})
 		if err != nil {
@@ -315,7 +344,7 @@ func (s *Server) imagesInUse(ctx context.Context) ([]string, error) {
 		back, _ := lastHealthy(revs, a.Properties.LatestRevisionName)
 		for _, r := range revs {
 			if r.Properties.Active || r.Name == back.Name {
-				out = append(out, r.Properties.Template.images()...)
+				out = append(out, usesOf(a.Name, r.Properties.Template.images())...)
 			}
 		}
 	}
@@ -323,7 +352,7 @@ func (s *Server) imagesInUse(ctx context.Context) ([]string, error) {
 	return append(out, boxes...), err
 }
 
-func (s *Server) sandboxImages(ctx context.Context) ([]string, error) {
+func (s *Server) sandboxImages(ctx context.Context) ([]imageUse, error) {
 	if s.Sandboxes == nil {
 		return nil, nil
 	}
@@ -341,14 +370,21 @@ func (s *Server) sandboxImages(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the images of the sandboxes could not be read: %w", hidden(ctx, err))
 	}
+	var out []imageUse
 	for _, b := range list {
-		if app := s.Sandboxes.AppOf(b); app != "" && names[b.Labels[sandboxes.RevisionLabel]] == "" {
+		app := s.Sandboxes.AppOf(b)
+		if app == "" {
+			continue
+		}
+		image := names[b.Labels[sandboxes.RevisionLabel]]
+		if image == "" {
 			return nil, fmt.Errorf("Azure does not tell which image the sandbox %s of %s runs", b.ID, app)
 		}
+		out = append(out, imageUse{app, image})
 	}
-	var out []string
-	for _, image := range names {
-		out = append(out, image)
+	for revision, image := range names {
+		app, _, _ := strings.Cut(revision, "--")
+		out = append(out, imageUse{app, image})
 	}
 	return out, nil
 }
@@ -420,13 +456,13 @@ func (s *Server) pruneImages(w http.ResponseWriter, r *http.Request, caller Call
 		if err != nil {
 			return err
 		}
-		inUse, err := s.imagesInUse(r.Context())
+		inUse, err := s.imagesInUseFor(r.Context(), caller)
 		if err != nil {
-			return fmt.Errorf("finding the images in use: %w", err)
+			return err
 		}
 		var used []string
-		for _, image := range inUse {
-			if name, ok := s.imageIn(repo, image); ok {
+		for _, use := range inUse {
+			if name, ok := s.imageIn(repo, use.image); ok {
 				used = append(used, name)
 			}
 		}

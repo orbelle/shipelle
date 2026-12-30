@@ -14,6 +14,7 @@ import (
 	"github.com/orbelle/shipelle/internal/apps"
 	"github.com/orbelle/shipelle/internal/arm"
 	"github.com/orbelle/shipelle/internal/dashpb"
+	"github.com/orbelle/shipelle/internal/front"
 	"github.com/orbelle/shipelle/internal/loganalytics"
 )
 
@@ -154,11 +155,12 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 	if msg := checkNames(app, ""); msg != "" {
 		return "", status.Error(codes.InvalidArgument, msg)
 	}
-	about := target{about: aboutPathApp, app: app}
+	about := target{about: aboutPathApp, app: app, open: true}
 	if err := d.within(c, "app."+action, about); err != nil {
 		return "", err
 	}
 	caller := callerFrom(c)
+	caller.Apps = s.limitOf(caller.Name)
 	if err := s.allow(caller.Name, Deployer, about); err != nil {
 		s.Log.Warn("app."+action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "reason", err.Error(), "via", "dashboard")
 		return "", grpcError(err)
@@ -167,6 +169,7 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 		return "", status.Error(codes.FailedPrecondition, msg)
 	}
 	var err error
+	outcome := action
 	switch action {
 	case "scale":
 		if msg := scaleProblem(min, max); msg != "" {
@@ -178,7 +181,10 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 	case "stop", "start":
 		_, err = s.powerApp(ctx, caller, app, action)
 	case "destroy":
-		_, err = s.destroyApp(ctx, caller, app, confirm, nil)
+		var res destroyResult
+		if res, err = s.destroyApp(ctx, caller, app, confirm, nil); res.RepoKept != "" {
+			outcome = front.RepositoryKept
+		}
 	default:
 		return "", status.Error(codes.NotFound, "No such action.")
 	}
@@ -199,7 +205,7 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 		s.Log.Error("app."+action, "caller", caller.Name, "app", app, "error", err.Error())
 		return "", status.Error(codes.Unavailable, action+" of "+app+" failed: "+err.Error())
 	}
-	return action, nil
+	return outcome, nil
 }
 
 type statusWriter struct {

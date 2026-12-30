@@ -141,8 +141,13 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 		s.Data = NewDataService(Config{}, http.DefaultClient)
 	})
 	e.giveAgents("deploy-bot")
-	open := []string{"GET /v1/me", "GET /v1/env", "GET /v1/settings", "POST /v1/checks/login", "GET /v1/apps"}
-	inside := []string{"GET /v1/apps/{app}", "GET /v1/apps/{app}/logs"}
+	open := []string{"GET /v1/me", "GET /v1/env", "GET /v1/settings", "POST /v1/checks/login", "GET /v1/apps", "GET /v1/secrets", "GET /v1/secrets-access", "GET /v1/storage", "POST /v1/storage/{bucket}", "DELETE /v1/storage/{bucket}"}
+	inside := []string{
+		"GET /v1/apps/{app}", "GET /v1/apps/{app}/logs", "GET /v1/apps/{app}/runs", "GET /v1/apps/{app}/releases",
+		"POST /v1/apps/{app}/create", "POST /v1/apps/{app}/scale", "POST /v1/apps/{app}/restart", "POST /v1/apps/{app}/stop", "POST /v1/apps/{app}/start", "DELETE /v1/apps/{app}", "POST /v1/apps/{app}/images/prune",
+		"GET /v1/apps/{app}/secrets", "GET /v1/apps/{app}/secrets-export", "GET /v1/apps/{app}/secrets-access", "PUT /v1/apps/{app}/secrets-access", "GET /v1/apps/{app}/secrets/{name}", "PUT /v1/apps/{app}/secrets/{name}", "DELETE /v1/apps/{app}/secrets/{name}", "POST /v1/apps/{app}/secrets/sync", "POST /v1/apps/{app}/secrets/deploy",
+		"POST /v1/apps/{app}/certs/{domain}", "DELETE /v1/apps/{app}/certs/{domain}", "GET /v1/apps/{app}/volumes", "POST /v1/apps/{app}/volumes", "DELETE /v1/apps/{app}/volumes/{volume}", "POST /v1/apps/{app}/redis", "DELETE /v1/apps/{app}/redis",
+	}
 	subjects := routeSubjects(t)
 	callers := map[string]string{"bob@example.com": e.is.person("bob@example.com"), "cat@example.com": e.is.person("cat@example.com"), "agent:deploy-bot": agentCredential("deploy-bot")}
 	refused := 0
@@ -166,7 +171,11 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 				e.logs.Reset()
 				code, body := e.call(t, r.method(), path, cred, "{}")
 				if may {
-					if code == 401 || code == 403 {
+					if who == "cat@example.com" && routeNeeds(r) == "deployer" {
+						if code != 403 || !strings.Contains(body, "has the level reader in env dev, and this needs the level deployer") || len(az.Requests) != azure {
+							t.Errorf("%s %s by a limited reader: %d %s", r.method(), path, code, body)
+						}
+					} else if code == 401 || code == 403 {
 						t.Errorf("%s %s by %s: %d %s", r.method(), path, who, code, body)
 					}
 					continue
@@ -187,7 +196,7 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 			}
 		}
 	}
-	if refused < 600 {
+	if refused < 500 {
 		t.Fatalf("only %d refusals", refused)
 	}
 }
@@ -343,6 +352,7 @@ func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`"},
 		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key"},
 		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`"},
+		"../cli/docs/apps.md":    {"the repository stays and the output says so", "nothing is removed"},
 	} {
 		b, err := os.ReadFile(name)
 		if err != nil {
@@ -352,6 +362,12 @@ func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 		if strings.HasSuffix(name, "settings.md") {
 			start = "### Limiting an entry to named apps\n\n**Limits are not finished."
 		}
+		if strings.HasSuffix(name, "apps.md") {
+			if !strings.Contains(string(b), wants[0]) || !strings.Contains(string(b), wants[1]) {
+				t.Errorf("%s does not say what a destroy by a limited entry keeps", name)
+			}
+			continue
+		}
 		for _, want := range append(wants, notFinished) {
 			if !strings.Contains(string(b), want) {
 				t.Errorf("%s lacks %q", name, want)
@@ -359,7 +375,7 @@ func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 		}
 		_, allowed, _ := strings.Cut(string(b), start)
 		allowed, _, _ = strings.Cut(allowed, "Limits are not finished")
-		for _, want := range []string{"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "status and logs", "in the dashboard", "their own setting for agents", "tokens"} {
+		for _, want := range []string{"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "status and logs", "in the dashboard", "their own setting for agents", "tokens", "scale", "destroy", "domains, volumes, buckets and redis", "deploy, ", "rollback", "exec", "databases, services", "proxy"} {
 			if !strings.Contains(strings.ToLower(allowed), want) {
 				t.Errorf("%s does not say %q of what a limited entry may do", name, want)
 			}

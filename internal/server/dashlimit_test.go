@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -100,7 +101,7 @@ func TestALimitedPersonSeesSandboxesOutsideWithoutALink(t *testing.T) {
 		t.Errorf("the page of a sandbox outside: %d %s", r.code, r.body)
 	}
 	e.server.People = people(t, "dev@example.com=deployer:mail")
-	if r := do("GET", "/apps/mail", ""); r.code != 200 || !strings.Contains(r.body, "box-1") || strings.Contains(r.body, `action="/apps/`) {
+	if r := do("GET", "/apps/mail", ""); r.code != 200 || !strings.Contains(r.body, "box-1") || !strings.Contains(r.body, `action="/apps/mail/stop"`) {
 		t.Errorf("the page of a sandbox inside: %d %s", r.code, r.body)
 	}
 }
@@ -163,21 +164,27 @@ func TestALimitedPersonReadsThePagesInsideOnly(t *testing.T) {
 		if r.code != 200 || !strings.Contains(r.body, want) {
 			t.Errorf("%s: %d %s", path, r.code, r.body)
 		}
-		for _, not := range []string{`action="/apps/web/scale"`, `/restart"`, `/stop"`, `/start"`, `/destroy"`, `secrets-access"`, `action="/settings/global-access"`, `action="/settings/company"`, "agent key"} {
+		for _, not := range []string{`action="/settings/global-access"`, `action="/settings/company"`, "agent key"} {
 			if strings.Contains(r.body, not) {
 				t.Errorf("%s shows %s", path, not)
 			}
 		}
 	}
-	if r := do("GET", "/apps/web", ""); !strings.Contains(r.body, `data-name="db-password"`) || !strings.Contains(r.body, `data-testid="access-default-text"`) {
-		t.Errorf("the secrets of an app inside are not shown read-only: %s", r.body)
+	r := do("GET", "/apps/web", "")
+	for _, want := range []string{`data-name="db-password"`, `action="/apps/web/scale"`, `action="/apps/web/restart"`, `action="/apps/web/stop"`, `action="/apps/web/destroy"`, `action="/apps/web/secrets-access"`, "with every tag, unless something else runs an image of it;"} {
+		if !strings.Contains(r.body, want) {
+			t.Errorf("the page of an app inside lacks %s", want)
+		}
+	}
+	if r := do("GET", "/settings", ""); !strings.Contains(r.body, `data-testid="access-default-text"`) {
+		t.Errorf("the global secrets are not shown read-only: %s", r.body)
 	}
 	if r := do("POST", "/refresh", ""); r.code != http.StatusSeeOther {
 		t.Errorf("refresh: %d %s", r.code, r.body)
 	}
 }
 
-func TestALimitedPersonIsRefusedEveryActionByTheBackend(t *testing.T) {
+func TestALimitedPersonIsRefusedEveryActionOutsideByTheBackend(t *testing.T) {
 	t.Parallel()
 	e, do := limitedDashboard(t, "dev@example.com=deployer:web")
 	vault := len(e.fv.secrets)
@@ -186,7 +193,7 @@ func TestALimitedPersonIsRefusedEveryActionByTheBackend(t *testing.T) {
 		{"/settings/company", "company_default=deny", "this is about the whole environment"},
 		{"/settings/global-access", "default=operator", "this is about the whole environment"},
 	}
-	for app, why := range map[string]string{"web": "this is not open to a limited entry yet", "api": "this is about api", "ghost": "this is about ghost"} {
+	for app, why := range map[string]string{"api": "this is about api", "ghost": "this is about ghost"} {
 		for _, action := range []string{"scale", "restart", "stop", "start", "destroy"} {
 			refusals = append(refusals, refusal{"/apps/" + app + "/" + action, "confirm=" + app + "&min=1&max=2", why})
 		}
@@ -274,6 +281,9 @@ func TestWithoutALimitTheDashboardIsAsBefore(t *testing.T) {
 			t.Errorf("the page lacks %s: %d", want, r.code)
 		}
 	}
+	if strings.Contains(r.body, "unless something else runs an image of it") {
+		t.Error("the page speaks of a limit to a person without one")
+	}
 	if r := do("GET", "/?f=", ""); !strings.Contains(listRow(t, r.body, "api"), "access:internal") {
 		t.Errorf("the list: %s", r.body)
 	}
@@ -282,5 +292,62 @@ func TestWithoutALimitTheDashboardIsAsBefore(t *testing.T) {
 	}
 	if r := do("POST", "/apps/web/stop", "confirm=web"); r.code != http.StatusSeeOther {
 		t.Errorf("stop: %d %s", r.code, r.body)
+	}
+}
+
+func TestALimitedPersonRunsAnAppInsideInTheDashboard(t *testing.T) {
+	t.Parallel()
+	e, do := limitedDashboard(t, "dev@example.com=deployer:web")
+	for _, c := range [][3]string{{"scale", "min=1&max=2", "PATCH "}, {"restart", "confirm=web", "/restart"}, {"stop", "confirm=web", "/stop"}, {"start", "", "/start"}, {"destroy", "confirm=web", "DELETE "}} {
+		before := len(e.az.Writes())
+		if r := do("POST", "/apps/web/"+c[0], c[1]); r.code != http.StatusSeeOther {
+			t.Errorf("%s: %d %s", c[0], r.code, r.body)
+			continue
+		}
+		done := ""
+		for _, w := range e.az.Writes()[before:] {
+			done += w.Method + " " + w.Path + "\n"
+		}
+		if !strings.Contains(done, c[2]) {
+			t.Errorf("%s did %q", c[0], done)
+		}
+	}
+	if r := do("POST", "/apps/web/secrets-access", "default=operator"); r.code != http.StatusSeeOther || !strings.Contains(e.fv.secrets[scopeKey("web")], "operator") {
+		t.Errorf("the access of the secrets: %d %s", r.code, r.body)
+	}
+	e.server.People = people(t, "dev@example.com=reader:web")
+	writes, vault := len(e.az.Writes()), len(e.fv.secrets)
+	for _, path := range []string{"scale", "restart", "stop", "start", "destroy", "secrets-access"} {
+		if r := do("POST", "/apps/web/"+path, "confirm=web&min=1&max=2&default=all"); r.code != 403 || !strings.Contains(r.body, "has the level reader in env dev, and this needs the level deployer") {
+			t.Errorf("%s by a limited reader: %d %s", path, r.code, r.body)
+		}
+	}
+	if len(e.az.Writes()) != writes || len(e.fv.secrets) != vault {
+		t.Error("a limited reader changed something")
+	}
+}
+
+func TestADestroyInTheDashboardSaysThatTheRepositoryIsKept(t *testing.T) {
+	t.Parallel()
+	for list, kept := range map[string]bool{"dev@example.com=deployer:web": true, "dev@example.com=deployer": false} {
+		dp := newFakeDataPlane(t, "apps/web")
+		e, do := limitedDashboard(t, list, func(s *Server) {
+			s.Registry = Registry{Server: testRegistry, DataURL: dp.srv.URL, HTTP: dp.srv.Client(), Every: time.Millisecond}
+		})
+		e.az.ARM[regPath+"/generateCredentials"] = `{"username":"shipelledel-x","passwords":[{"name":"password1","value":"s3cret-del"}]}`
+		e.az.ARM[jobsList] = `{"value":[` + appOf("payments", testRegistry+"/apps/web:v1") + `]}`
+		r := do("POST", "/apps/web/destroy", "confirm=web")
+		if r.code != http.StatusSeeOther || dp.repos["apps/web"] != kept {
+			t.Fatalf("%s: %d %s, repositories %v", list, r.code, r.body, dp.repos)
+		}
+		page := do("GET", r.header.Get("Location"), "")
+		if !strings.Contains(page.body, "Deleted web.") || strings.Contains(page.body, "repository apps/web is kept, because something else runs an image of it") != kept || strings.Contains(page.body, "payments") {
+			t.Errorf("%s: %s", list, page.body)
+		}
+	}
+	e, do := limitedDashboard(t, "dev@example.com=deployer:web", func(s *Server) { s.Registry = Registry{Server: testRegistry} })
+	e.az.Fail["GET "+jobsList] = 500
+	if r := do("POST", "/apps/web/destroy", "confirm=web"); r.code != http.StatusBadGateway || !strings.Contains(r.body, "nothing of web is removed") || len(e.az.Writes()) != 0 {
+		t.Errorf("not read: %d %s", r.code, r.body)
 	}
 }

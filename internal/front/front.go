@@ -355,12 +355,18 @@ func (f *Front) appList(w http.ResponseWriter, r *http.Request, sess Session) {
 	f.render(w, http.StatusOK, "apps.html", page{Title: "Apps", Me: sess.Email, CSRF: sess.CSRF, Notice: listNotice(r), Data: data, Collected: fromMs(snap.GetCollectedUnixMs()), Stale: staleNote(snap), Live: true, Version: snap.GetVersion(), Back: r.URL.RequestURI()})
 }
 
+const RepositoryKept = "destroy, repository kept"
+
 func listNotice(r *http.Request) string {
 	q := r.URL.Query()
 	if q.Get("done") != "destroy" || secretname.CheckApp(q.Get("app")) != nil {
 		return ""
 	}
-	return "Deleted " + q.Get("app") + ". The apps list shows it until the next collect."
+	note := "Deleted " + q.Get("app") + ". The apps list shows it until the next collect."
+	if q.Get("kept") == "repository" {
+		note += " Its registry repository apps/" + q.Get("app") + " is kept, because something else runs an image of it. Someone without a limit removes it with shipelle destroy " + q.Get("app") + "."
+	}
+	return note
 }
 
 func (f *Front) login(w http.ResponseWriter, r *http.Request) {
@@ -591,13 +597,18 @@ func (f *Front) appAction(w http.ResponseWriter, r *http.Request, sess Session) 
 		f.failPage(w, http.StatusNotFound, "No such action.", &sess)
 		return
 	}
-	if _, err := f.Backend.Act(r.Context(), req); err != nil {
+	res, err := f.Backend.Act(r.Context(), req)
+	if err != nil {
 		code, msg := grpcHTTP(err)
 		f.failPage(w, code, msg, &sess)
 		return
 	}
 	if action == "destroy" {
-		http.Redirect(w, r, "/?done=destroy&app="+app, http.StatusSeeOther)
+		to := "/?done=destroy&app=" + app
+		if res.GetOutcome() == RepositoryKept {
+			to += "&kept=repository"
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, "/apps/"+app+"?done="+action, http.StatusSeeOther)
