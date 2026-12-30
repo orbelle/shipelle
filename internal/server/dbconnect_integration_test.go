@@ -3,9 +3,9 @@ package server
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +14,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgproto3"
 
 	"github.com/orbelle/shipelle/internal/auth"
 	"github.com/orbelle/shipelle/internal/client"
@@ -21,29 +22,46 @@ import (
 )
 
 var (
-	connectPGOnce sync.Once
-	connectPG     pgtest.Container
-	connectPGErr  error
+	containers   sync.Mutex
+	connectPGMu  sync.Mutex
+	connectPG    pgtest.Container
+	connectUsers int
 )
-
-func TestMain(m *testing.M) {
-	code := m.Run()
-	os.Exit(connectPG.Finish(code))
-}
 
 func connectPostgres(t *testing.T) string {
 	t.Helper()
 	if !pgtest.DockerAvailable() {
 		t.Skip("docker is not installed, so the Postgres relay test is skipped")
 	}
-	connectPGOnce.Do(func() {
-		if connectPG, connectPGErr = pgtest.Start(pgtest.Image); connectPGErr != nil {
+	connectPGMu.Lock()
+	defer connectPGMu.Unlock()
+	if connectUsers++; connectUsers == 1 {
+		containers.Lock()
+	}
+	t.Cleanup(func() {
+		connectPGMu.Lock()
+		defer connectPGMu.Unlock()
+		if connectUsers--; connectUsers > 0 {
 			return
 		}
-		connectPGErr = prepareConnectPostgres(connectPG.Addr)
+		defer containers.Unlock()
+		if connectPG.Finish(0) != 0 {
+			t.Error("the Postgres container is left")
+		}
+		connectPG = pgtest.Container{}
 	})
-	if connectPGErr != nil {
-		t.Fatalf("Postgres container: %v", connectPGErr)
+	if connectPG.ID == "" {
+		c, err := pgtest.Start(pgtest.Image)
+		if err != nil {
+			t.Fatalf("Postgres container: %v", err)
+		}
+		if err := prepareConnectPostgres(c.Addr); err != nil {
+			if c.Finish(0) != 0 {
+				t.Error("the Postgres container is left")
+			}
+			t.Fatalf("Postgres container: %v", err)
+		}
+		connectPG = c
 	}
 	return connectPG.Addr
 }
@@ -117,13 +135,31 @@ func containerDial(addr string) func(ctx context.Context, host, db, user, passwo
 		for k, v := range params {
 			cfg.RuntimeParams[k] = v
 		}
+		var read io.Reader
+		build := cfg.BuildFrontend
+		cfg.BuildFrontend = func(r io.Reader, w io.Writer) *pgproto3.Frontend {
+			read = r
+			return build(r, w)
+		}
 		conn, err := pgconn.ConnectConfig(ctx, cfg)
 		if err != nil {
 			return nil, err
 		}
-		return conn.Hijack()
+		h, err := conn.Hijack()
+		if err != nil {
+			return nil, err
+		}
+		h.Conn = wholeConn{h.Conn, read}
+		return h, nil
 	}
 }
+
+type wholeConn struct {
+	net.Conn
+	read io.Reader
+}
+
+func (c wholeConn) Read(b []byte) (int, error) { return c.read.Read(b) }
 
 func relayedConn(t *testing.T, ce *connectEnv, email, entraToken string) (*pgx.Conn, *client.DBSession, error) {
 	t.Helper()
@@ -175,6 +211,7 @@ func pgCode(err error) string {
 }
 
 func TestDBConnectIntegrationReader(t *testing.T) {
+	t.Parallel()
 	addr := connectPostgres(t)
 	ce := newContainerConnectAPI(t, addr)
 	conn, sess, err := relayedConn(t, ce, "dev@example.com", "tok-dev")
@@ -202,6 +239,7 @@ func TestDBConnectIntegrationReader(t *testing.T) {
 }
 
 func TestDBConnectIntegrationSchemaAdmin(t *testing.T) {
+	t.Parallel()
 	addr := connectPostgres(t)
 	ce := newContainerConnectAPI(t, addr)
 	conn, _, err := relayedConn(t, ce, "lead@example.com", "tok-lead")
@@ -222,6 +260,7 @@ func TestDBConnectIntegrationSchemaAdmin(t *testing.T) {
 }
 
 func TestDBConnectIntegrationWrongPerson(t *testing.T) {
+	t.Parallel()
 	addr := connectPostgres(t)
 	ce := newContainerConnectAPI(t, addr)
 	_, _, err := relayedConn(t, ce, "dev@example.com", "tok-lead")

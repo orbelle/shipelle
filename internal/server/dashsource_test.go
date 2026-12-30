@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"log/slog"
 	"net/http"
@@ -18,13 +17,13 @@ import (
 	"github.com/orbelle/shipelle/internal/loganalytics"
 )
 
-func dashServer(t *testing.T) (*Server, *azfake.Server, *fakeVault, *bytes.Buffer) {
+func dashServer(t *testing.T) (*Server, *azfake.Server, *fakeVault, *lockedBuffer) {
 	t.Helper()
 	is := newIssuer(t)
 	az := azfake.New(t)
 	azfake.Dev(az)
 	fv := newFakeVault(t)
-	logs := &bytes.Buffer{}
+	logs := &lockedBuffer{}
 	cfg := is.config()
 	cfg.Subscription, cfg.ResourceGroup = "11111111-2222-3333-4444-555555555555", "dev-rg"
 	s := &Server{
@@ -39,6 +38,7 @@ func dashServer(t *testing.T) (*Server, *azfake.Server, *fakeVault, *bytes.Buffe
 }
 
 func TestDashboardSource(t *testing.T) {
+	t.Parallel()
 	s, az, fv, logs := dashServer(t)
 	fv.mu.Lock()
 	fv.secrets["web--db-password"] = "never-shown"
@@ -69,8 +69,9 @@ func TestDashboardSource(t *testing.T) {
 }
 
 func TestDashboardSourceVaultDown(t *testing.T) {
-	s, _, fv, _ := dashServer(t)
-	fv.srv.Close()
+	t.Parallel()
+	s, _, _, _ := dashServer(t)
+	s.Vault.HTTP = outage()
 	got, err := s.DashboardSource(context.Background())
 	if err != nil || len(got) != 2 || !strings.HasPrefix(got[1].GetSecretsError(), "Could not list the secrets") {
 		t.Fatalf("a vault failure: %v %v", err, got)
@@ -78,6 +79,7 @@ func TestDashboardSourceVaultDown(t *testing.T) {
 }
 
 func TestDashActionsRefuse(t *testing.T) {
+	t.Parallel()
 	s, _, _, _ := dashServer(t)
 	a := DashActions{S: s}
 	caller := &dashpb.Caller{Name: "dev@example.com"}
@@ -100,6 +102,7 @@ func TestDashActionsRefuse(t *testing.T) {
 }
 
 func TestDashActionsLogs(t *testing.T) {
+	t.Parallel()
 	s, az, _, logs := dashServer(t)
 	az.Logs = func(string) (int, string) {
 		return 200, azfake.Rows([]any{"2026-11-22T06:00:01Z", "web--r2", "stdout", "hello"})
@@ -114,6 +117,7 @@ func TestDashActionsLogs(t *testing.T) {
 }
 
 func TestKicksAfterChange(t *testing.T) {
+	t.Parallel()
 	s, _, _, _ := dashServer(t)
 	var kicked []string
 	s.Kick = func(r string) { kicked = append(kicked, r) }

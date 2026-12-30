@@ -37,6 +37,7 @@ func agentDashboard(t *testing.T, value string) *dashEnv {
 }
 
 func TestAgentKeyLoadsTheAppsList(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	if !e.ui.Front.AgentKey.On() || e.ui.AgentKeyNote != "" {
 		t.Fatalf("agent key not on: %q", e.ui.AgentKeyNote)
@@ -59,6 +60,7 @@ func TestAgentKeyLoadsTheAppsList(t *testing.T) {
 }
 
 func TestAgentKeyOffWhenShortOrMissing(t *testing.T) {
+	t.Parallel()
 	short := testAgentKey[:front.AgentKeyMinLength-1]
 	for name, value := range map[string]string{"missing": "", "short": short, "blank": "                                        "} {
 		t.Run(name, func(t *testing.T) {
@@ -84,6 +86,7 @@ func TestAgentKeyOffWhenShortOrMissing(t *testing.T) {
 }
 
 func TestAgentKeyWrongIsRefused(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	if r := e.do(t, "GET", "/", nil, nil, ""); r.code != http.StatusOK || strings.Contains(r.body, `data-testid="app-row"`) {
 		t.Fatalf("no key: %d, want the sign-in page", r.code)
@@ -104,6 +107,7 @@ func TestAgentKeyWrongIsRefused(t *testing.T) {
 }
 
 func TestAgentKeyRefusesEveryWrite(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	c, csrf := e.session(t)
 	h := bearer(testAgentKey)
@@ -139,6 +143,7 @@ func TestAgentKeyRefusesEveryWrite(t *testing.T) {
 }
 
 func TestAgentKeyRefusedByTheAPI(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	for _, rt := range []struct{ method, path string }{
 		{"GET", "/v1/me"},
@@ -163,6 +168,7 @@ func TestAgentKeyRefusedByTheAPI(t *testing.T) {
 }
 
 func TestAgentKeyAppPageShowsSecretsTableReadOnly(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	r := e.doHeaders(t, "GET", "/apps/web", nil, nil, bearer(testAgentKey))
 	if r.code != http.StatusOK || !strings.Contains(r.body, "web--r2") {
@@ -195,6 +201,7 @@ func TestAgentKeyAppPageShowsSecretsTableReadOnly(t *testing.T) {
 }
 
 func TestAgentKeySettingsReadOnly(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	e.fv.secrets["global--shared-token"] = "gl0bal-value"
 	r := e.doHeaders(t, "GET", "/settings", nil, nil, bearer(testAgentKey))
@@ -221,6 +228,7 @@ func TestAgentKeySettingsReadOnly(t *testing.T) {
 }
 
 func TestAgentKeyIsNeverLogged(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	h := bearer(testAgentKey)
 	h.Set("Origin", publicURL)
@@ -244,6 +252,7 @@ func TestAgentKeyIsNeverLogged(t *testing.T) {
 }
 
 func TestConfigAgentKeyName(t *testing.T) {
+	t.Parallel()
 	vars := map[string]string{"SHIPELLE_SERVER_VAULT_URL": "https://kv", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "mi",
 		"SHIPELLE_SERVER_SUBSCRIPTION": "s", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix}
 	c, err := ConfigFromEnv(func(k string) string { return vars[k] })

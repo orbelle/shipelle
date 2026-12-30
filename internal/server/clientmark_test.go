@@ -24,6 +24,7 @@ func unmarked(t *testing.T, method, url, tok string) (int, string) {
 }
 
 func TestACallWithoutTheMarkIsRefusedOnEveryRoute(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	e.s.PublicURL = publicURL
 	tokens := map[string]string{"nobody": "", "a person": e.person(), "an app's token": e.create(t, "hello", "{}")["token"]}
@@ -71,6 +72,7 @@ func TestACallWithoutTheMarkIsRefusedOnEveryRoute(t *testing.T) {
 }
 
 func TestAPublishedServiceNeedsNoMark(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	e.az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[` + selfJSON + "," + strings.Replace(helloAppJSON, `"Access":"public"`, `"Access":"public","Uses-search-api":"*:reader"`, 1) + "," + searchJSON + `]}`
 	const path = "/v1/data/attachments?principal=" + helloOID
@@ -85,6 +87,7 @@ func TestAPublishedServiceNeedsNoMark(t *testing.T) {
 }
 
 func TestHealthDownloadsAndDashboardNeedNoMark(t *testing.T) {
+	t.Parallel()
 	dist, _ := newDist(t)
 	e := newDashboard(t, func(s *Server) { s.Dist = dist })
 	cookie, _ := e.session(t)
@@ -96,6 +99,7 @@ func TestHealthDownloadsAndDashboardNeedNoMark(t *testing.T) {
 }
 
 func TestTheMarkGivesNoRight(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	other := e.create(t, "other", "{}")["token"]
 	for name, c := range map[string]struct {
@@ -115,6 +119,7 @@ func TestTheMarkGivesNoRight(t *testing.T) {
 }
 
 func TestSettingsDocSaysWhoSendsTheMark(t *testing.T) {
+	t.Parallel()
 	section := docSection(settingsDoc(t), "Running a server")
 	for _, want := range []string{"Every caller of `/v1` must send the header `" + ClientHeader + "`", "exception is a published service", "v0.6.0 or older", "refused until `shipelle update` has run", "The mark is no protection"} {
 		if !strings.Contains(section, want) {

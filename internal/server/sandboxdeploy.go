@@ -23,9 +23,7 @@ const (
 )
 
 var (
-	sandboxStep  = 150 * time.Second
-	sandboxEvery = 3 * time.Second
-	heldTries    = 10
+	heldTries = 10
 )
 
 var errNotYet = errors.New("not yet")
@@ -109,8 +107,8 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 	if req.timeout <= 0 {
 		req.timeout = defaultSandboxTimeout
 	}
-	last := req.timeout <= sandboxStep
-	until := time.Now().Add(min(req.timeout, sandboxStep))
+	last := req.timeout <= s.waiting().sandboxStep
+	until := time.Now().Add(min(req.timeout, s.waiting().sandboxStep))
 
 	boxes, err := s.sandboxesOf(ctx, app)
 	if err != nil {
@@ -248,7 +246,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		disk.ID, err = building.wait(until)
 	}
 	if err == nil {
-		err = waitUntil(until, func() (bool, string, error) { return s.imageReady(ctx, disk.ID) })
+		err = waitUntil(until, s.waiting().sandboxEvery, func() (bool, string, error) { return s.imageReady(ctx, disk.ID) })
 	}
 	if errors.Is(err, errNotYet) {
 		err = fmt.Errorf("the build of its disk image took longer than --timeout, so give shipelle deploy a longer --timeout: %w", err)
@@ -277,7 +275,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 			return
 		}
 	}
-	if err := waitUntil(until, func() (bool, string, error) { return s.sandboxRuns(ctx, box.ID) }); err != nil {
+	if err := waitUntil(until, s.waiting().sandboxEvery, func() (bool, string, error) { return s.sandboxRuns(ctx, box.ID) }); err != nil {
 		unfinished(err)
 		return
 	}
@@ -306,16 +304,16 @@ func hasComeUp(state string, replacing bool) bool {
 	return true
 }
 
-func waitUntil(until time.Time, ready func() (bool, string, error)) error {
+func waitUntil(until time.Time, every time.Duration, ready func() (bool, string, error)) error {
 	for {
 		done, state, err := ready()
 		if done || err != nil {
 			return err
 		}
-		if !time.Now().Add(sandboxEvery).Before(until) {
+		if !time.Now().Add(every).Before(until) {
 			return fmt.Errorf("%w in time: %s", errNotYet, state)
 		}
-		time.Sleep(sandboxEvery)
+		time.Sleep(every)
 	}
 }
 
@@ -432,19 +430,19 @@ func (s *Server) removeSandboxes(ctx context.Context, boxes, images map[string]b
 		}
 	}
 	for _, id := range snapshots {
-		if err := removeHeld(ctx, id, s.Sandboxes.DeleteSnapshot); err != nil {
+		if err := removeHeld(ctx, id, s.waiting().sandboxEvery, s.Sandboxes.DeleteSnapshot); err != nil {
 			return shown(ctx, err)
 		}
 	}
 	for id := range images {
-		if err := removeHeld(ctx, id, s.Sandboxes.DeleteImage); err != nil {
+		if err := removeHeld(ctx, id, s.waiting().sandboxEvery, s.Sandboxes.DeleteImage); err != nil {
 			return shown(ctx, err)
 		}
 	}
 	return nil
 }
 
-func removeHeld(ctx context.Context, id string, remove func(context.Context, string) error) error {
+func removeHeld(ctx context.Context, id string, every time.Duration, remove func(context.Context, string) error) error {
 	for try := 1; ; try++ {
 		err := remove(ctx, id)
 		var se *arm.StatusError
@@ -454,7 +452,7 @@ func removeHeld(ctx context.Context, id string, remove func(context.Context, str
 		case !errors.As(err, &se) || se.Status != http.StatusConflict || try == heldTries:
 			return err
 		}
-		time.Sleep(sandboxEvery)
+		time.Sleep(every)
 	}
 }
 

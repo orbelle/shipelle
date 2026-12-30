@@ -100,6 +100,7 @@ func ownName() string { return ownDomain + "@" + ownCertPath(ownDomain) + "/SniE
 const ownCertJSON = `{"location":"westeurope","tags":{"ManagedBy":"shipelle","App":"hello"},"properties":{"provisioningState":"Succeeded"}}`
 
 func TestCertsAddBindsTheDomainWithItsCertificate(t *testing.T) {
+	t.Parallel()
 	e, az, g := newCertAPI(t, "public", otherHosts, otherURI)
 	addOwnDomain(t, e, az)
 	if got := boundOn(t, az); got != "hello.example.org@/c/other/SniEnabled,"+ownName() {
@@ -133,6 +134,7 @@ func TestCertsAddBindsTheDomainWithItsCertificate(t *testing.T) {
 }
 
 func TestCertsAddWithoutRecordsPrintsThemAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	cname := certRecord{"CNAME", ownDomain, helloFQDN}
 	txt := certRecord{"TXT", "asuid." + ownDomain, "VERIFY"}
 	for name, c := range map[string]struct {
@@ -163,6 +165,7 @@ func TestCertsAddWithoutRecordsPrintsThemAndChangesNothing(t *testing.T) {
 }
 
 func TestCertsAddRootDomainIsValidatedOverHTTP(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newCertAPI(t, "public", "[]")
 	az.ARM[analysisPath] = `{"customDomainVerificationTest":"Passed","aRecords":["192.0.2.7"]}`
 	if code, res, body := e.cert(t, "POST", "example.net"); code != 200 || res.State != certPending {
@@ -174,6 +177,7 @@ func TestCertsAddRootDomainIsValidatedOverHTTP(t *testing.T) {
 }
 
 func TestCertsAddPrivateAppSignsInAtTheDomain(t *testing.T) {
+	t.Parallel()
 	e, az, g := newCertAPI(t, "private", "[]", otherURI, appHostCB)
 	if res := addOwnDomain(t, e, az); res.Callback != callbackRegistered {
 		t.Fatalf("callback: %q", res.Callback)
@@ -184,6 +188,7 @@ func TestCertsAddPrivateAppSignsInAtTheDomain(t *testing.T) {
 }
 
 func TestAnAddedDomainStays(t *testing.T) {
+	t.Parallel()
 	publicTOML := helloTOML
 	for name, c := range map[string]struct {
 		access, toml string
@@ -223,6 +228,7 @@ func TestAnAddedDomainStays(t *testing.T) {
 }
 
 func TestCertsRemoveTakesOnlyWhatWasMade(t *testing.T) {
+	t.Parallel()
 	theirs := `{"name":"hello.example.org","bindingType":"SniEnabled","certificateId":"/c/other"}`
 	e, az, g := newCertAPI(t, "private", "["+theirs+","+ownBound()+"]", otherURI, appHostCB, ownCB)
 	az.ARM[ownCertPath(ownDomain)] = ownCertJSON
@@ -249,6 +255,7 @@ func TestCertsRemoveTakesOnlyWhatWasMade(t *testing.T) {
 }
 
 func TestCertsRemoveGoesOnAfterAFailure(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newCertAPI(t, "public", "["+ownBound()+"]")
 	az.ARM[ownCertPath(ownDomain)] = ownCertJSON
 	az.Fail["DELETE "+ownCertPath(ownDomain)] = 400
@@ -266,6 +273,7 @@ func TestCertsRemoveGoesOnAfterAFailure(t *testing.T) {
 }
 
 func TestCertsAddUndoesADomainWithoutCertificate(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newCertAPI(t, "public", otherHosts)
 	put := "PUT " + ownCertPath(ownDomain)
 	az.Fail[put] = 400
@@ -289,6 +297,7 @@ func TestCertsAddUndoesADomainWithoutCertificate(t *testing.T) {
 }
 
 func TestCertsAddLeavesALiveDomainWhoseCertificateFails(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newCertAPI(t, "public", "["+ownBound()+"]")
 	az.ARM[ownCertPath(ownDomain)] = strings.Replace(ownCertJSON, "Succeeded", "Failed", 1)
 	if code, _, body := e.cert(t, "POST", ownDomain); code != http.StatusBadGateway || !strings.Contains(body, "a problem with its certificate") {
@@ -300,6 +309,7 @@ func TestCertsAddLeavesALiveDomainWhoseCertificateFails(t *testing.T) {
 }
 
 func TestCertsAddRefusals(t *testing.T) {
+	t.Parallel()
 	conflict := `{"customDomainVerificationTest":"Passed","cNameRecords":["` + helloFQDN + `"],"hasConflictOnManagedEnvironment":true,"conflictingContainerAppResourceId":"` + appsPath + `web"}`
 	for name, c := range map[string]struct {
 		access, domains, domain, seen, want string
@@ -324,6 +334,7 @@ func TestCertsAddRefusals(t *testing.T) {
 }
 
 func TestDestroyRemovesTheCertificateAndCallbackOfItsDomain(t *testing.T) {
+	t.Parallel()
 	e, az, g := newCertAPI(t, "private", "["+ownBound()+"]", otherURI, appHostCB, ownCB)
 	az.ARM[ownCertPath(ownDomain)] = ownCertJSON
 	if code, body := e.call(t, "DELETE", "/v1/apps/hello", e.is.sign("k1", claims(nil)), `{"confirm":"hello"}`); code != 200 {
@@ -335,7 +346,7 @@ func TestDestroyRemovesTheCertificateAndCallbackOfItsDomain(t *testing.T) {
 }
 
 func TestCertsAddKeepsTheCertificateWhileTheDomainIsStillOnTheApp(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	patch := "PATCH " + appsPath + "hello"
 	for name, hold := range map[string]func(*azfake.Server){
 		"busy":        func(az *azfake.Server) { az.Busy = map[string]bool{patch: true} },
@@ -343,6 +354,7 @@ func TestCertsAddKeepsTheCertificateWhileTheDomainIsStillOnTheApp(t *testing.T) 
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, az, _ := newCertAPI(t, "public", `[{"name":"`+ownDomain+`","bindingType":"Disabled"}]`)
+			e.fastOps()
 			az.ARM[ownCertPath(ownDomain)] = strings.Replace(ownCertJSON, "Succeeded", "Failed", 1)
 			hold(az)
 			code, _, body := e.cert(t, "POST", ownDomain)
@@ -365,6 +377,7 @@ func TestCertsAddKeepsTheCertificateWhileTheDomainIsStillOnTheApp(t *testing.T) 
 }
 
 func TestCertsAddLeavesTheCertificateOfAnotherApp(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"Succeeded", "Failed"} {
 		for _, domains := range []string{"[]", `[{"name":"` + ownDomain + `","bindingType":"Disabled"}]`} {
 			e, az, _ := newCertAPI(t, "public", domains)
@@ -382,6 +395,7 @@ func TestCertsAddLeavesTheCertificateOfAnotherApp(t *testing.T) {
 }
 
 func TestCertsRemoveOfAGoneAppNeedsTheEnvironment(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "")
 	code, _, body := e.cert(t, "DELETE", ownDomain)
 	if code != http.StatusBadGateway || !strings.Contains(body, "CONTAINER_APP_NAME") {
@@ -395,8 +409,9 @@ func TestCertsRemoveOfAGoneAppNeedsTheEnvironment(t *testing.T) {
 }
 
 func TestDestroyThatLeavesACertificateNamesTheCommandThatRemovesIt(t *testing.T) {
-	fastProvisioning(t)
+	t.Parallel()
 	e, az, _ := newCertAPI(t, "public", "["+ownBound()+"]")
+	e.fastProvisioning()
 	az.ARM[ownCertPath(ownDomain)] = ownCertJSON
 	remove := "DELETE " + ownCertPath(ownDomain)
 	az.Fail[remove] = 400

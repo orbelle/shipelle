@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -12,19 +11,20 @@ import (
 	"github.com/orbelle/shipelle/internal/azfake"
 )
 
-func cacheServer(t *testing.T) (*Server, *fakeDB, *bytes.Buffer) {
+func cacheServer(t *testing.T) (*Server, *fakeDB, *lockedBuffer) {
 	t.Helper()
 	var s *Server
 	_, az, fdb := newDBAPI(t, func(x *Server) { s = x })
 	pg := az.ARM[pgServersPath]
 	azfake.Dev(az)
 	az.ARM[pgServersPath] = pg
-	logs := &bytes.Buffer{}
+	logs := &lockedBuffer{}
 	s.Log = slog.New(slog.NewJSONHandler(logs, nil))
 	return s, fdb, logs
 }
 
 func TestCacheDatabase(t *testing.T) {
+	t.Parallel()
 	s, fdb, _ := cacheServer(t)
 	host, user, role, err := s.CacheDatabase(context.Background(), DefaultCacheDatabase)
 	if err != nil {
@@ -67,6 +67,7 @@ func startFallback(t *testing.T, s *Server, cfg Config) *Backend {
 }
 
 func TestStartBackendFallsBackToMemory(t *testing.T) {
+	t.Setenv("PGCONNECT_TIMEOUT", "2")
 	t.Run("unreachable cache DSN", func(t *testing.T) {
 		s, fdb, logs := cacheServer(t)
 		start := time.Now()

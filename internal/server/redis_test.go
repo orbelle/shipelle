@@ -71,6 +71,7 @@ func lastEnv(t *testing.T, az *azfake.Server) map[string]map[string]any {
 }
 
 func TestRedisAttachGivesTheAppAnAddressAndItsOwnCredentialAsSecrets(t *testing.T) {
+	t.Parallel()
 	e, az, f := newRedisAPI(t)
 	code, body := e.call(t, "POST", "/v1/apps/web/redis", e.is.sign("k1", claims(nil)), "")
 	if code != 200 || !strings.Contains(body, `"vars":["REDIS_URL","REDIS_KEY_PREFIX"]`) || !strings.Contains(body, `"keyPrefix":"web:"`) || !strings.Contains(body, `"revision":"web--`) {
@@ -116,6 +117,7 @@ func TestRedisAttachGivesTheAppAnAddressAndItsOwnCredentialAsSecrets(t *testing.
 }
 
 func TestRedisAttachRefusesAndChangesNothing(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		app    string
 		set    func(*apiEnv)
@@ -142,6 +144,7 @@ func TestRedisAttachRefusesAndChangesNothing(t *testing.T) {
 }
 
 func TestRedisDetachRevokesTheCredentialAndRemovesTheSecrets(t *testing.T) {
+	t.Parallel()
 	e, az, f := newRedisAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	if code, body := e.call(t, "POST", "/v1/apps/web/redis", tok, ""); code != 200 {
@@ -172,6 +175,7 @@ func TestRedisDetachRevokesTheCredentialAndRemovesTheSecrets(t *testing.T) {
 }
 
 func TestDestroyRevokesTheRedisCredential(t *testing.T) {
+	t.Parallel()
 	e, _, f := newRedisAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	f.users["shipelle-app-web"] = "x"
@@ -190,6 +194,7 @@ func TestDestroyRevokesTheRedisCredential(t *testing.T) {
 }
 
 func TestRedisNamesTheSettingWhenNoneIsConfigured(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"web"] = storageApp
 	for _, method := range []string{"POST", "DELETE"} {
@@ -204,6 +209,7 @@ func TestRedisNamesTheSettingWhenNoneIsConfigured(t *testing.T) {
 }
 
 func TestRedisSettings(t *testing.T) {
+	t.Parallel()
 	set := map[string]string{}
 	for _, name := range RequiredSettings() {
 		set[name] = "x"

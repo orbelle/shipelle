@@ -32,6 +32,7 @@ func checkPortsOnly(t *testing.T, label string, body map[string]any) {
 }
 
 func TestDeployPublicWithPortsKeepsDomainOnPort(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withDomains(certID, ""))
 	az.ARM[certID] = certJSON
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML+portsTOML, "v5")); code != 200 {
@@ -45,6 +46,7 @@ func TestDeployPublicWithPortsKeepsDomainOnPort(t *testing.T) {
 }
 
 func TestDeployPrivateWithPortsKeepsSignInOnPort(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t, otherURI)
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML+portsTOML, "v5")); code != 200 {
 		t.Fatalf("deploy: %d %s", code, body)
@@ -64,6 +66,7 @@ func TestDeployPrivateWithPortsKeepsSignInOnPort(t *testing.T) {
 }
 
 func TestDeployInternalWithPorts(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	toml := strings.Replace(helloTOML, `ingress = "external"`, `access = "internal"`, 1) + portsTOML
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(toml, "v5")); code != 200 {
@@ -77,6 +80,7 @@ func TestDeployInternalWithPorts(t *testing.T) {
 }
 
 func TestDeployWithoutPortsClearsThem(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v6")); code != 200 {
 		t.Fatalf("deploy: %d %s", code, body)

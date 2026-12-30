@@ -71,6 +71,7 @@ func eachGroupSetting(t *testing.T, run func(t *testing.T, sandboxGroups bool)) 
 }
 
 func TestDestroyOfAGoneAppIsNotFoundWhenAzureAnswers204(t *testing.T) {
+	t.Parallel()
 	eachGroupSetting(t, func(t *testing.T, sandboxGroups bool) {
 		g := newGoneApp(t, sandboxGroups)
 		code, body := g.destroyHello(t)
@@ -88,6 +89,7 @@ func TestDestroyOfAGoneAppIsNotFoundWhenAzureAnswers204(t *testing.T) {
 }
 
 func TestDestroyNamesWhatAGoneAppLeftWhenAzureAnswers204(t *testing.T) {
+	t.Parallel()
 	leftovers := map[string]func(t *testing.T, g *goneApp) string{
 		"sandbox": func(t *testing.T, g *goneApp) string {
 			g.boxes.add("sandboxes", "box-1", "hello", "hello--d0", "x")
@@ -131,6 +133,7 @@ func TestDestroyNamesWhatAGoneAppLeftWhenAzureAnswers204(t *testing.T) {
 }
 
 func TestDestroyOfAnAppThatIsThereSaysDestroyed(t *testing.T) {
+	t.Parallel()
 	for status, state := range map[int]string{200: "done", 202: "accepted", 204: "done"} {
 		eachGroupSetting(t, func(t *testing.T, sandboxGroups bool) {
 			g := newGoneApp(t, sandboxGroups)
@@ -145,6 +148,7 @@ func TestDestroyOfAnAppThatIsThereSaysDestroyed(t *testing.T) {
 }
 
 func TestDestroyOfAGoneAppNamesAProblem(t *testing.T) {
+	t.Parallel()
 	problems := map[string]struct {
 		cause func(g *goneApp)
 		want  string

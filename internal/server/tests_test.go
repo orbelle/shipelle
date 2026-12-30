@@ -140,6 +140,7 @@ func startedExecution(t *testing.T, body string) string {
 }
 
 func TestTestStartOverridesControl(t *testing.T) {
+	t.Parallel()
 	e, fj := newTestsAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	code, body := e.call(t, "POST", "/v1/tests/smoke/start", tok, "")
@@ -191,6 +192,7 @@ func TestTestStartOverridesControl(t *testing.T) {
 }
 
 func TestTestAccess(t *testing.T) {
+	t.Parallel()
 	e, fj := newTestsAPI(t)
 	viewer := e.is.sign("k1", claims(outsider))
 	noEmail := e.is.sign("k1", claims(func(c jwt.MapClaims) { delete(c, "email") }))
@@ -211,6 +213,7 @@ func TestTestAccess(t *testing.T) {
 }
 
 func TestTestVerdicts(t *testing.T) {
+	t.Parallel()
 	e, fj := newTestsAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	run := func(test, status string, lines ...string) (string, string) {
@@ -271,6 +274,7 @@ func TestTestVerdicts(t *testing.T) {
 }
 
 func TestATestWithoutAJobIsNotConfigured(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	tok := e.is.sign("k1", claims(nil))
 	for test, setting := range map[string]string{"smoke": "SHIPELLE_SERVER_SMOKE_JOB", "isolation": "SHIPELLE_SERVER_ISOLATION_JOB", "control": "SHIPELLE_SERVER_ISOLATION_JOB"} {

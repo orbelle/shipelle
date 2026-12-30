@@ -485,7 +485,7 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		made.Digest = s.releaseDigest(r.Context(), app, registry, repo, tag)
 	}
 	var written deployedApp
-	outcome, err := s.ARM.Update(r.Context(), method, appPath(app), appsAPI, req, &written, opEvery, opTries)
+	outcome, err := s.ARM.Update(r.Context(), method, appPath(app), appsAPI, req, &written, s.waiting().opEvery, s.waiting().opTries)
 	if err != nil && busy(err) {
 		s.armFail(w, "app.deploy", app, caller, err)
 		return

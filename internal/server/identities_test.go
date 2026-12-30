@@ -39,6 +39,7 @@ func userAssigned(t *testing.T, body map[string]any) map[string]any {
 }
 
 func TestParseAppIdentities(t *testing.T) {
+	t.Parallel()
 	got, err := ParseAppIdentities(" " + boxIdentity + " , " + otherIdentity + ",")
 	if err != nil || len(got) != 2 || got["box-agent"] != boxIdentity || got["other-agent"] != otherIdentity {
 		t.Fatalf("parse: %v %v", got, err)
@@ -57,6 +58,7 @@ func TestParseAppIdentities(t *testing.T) {
 }
 
 func TestConfigAppIdentities(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{
 		"SHIPELLE_SERVER_VAULT_URL": "https://kv", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "mi",
 		"SHIPELLE_SERVER_SUBSCRIPTION": "sub", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix,
@@ -77,6 +79,7 @@ func TestConfigAppIdentities(t *testing.T) {
 }
 
 func TestDeployAttachesNamedIdentityToANewApp(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withIdentities(boxIdentity, otherIdentity))
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(namingIdentities("box-agent"), "v1"))
 	if code != 200 || !strings.Contains(body, `"identities":["box-agent"]`) {
@@ -93,6 +96,7 @@ func TestDeployAttachesNamedIdentityToANewApp(t *testing.T) {
 }
 
 func TestDeployAddsNamedIdentityToAnExistingApp(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withIdentities(boxIdentity))
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"identity":{"type":"SystemAssigned,UserAssigned","principalId":"p","userAssignedIdentities":{"` + pullIdentity + `":{},"/x/kept":{}}},"properties":{"latestRevisionName":"hello--d1"}}`
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(namingIdentities("Box-Agent"), "v2"))
@@ -107,6 +111,7 @@ func TestDeployAddsNamedIdentityToAnExistingApp(t *testing.T) {
 }
 
 func TestDeployKeepsNamedIdentityOnRedeploy(t *testing.T) {
+	t.Parallel()
 	for _, toml := range []string{namingIdentities("box-agent"), helloTOML} {
 		e, az := newDeployAPI(t, "shipelle", withIdentities(boxIdentity))
 		az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"identity":{"type":"SystemAssigned,UserAssigned","principalId":"p","userAssignedIdentities":{"` + pullIdentity + `":{},"` + strings.ToUpper(boxIdentity) + `":{}}},"properties":{"latestRevisionName":"hello--d1"}}`
@@ -122,6 +127,7 @@ func TestDeployKeepsNamedIdentityOnRedeploy(t *testing.T) {
 }
 
 func TestDeployRefusesIdentityOffTheAllowList(t *testing.T) {
+	t.Parallel()
 	for name, opts := range map[string][]func(*Server){
 		"another allowed": {withIdentities(otherIdentity)},
 		"none allowed":    nil,

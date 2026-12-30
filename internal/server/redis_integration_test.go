@@ -20,6 +20,8 @@ func startRedis(t *testing.T, image string, args ...string) *redis.Client {
 	if !pgtest.DockerAvailable() {
 		t.Skip("docker is not installed, so the tests on a real Redis are skipped")
 	}
+	containers.Lock()
+	t.Cleanup(containers.Unlock)
 	var tried []int
 	var out []byte
 	for range pgtest.MaxAttempts {
@@ -82,6 +84,7 @@ func newRealRedisAPI(t *testing.T, admin *redis.Client) *apiEnv {
 }
 
 func TestAttachedAppsAreApartOnARealRedis(t *testing.T) {
+	t.Parallel()
 	for _, image := range []string{"redis:7", "redis:8", "valkey/valkey:8"} {
 		t.Run(image, func(t *testing.T) {
 			t.Parallel()
@@ -121,6 +124,7 @@ func TestAttachedAppsAreApartOnARealRedis(t *testing.T) {
 }
 
 func TestDetachedAndDestroyedAppsLoseTheirCredentialOnARealRedis(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	admin := startRedis(t, "redis:7", withACLFile()...)
 	e := newRealRedisAPI(t, admin)
@@ -149,6 +153,7 @@ func TestDetachedAndDestroyedAppsLoseTheirCredentialOnARealRedis(t *testing.T) {
 }
 
 func TestAttachNeedsAnACLFileOnARealRedis(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	admin := startRedis(t, "redis:7", "redis-server", "--requirepass", testRedisPassword)
 	e := newRealRedisAPI(t, admin)

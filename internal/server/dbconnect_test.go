@@ -122,12 +122,14 @@ func refusedWith(t *testing.T, resp *http.Response, err error, status int, want 
 }
 
 func TestDBConnectNotConfigured(t *testing.T) {
+	t.Parallel()
 	ce := newConnectAPI(t, false)
 	_, resp, err := ce.dial(t, "notes", nil)
 	refusedWith(t, resp, err, 503, "SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID")
 }
 
 func TestDBConnectRefusesWithoutRole(t *testing.T) {
+	t.Parallel()
 	ce := newConnectAPI(t, true)
 	_, resp, err := ce.dial(t, "notes", func(c jwt.MapClaims) { c["email"] = "Other@example.com" })
 	refusedWith(t, resp, err, 403, "you (other@example.com) have no role on database notes in env dev: its account holder adds you with shipelle db users add notes other@example.com")
@@ -144,6 +146,7 @@ func TestDBConnectRefusesWithoutRole(t *testing.T) {
 }
 
 func TestDBConnectRelay(t *testing.T) {
+	t.Parallel()
 	ce := newConnectAPI(t, true)
 	c, _, err := ce.dial(t, "notes", nil)
 	if err != nil {
@@ -243,6 +246,7 @@ func waitLog(t *testing.T, l *lockedBuffer, want string) {
 }
 
 func TestDBConnectSchemaAdminRole(t *testing.T) {
+	t.Parallel()
 	ce := newConnectAPI(t, true)
 	c, _, err := ce.dial(t, "notes", func(c jwt.MapClaims) { c["email"] = "lead@example.com" })
 	if err != nil {
@@ -261,6 +265,7 @@ func TestDBConnectSchemaAdminRole(t *testing.T) {
 }
 
 func TestDBConnectSignInFails(t *testing.T) {
+	t.Parallel()
 	ce := newConnectAPI(t, true)
 	ce.entra.answers = []string{"authorization_declined"}
 	c, _, err := ce.dial(t, "notes", nil)
@@ -278,6 +283,7 @@ func TestDBConnectSignInFails(t *testing.T) {
 }
 
 func TestDBConnectPostgresRefuses(t *testing.T) {
+	t.Parallel()
 	ce := newConnectAPI(t, true)
 	ce.pg.err = &pgconn.PgError{Severity: "FATAL", Code: "28000", Message: "password authentication failed for user dev@example.com"}
 	c, _, err := ce.dial(t, "notes", nil)
@@ -297,6 +303,7 @@ func TestDBConnectPostgresRefuses(t *testing.T) {
 }
 
 func TestDBConnectCancelRequestEnds(t *testing.T) {
+	t.Parallel()
 	ce := newConnectAPI(t, true)
 	c, _, err := ce.dial(t, "notes", nil)
 	if err != nil {
@@ -321,6 +328,7 @@ func TestDBConnectCancelRequestEnds(t *testing.T) {
 }
 
 func TestPgMessage(t *testing.T) {
+	t.Parallel()
 	if got := pgMessage(errors.New("dial tcp: refused")); got != "dial tcp: refused" {
 		t.Fatal(got)
 	}

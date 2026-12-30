@@ -34,6 +34,12 @@ func (l *lockedBuffer) String() string {
 	return l.b.String()
 }
 
+func (l *lockedBuffer) Reset() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.b.Reset()
+}
+
 type fakeACA struct {
 	mu         sync.Mutex
 	replicas   []any
@@ -250,6 +256,7 @@ func (e *execEnv) waitLog(t *testing.T, s string) string {
 }
 
 func TestExecRelay(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	c, resp := e.dial(t, "")
 	defer c.CloseNow()
@@ -292,6 +299,7 @@ func TestExecRelay(t *testing.T) {
 }
 
 func TestExecNamedTarget(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	c, resp := e.dial(t, "?replica=web--r2-b&command=/bin/bash")
 	defer c.CloseNow()
@@ -313,6 +321,7 @@ func TestExecNamedTarget(t *testing.T) {
 }
 
 func TestExecResolve(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	good := e.is.sign("k1", claims(nil))
 	outsider := e.is.sign("k1", claims(outsider))
@@ -356,6 +365,7 @@ func TestExecResolve(t *testing.T) {
 }
 
 func TestExecAudit(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	c, _ := e.dial(t, "")
 	readFrame(t, c)
@@ -380,6 +390,7 @@ func TestExecAudit(t *testing.T) {
 }
 
 func TestExecServerSendsDefaultResize(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	c, _ := e.dial(t, "")
 	defer c.CloseNow()
@@ -417,6 +428,7 @@ func (e *execEnv) refused(t *testing.T, query string) (int, string, string) {
 }
 
 func TestExecPrefersReadyReplica(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	e.aca.replicas = []any{replica("web--r2-a", "NotRunning", false), replica("web--r2-b", "Running", true)}
 	c, resp := e.dial(t, "")
@@ -427,6 +439,7 @@ func TestExecPrefersReadyReplica(t *testing.T) {
 }
 
 func TestExecNotReady(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	e.aca.replicas = []any{replica("web--r2-a", "Running", false)}
 	code, retry, body := e.refused(t, "")
@@ -441,6 +454,7 @@ func TestExecNotReady(t *testing.T) {
 }
 
 func TestExecThrottled(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	e.aca.execStatus = 429
 	code, retry, body := e.refused(t, "")
@@ -458,6 +472,7 @@ func TestExecThrottled(t *testing.T) {
 }
 
 func TestExecThrottledLogsUpstream(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	e.aca.execStatus, e.aca.retryAfter = 429, "45"
 	e.aca.execHeader = map[string]string{"x-ms-request-id": "req-1", "x-ms-correlation-request-id": "corr-1"}
@@ -484,6 +499,7 @@ func TestExecThrottledLogsUpstream(t *testing.T) {
 }
 
 func TestExecTokenRetried(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	e.aca.tokenFails, e.aca.tokenCode = 2, "ErrorGeneratingAuthToken"
 	c, _ := e.dial(t, "")
@@ -501,6 +517,7 @@ func TestExecTokenRetried(t *testing.T) {
 }
 
 func TestExecTokenGivesUp(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	e.aca.tokenFails, e.aca.tokenCode = -1, "ErrorGeneratingAuthToken"
 	code, retry, body := e.refused(t, "")
@@ -513,6 +530,7 @@ func TestExecTokenGivesUp(t *testing.T) {
 }
 
 func TestExecTokenOtherConflict(t *testing.T) {
+	t.Parallel()
 	e := newExecAPI(t)
 	e.aca.tokenFails, e.aca.tokenCode = -1, "ContainerAppOperationInProgress"
 	code, retry, body := e.refused(t, "")

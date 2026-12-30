@@ -146,6 +146,7 @@ func hasAuthSecret(body map[string]any) bool {
 }
 
 func TestDeployPrivateByDefault(t *testing.T) {
+	t.Parallel()
 	e, az, g := newPrivateAPI(t, otherURI)
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML, "v1"))
 	if code != 200 || !strings.Contains(body, `"access":"private"`) || strings.Contains(body, "entra-secret") {
@@ -193,6 +194,7 @@ func TestDeployPrivateByDefault(t *testing.T) {
 }
 
 func TestDeployPrivateWithoutSecrets(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
 	toml := strings.Replace(privateTOML, "secrets = [\"greeting\"]\n", "", 1)
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(toml, "v1")); code != 200 {
@@ -207,6 +209,7 @@ func TestDeployPrivateWithoutSecrets(t *testing.T) {
 }
 
 func TestDeployPrivateRedeploy(t *testing.T) {
+	t.Parallel()
 	e, az, g := newPrivateAPI(t, callback)
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"private"},"identity":{"type":"UserAssigned","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestRevisionName":"hello--d1"}}`
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML, "v2"))
@@ -226,6 +229,7 @@ func TestDeployPrivateRedeploy(t *testing.T) {
 }
 
 func TestDeployPrivateFailsClosed(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
 	az.Fail["PUT "+authPath] = 400
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML, "v1"))
@@ -240,7 +244,7 @@ func TestDeployPrivateFailsClosed(t *testing.T) {
 	g := newFakeGraph(t)
 	e2, az2 := newDeployAPI(t, "shipelle", withEntra(g))
 	e2.fv.secrets[DefaultEntraSecret] = "entra-secret"
-	g.srv.Close()
+	e2.s.Entra.Graph.HTTP = outage()
 	if code, body := e2.call(t, "POST", "/v1/apps/hello/deploy", e2.is.sign("k1", claims(nil)), deployBody(privateTOML, "v1")); code != 502 {
 		t.Fatalf("graph down: %d %s", code, body)
 	}
@@ -252,6 +256,7 @@ func TestDeployPrivateFailsClosed(t *testing.T) {
 }
 
 func TestDeployPrivateNeedsRegistration(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML, "v1"))
 	if code != 409 || !strings.Contains(body, "private") || !strings.Contains(body, "SHIPELLE_SERVER_ENTRA_CLIENT_ID") {
@@ -279,6 +284,7 @@ func TestDeployPrivateNeedsRegistration(t *testing.T) {
 }
 
 func TestDeployPublicAndInternal(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		line, access string
 		external     bool
@@ -310,6 +316,7 @@ func TestDeployPublicAndInternal(t *testing.T) {
 }
 
 func TestDeployPrivateToPublic(t *testing.T) {
+	t.Parallel()
 	e, az, g := newPrivateAPI(t, otherURI, callback)
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"private"},"identity":{"type":"UserAssigned","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestRevisionName":"hello--d1"}}`
 	az.ARM[authPath] = `{"properties":{"platform":{"enabled":true}}}`
@@ -327,6 +334,7 @@ func TestDeployPrivateToPublic(t *testing.T) {
 }
 
 func TestReservedSecretName(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
 	toml := strings.Replace(helloTOML, `["greeting"]`, `["`+authSecret+`"]`, 1)
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(toml, "v1")); code != 400 || !strings.Contains(body, "reserved") {
@@ -338,6 +346,7 @@ func TestReservedSecretName(t *testing.T) {
 }
 
 func TestSyncKeepsSignInSecret(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"private"},"properties":{"configuration":{"ingress":{"external":true,"targetPort":8080},"secrets":[{"name":"greeting"},{"name":"` + authSecret + `"}]},"template":{"containers":[{"name":"hello","image":"x","volumeMounts":[{"volumeName":"shipelle-secrets","mountPath":"/mnt/secrets"}]}],"volumes":[{"name":"shipelle-secrets","storageType":"Secret"}]}}}`
 	az.ARM[appsPath+"hello/revisions"] = `{"value":[]}`
@@ -367,6 +376,7 @@ func TestSyncKeepsSignInSecret(t *testing.T) {
 }
 
 func TestDestroyRemovesCallback(t *testing.T) {
+	t.Parallel()
 	e, az, g := newPrivateAPI(t, otherURI, callback)
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"private"},"properties":{"environmentId":"` + envID + `"}}`
 	code, body := e.call(t, "DELETE", "/v1/apps/hello", e.is.sign("k1", claims(nil)), `{"confirm":"hello"}`)
@@ -379,6 +389,7 @@ func TestDestroyRemovesCallback(t *testing.T) {
 }
 
 func TestGlobalRollKeepsSignInSecret(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
 	az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = `{"value":[{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"private"}}]}`
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"private"},"properties":{"configuration":{"activeRevisionsMode":"Single"},"template":{"containers":[{"name":"hello","image":"x"}],"volumes":[{"name":"shipelle-secrets","storageType":"Secret"}]}}}`
@@ -402,6 +413,7 @@ func TestGlobalRollKeepsSignInSecret(t *testing.T) {
 }
 
 func TestSignInSecretNameReserved(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	for _, p := range []string{"/v1/apps/hello/secrets/" + authSecret, "/v1/secrets/" + authSecret} {
@@ -429,10 +441,8 @@ func TestSignInSecretNameReserved(t *testing.T) {
 	}
 }
 
-func fastProvisioning(t *testing.T) {
-	poll, wait := provisionPoll, provisionWait
-	provisionPoll, provisionWait = time.Millisecond, time.Minute
-	t.Cleanup(func() { provisionPoll, provisionWait = poll, wait })
+func (e *apiEnv) fastProvisioning() {
+	e.s.waits.provisionPoll, e.s.waits.provisionWait = time.Millisecond, time.Minute
 }
 
 func provisioning(state string) string {
@@ -450,8 +460,9 @@ func order(az *azfake.Server) []string {
 }
 
 func TestDeployPrivateWaitsForProvisioning(t *testing.T) {
-	fastProvisioning(t)
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
+	e.fastProvisioning()
 	az.Then[appsPath+"hello"] = []string{"404", provisioning("InProgress"), provisioning("InProgress"), provisioning("Succeeded")}
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML, "v1"))
 	if code != 200 || !strings.Contains(body, `"created":true`) {
@@ -468,8 +479,9 @@ func TestDeployPrivateWaitsForProvisioning(t *testing.T) {
 }
 
 func TestDeployPrivateRetriesAuthConfig404(t *testing.T) {
-	fastProvisioning(t)
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
+	e.fastProvisioning()
 	az.FailTimes["PUT "+authPath] = 2
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML, "v1"))
 	if code != 200 {
@@ -487,12 +499,13 @@ func TestDeployPrivateRetriesAuthConfig404(t *testing.T) {
 }
 
 func TestDeployPrivateProvisioningFailed(t *testing.T) {
-	fastProvisioning(t)
+	t.Parallel()
 	for _, last := range []string{"Failed", "Canceled", "InProgress"} {
 		e, az, _ := newPrivateAPI(t)
+		e.fastProvisioning()
 		az.Then[appsPath+"hello"] = []string{"404", provisioning(last), provisioning(last), provisioning(last), provisioning(last), provisioning(last)}
 		if last == "InProgress" {
-			provisionWait = 200 * time.Millisecond
+			e.s.waits.provisionWait = 200 * time.Millisecond
 		}
 		for i := 0; i < 400 && last == "InProgress"; i++ {
 			az.Then[appsPath+"hello"] = append(az.Then[appsPath+"hello"], provisioning(last))
@@ -513,8 +526,9 @@ func TestDeployPrivateProvisioningFailed(t *testing.T) {
 }
 
 func TestDeployPrivateRerunRepairs(t *testing.T) {
-	fastProvisioning(t)
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
+	e.fastProvisioning()
 	az.Fail["PUT "+authPath] = 500
 	if code, _ := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML, "v1")); code != 502 {
 		t.Fatalf("first deploy: %d", code)
@@ -533,6 +547,7 @@ func TestDeployPrivateRerunRepairs(t *testing.T) {
 }
 
 func TestDeployPrivateOnCustomSuffix(t *testing.T) {
+	t.Parallel()
 	e, az, g := newPrivateAPI(t, otherURI)
 	az.ARM[envID] = suffixEnv
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(privateTOML, "v1")); code != 200 {
@@ -545,6 +560,7 @@ func TestDeployPrivateOnCustomSuffix(t *testing.T) {
 }
 
 func TestDeployPrivateRedeployMovesCallback(t *testing.T) {
+	t.Parallel()
 	e, az, g := newPrivateAPI(t, otherURI, callback)
 	az.ARM[envID] = suffixEnv
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"private"},"identity":{"type":"UserAssigned","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestRevisionName":"hello--d1"}}`
@@ -564,6 +580,7 @@ func TestDeployPrivateRedeployMovesCallback(t *testing.T) {
 }
 
 func TestDestroyRemovesCallbackOnBothDomains(t *testing.T) {
+	t.Parallel()
 	e, az, g := newPrivateAPI(t, otherURI, callback, suffixCB)
 	az.ARM[envID] = suffixEnv
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"private"},"properties":{"environmentId":"` + envID + `"}}`
