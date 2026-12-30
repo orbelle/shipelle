@@ -164,7 +164,7 @@ func TestStylesheetPlain(t *testing.T) {
 			t.Errorf("site.css uses %s", banned)
 		}
 	}
-	palette := map[string]bool{"--bg": true, "--subtle": true, "--fg": true, "--muted": true, "--rule": true, "--ok": true, "--warn": true, "--bad": true, "--public": true, "--private": true, "--internal": true, "--protected": true}
+	palette := map[string]bool{"--bg": true, "--subtle": true, "--fg": true, "--muted": true, "--rule": true, "--ok": true, "--warn": true, "--bad": true, "--public": true, "--private": true, "--internal": true, "--protected": true, "--container": true, "--sandbox": true}
 	for _, r := range rules {
 		isRoot := len(r.selectors) == 1 && (r.selectors[0] == ":root" || r.selectors[0] == darkRoot)
 		for k, v := range r.decls {

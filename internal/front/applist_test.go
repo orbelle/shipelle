@@ -116,7 +116,7 @@ func TestBuildAppList(t *testing.T) {
 	}
 	want := []tagChip{
 		{Text: "active:yes", Href: "/?f=active%3Ayes+order%3Aname"},
-		{Text: "type:container", Href: "/?f=active%3Ayes+order%3Aname+type%3Acontainer"},
+		{Text: "type:container", Class: "tag-type-container", Href: "/?f=active%3Ayes+order%3Aname+type%3Acontainer"},
 		{Text: "access:public", Class: "tag-access-public", Href: "/?f=active%3Ayes+order%3Aname+access%3Apublic"},
 		{Text: "health:failed", Class: "tag-health-failed", Href: "/?f=active%3Ayes+order%3Aname+health%3Afailed"},
 		{Text: "protected:yes", Class: "tag-protected", Href: "/?f=active%3Ayes+order%3Aname+protected%3Ayes"},
@@ -128,6 +128,7 @@ func TestBuildAppList(t *testing.T) {
 
 func TestTagClasses(t *testing.T) {
 	for tag, class := range map[string]string{
+		"type:container": "tag-type-container", "type:sandbox": "tag-type-sandbox", "type:worker": "",
 		"access:public": "tag-access-public", "access:private": "tag-access-private", "access:internal": "tag-access-internal",
 		"protected:yes": "tag-protected", "health:healthy": "tag-health-healthy", "health:unhealthy": "tag-health-unhealthy",
 		"health:failed": "tag-health-failed", "health:unknown": "", "active:yes": "", "access:unknown": "",
@@ -142,6 +143,7 @@ func TestStylesheetTagColours(t *testing.T) {
 	_, rules := readStylesheet(t)
 	root := rootRule(t, rules)
 	want := map[string]string{
+		".tag-type-container": "--container", ".tag-type-sandbox": "--sandbox",
 		".tag-access-public": "--public", ".tag-access-private": "--private", ".tag-access-internal": "--internal",
 		".tag-protected": "--protected", ".tag-health-healthy": "--ok", ".tag-health-unhealthy": "--warn", ".tag-health-failed": "--bad",
 	}
@@ -157,13 +159,60 @@ func TestStylesheetTagColours(t *testing.T) {
 		seen[v] = class
 		found := false
 		for _, r := range rules {
-			if len(r.selectors) == 1 && r.selectors[0] == class && r.decls["color"] == "var("+token+")" && r.decls["border-color"] == "var("+token+")" {
+			if len(r.selectors) == 1 && r.selectors[0] == class && r.decls["color"] == "var("+token+")" {
 				found = true
 			}
 		}
 		if !found {
 			t.Errorf("site.css has no %s rule coloured var(%s)", class, token)
 		}
+	}
+}
+
+func TestStylesheetTagsHaveNoBox(t *testing.T) {
+	_, rules := readStylesheet(t)
+	decls := map[string]map[string]string{}
+	for _, r := range rules {
+		for _, s := range r.selectors {
+			if decls[s] == nil {
+				decls[s] = map[string]string{}
+			}
+			for k, v := range r.decls {
+				decls[s][k] = v
+			}
+			if s == ".tag" || strings.HasPrefix(s, ".tag-") || strings.HasPrefix(s, "a.tag") || s == "td > .tag" {
+				for k := range r.decls {
+					if strings.HasPrefix(k, "border") || strings.HasPrefix(k, "padding") || strings.HasPrefix(k, "background") {
+						t.Errorf("%s sets %s: a tag is only its key and value", s, k)
+					}
+				}
+			}
+		}
+	}
+	for _, want := range [][3]string{
+		{".tag", "text-decoration", "none"},
+		{".tags", "flex-wrap", "wrap"},
+		{".tags", "gap", "var(--s1) var(--s3)"},
+		{"td > .tag", "margin-right", "var(--s2)"},
+		{"a.tag:hover", "text-decoration", "underline"},
+		{"a.tag:focus-visible", "text-decoration", "underline"},
+		{":focus-visible", "outline", "1px solid var(--fg)"},
+		{"a:where(:not(.tag)):hover", "color", "var(--muted)"},
+		{".filter-chips .tag", "border", "1px solid"},
+	} {
+		if got := decls[want[0]][want[1]]; got != want[2] {
+			t.Errorf("%s %s is %q, want %q", want[0], want[1], got, want[2])
+		}
+	}
+	if decls["a:hover"] != nil {
+		t.Error("a:hover takes the colour of a tag away")
+	}
+}
+
+func TestTypeFilterChipHasTheColourOfItsType(t *testing.T) {
+	l := buildAppList(listFixture(), url.Values{"f": {"type:container type:sandbox"}})
+	if len(l.Chips) != 2 || l.Chips[0].Class != "tag-type-container" || l.Chips[1].Class != "tag-type-sandbox" {
+		t.Errorf("chips %+v", l.Chips)
 	}
 }
 
@@ -212,7 +261,7 @@ func TestBuildAppListOwnTags(t *testing.T) {
 	}
 	want := []tagChip{
 		{Text: "active:yes", Href: "/?f=group%3Aacme+active%3Ayes"},
-		{Text: "type:container", Href: "/?f=group%3Aacme+type%3Acontainer"},
+		{Text: "type:container", Class: "tag-type-container", Href: "/?f=group%3Aacme+type%3Acontainer"},
 		{Text: "access:public", Class: "tag-access-public", Href: "/?f=group%3Aacme+access%3Apublic"},
 		{Text: "health:healthy", Class: "tag-health-healthy", Href: "/?f=group%3Aacme+health%3Ahealthy"},
 		{Text: "group:acme", Href: "/?f=group%3Aacme"},

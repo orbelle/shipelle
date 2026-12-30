@@ -106,7 +106,7 @@ func TestDashboardShowsTheSandboxesOfOthersWhateverTheFilter(t *testing.T) {
 	c, _ := e.session(t)
 	for _, path := range []string{"/", "/?f=nothing-matches", "/?part=sandboxes"} {
 		r := e.do(t, "GET", path, []*http.Cookie{c}, nil, "")
-		for _, want := range []string{"<h2>Sandboxes that shipelle did not deploy</h2>", uuidBox + ` <span class="tag">sandbox</span></td><td>workers</td><td><span class="tag">name:builder</span>`, "cpu 4000m, memory 8192Mi, disk 81920Mi", "<td>Running</td>", "since 2026-12-27 09:22 UTC", wordBox, "<td>Hibernating</td>", "Sandbox group closed could not be read: no access to "} {
+		for _, want := range []string{"<h2>Sandboxes that shipelle did not deploy</h2>", uuidBox + ` <span class="tag tag-type-sandbox">sandbox</span></td><td>workers</td><td><span class="tag">name:builder</span>`, "cpu 4000m, memory 8192Mi, disk 81920Mi", "<td>Running</td>", "since 2026-12-27 09:22 UTC", wordBox, "<td>Hibernating</td>", "Sandbox group closed could not be read: no access to "} {
 			if r.code != 200 || !strings.Contains(r.body, want) {
 				t.Errorf("%s: %d lacks %q:\n%s", path, r.code, want, r.body)
 			}

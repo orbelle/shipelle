@@ -20,7 +20,7 @@
 <div class="scroll"><table>
   <thead><tr><th>Sandbox</th><th>Group</th><th>Labels</th><th>Size</th><th>State</th><th>Age</th></tr></thead>
   <tbody>{{range .Rows}}<tr data-testid="sandbox-row">
-    <td class="mono">{{.ID}} <span class="tag">sandbox</span></td><td>{{.Group}}</td><td>{{range .Labels}}<span class="tag">{{.}}</span> {{end}}</td><td>{{.Size}}</td><td>{{or .State "unknown"}}</td><td>{{with .Age}}{{.}}{{else}}unknown{{end}}{{with when .Created}} <span class="muted">since {{.}}</span>{{end}}</td>
+    <td class="mono">{{.ID}} <span class="tag tag-type-sandbox">sandbox</span></td><td>{{.Group}}</td><td>{{range .Labels}}<span class="tag">{{.}}</span> {{end}}</td><td>{{.Size}}</td><td>{{or .State "unknown"}}</td><td>{{with .Age}}{{.}}{{else}}unknown{{end}}{{with when .Created}} <span class="muted">since {{.}}</span>{{end}}</td>
   </tr>{{end}}</tbody>
 </table></div>{{end}}{{end}}
 
