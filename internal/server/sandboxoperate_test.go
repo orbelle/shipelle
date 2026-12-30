@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -22,7 +21,7 @@ var execLimitAtStart, powerLimitAtStart = sandboxExecLimit, sandboxPowerLimit
 func newSandboxAPI(t *testing.T, opts ...func(*Server)) (*apiEnv, *fakeSandboxGroup, func(string, string, string) (int, string)) {
 	t.Helper()
 	power, run := sandboxPowerLimit, sandboxExecLimit
-	sandboxPowerLimit, sandboxExecLimit = 200*time.Millisecond, 200*time.Millisecond
+	sandboxPowerLimit, sandboxExecLimit = time.Minute, time.Minute
 	t.Cleanup(func() { sandboxPowerLimit, sandboxExecLimit = power, run })
 	e, az, f := newSandboxDeployAPI(t, opts...)
 	az.Fail["DELETE "+appsPath+"hello"] = 204
@@ -94,11 +93,13 @@ func TestStopAndStartOfASandbox(t *testing.T) {
 
 func TestAPowerChangeThatTakesLongerIsAccepted(t *testing.T) {
 	_, f, call := newSandboxAPI(t)
+	sandboxPowerLimit = 200 * time.Millisecond
 	f.power = []string{"Stopping"}
 	if code, raw := call("POST", "/v1/apps/hello/stop", ""); code != 200 || !strings.Contains(raw, `"state":"accepted"`) {
 		t.Errorf("a slow stop: %d %s", code, raw)
 	}
-	f.items["sandboxes/box-1"]["state"], f.power = "Running", []string{"StopFailed"}
+	_, f, call = newSandboxAPI(t)
+	f.power = []string{"StopFailed"}
 	if code, raw := call("POST", "/v1/apps/hello/stop", ""); code < 400 || !strings.Contains(raw, "Azure failed to stop sandbox box-1") {
 		t.Errorf("a stop that fails: %d %s", code, raw)
 	}
@@ -147,7 +148,7 @@ func TestExecInASandbox(t *testing.T) {
 	if code, raw := call("POST", "/v1/apps/ghost/exec", `{"command":["id"]}`); code != 404 {
 		t.Errorf("no such app: %d %s", code, raw)
 	}
-	f.slow = 400 * time.Millisecond
+	sandboxExecLimit, f.slow = 200*time.Millisecond, time.Minute
 	if code, raw := call("POST", "/v1/apps/hello/exec", `{"command":["sleep"]}`); code < 500 || !strings.Contains(raw, "did not end within") || !strings.Contains(e.logs.String(), `"ended_by":"limit"`) {
 		t.Errorf("a command that does not end: %d %s", code, raw)
 	}
@@ -155,12 +156,8 @@ func TestExecInASandbox(t *testing.T) {
 
 func TestExecOutlivesTheServersReadTimeout(t *testing.T) {
 	e, f, _ := newSandboxAPI(t)
-	sandboxExecLimit = 5 * time.Second
-	f.ran, f.slow = `{"exitCode":0,"stdout":"late"}`, 500*time.Millisecond
-	srv := httptest.NewUnstartedServer(e.srv.Config.Handler)
-	srv.Config.ReadTimeout, srv.Config.WriteTimeout = 150*time.Millisecond, 200*time.Millisecond
-	srv.Start()
-	defer srv.Close()
+	f.ran, f.slow = `{"exitCode":0,"stdout":"late"}`, slowAzure
+	srv, _ := withTimeouts(t, e.srv.Config.Handler)
 	req, _ := http.NewRequest("POST", srv.URL+"/v1/apps/hello/exec", strings.NewReader(`{"command":["sleep"]}`))
 	req.Header.Set(ClientHeader, "v1.0.0")
 	req.Header.Set("Authorization", "Bearer "+e.is.sign("k1", claims(nil)))
@@ -435,8 +432,7 @@ func TestTheAppsPageListsBothTypes(t *testing.T) {
 		t.Errorf("type:container: %s", rows)
 	}
 
-	s := e.openEvents(t, nil, jar)
-	time.Sleep(50 * time.Millisecond)
+	s := e.openWatched(t, nil, jar)
 	f.mu.Lock()
 	delete(f.items, "sandboxes/box-0")
 	delete(f.items, "sandboxes/foreign")

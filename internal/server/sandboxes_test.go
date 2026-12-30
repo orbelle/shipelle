@@ -115,8 +115,7 @@ func TestDashboardShowsTheSandboxesOfOthersWhateverTheFilter(t *testing.T) {
 	if r := e.do(t, "GET", "/", []*http.Cookie{c}, nil, ""); !strings.Contains(r.body, `href="/apps/web"`) {
 		t.Errorf("the apps are gone: %s", r.body)
 	}
-	s := e.openEvents(t, nil, []*http.Cookie{c})
-	time.Sleep(50 * time.Millisecond)
+	s := e.openWatched(t, nil, []*http.Cookie{c})
 	e.az.ARM[workersPath] = `[]`
 	e.collect(t)
 	if ev, _ := s.next(t, 5*time.Second); ev.name != "change" {

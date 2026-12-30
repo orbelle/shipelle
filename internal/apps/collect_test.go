@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -65,6 +66,10 @@ func TestCollectReadsEveryApp(t *testing.T) {
 
 func TestCollectConcurrent(t *testing.T) {
 	const n = 16
+	limit, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var reads atomic.Int32
+	together := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/providers/Microsoft.App/containerApps"):
@@ -74,7 +79,13 @@ func TestCollectConcurrent(t *testing.T) {
 			}
 			fmt.Fprintf(w, `{"value":[%s]}`, strings.Join(items, ","))
 		case strings.HasSuffix(r.URL.Path, "/revisions"):
-			time.Sleep(100 * time.Millisecond)
+			if reads.Add(1) == int32(Workers) {
+				close(together)
+			}
+			select {
+			case <-together:
+			case <-limit.Done():
+			}
 			name := strings.Split(r.URL.Path, "/")[len(strings.Split(r.URL.Path, "/"))-2]
 			fmt.Fprintf(w, `{"value":[{"name":"%s--r1","properties":{"active":true,"replicas":1,"healthState":"Healthy","runningState":"Running","createdTime":"2026-12-01T00:00:00Z"}}]}`, name)
 		case strings.HasSuffix(r.URL.Path, "/managedEnvironments"):
@@ -86,17 +97,15 @@ func TestCollectConcurrent(t *testing.T) {
 	defer srv.Close()
 	scope := azfake.Scope
 	c := arm.Client{BaseURL: srv.URL, Scope: scope, Tokens: auth.Static("tok"), HTTP: srv.Client()}
-	start := time.Now()
 	got, err := Collect(context.Background(), c, "")
-	took := time.Since(start)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != n || got[5].App.Health != "Healthy" || got[5].App.Replicas != 1 {
 		t.Fatalf("collected %+v", got)
 	}
-	if took > 600*time.Millisecond {
-		t.Fatalf("16 apps with 100ms revision reads took %s: the reads did not overlap", took)
+	if limit.Err() != nil {
+		t.Fatalf("%d revision reads were never open at once", Workers)
 	}
 }
 

@@ -431,7 +431,7 @@ func TestSignInSecretNameReserved(t *testing.T) {
 
 func fastProvisioning(t *testing.T) {
 	poll, wait := provisionPoll, provisionWait
-	provisionPoll, provisionWait = time.Millisecond, 200*time.Millisecond
+	provisionPoll, provisionWait = time.Millisecond, time.Minute
 	t.Cleanup(func() { provisionPoll, provisionWait = poll, wait })
 }
 
@@ -491,6 +491,9 @@ func TestDeployPrivateProvisioningFailed(t *testing.T) {
 	for _, last := range []string{"Failed", "Canceled", "InProgress"} {
 		e, az, _ := newPrivateAPI(t)
 		az.Then[appsPath+"hello"] = []string{"404", provisioning(last), provisioning(last), provisioning(last), provisioning(last), provisioning(last)}
+		if last == "InProgress" {
+			provisionWait = 200 * time.Millisecond
+		}
 		for i := 0; i < 400 && last == "InProgress"; i++ {
 			az.Then[appsPath+"hello"] = append(az.Then[appsPath+"hello"], provisioning(last))
 		}

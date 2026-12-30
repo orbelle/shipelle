@@ -29,8 +29,15 @@ func TestOnlyTheRequestsThatAzureHoldsOpenHaveNoLimit(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r := reader(t, "australiaeast/workers", func(w http.ResponseWriter, _ *http.Request) {
-				time.Sleep(600 * time.Millisecond)
+			r := reader(t, "australiaeast/workers", func(w http.ResponseWriter, req *http.Request) {
+				hold := 10 * time.Second
+				if c.untimed {
+					hold = 600 * time.Millisecond
+				}
+				select {
+				case <-time.After(hold):
+				case <-req.Context().Done():
+				}
 				_, _ = w.Write([]byte(`{"id":"a"}`))
 			})
 			r.HTTP.Timeout = 200 * time.Millisecond

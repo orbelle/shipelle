@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/grpc"
@@ -169,37 +170,41 @@ func TestRefreshCoalesces(t *testing.T) {
 }
 
 func TestRefreshGap(t *testing.T) {
-	src := newSource("web")
-	c := newCollector(t, src, nil)
-	id1, s1 := c.Refresh("one")
-	waitIdle(t, c)
-	id2, s2 := c.Refresh("two")
-	if !s1 || s2 || id1 != id2 {
-		t.Fatalf("a refresh inside the gap started a collect: %d %v %d %v", id1, s1, id2, s2)
-	}
-	time.Sleep(250 * time.Millisecond)
-	id3, s3 := c.Refresh("three")
-	waitIdle(t, c)
-	if !s3 || id3 == id1 || src.calls.Load() != 2 {
-		t.Fatalf("a refresh after the gap: %d %v calls %d", id3, s3, src.calls.Load())
-	}
+	synctest.Test(t, func(t *testing.T) {
+		src := newSource("web")
+		c := newCollector(t, src, nil)
+		id1, s1 := c.Refresh("one")
+		waitIdle(t, c)
+		id2, s2 := c.Refresh("two")
+		if !s1 || s2 || id1 != id2 {
+			t.Fatalf("a refresh inside the gap started a collect: %d %v %d %v", id1, s1, id2, s2)
+		}
+		time.Sleep(250 * time.Millisecond)
+		id3, s3 := c.Refresh("three")
+		waitIdle(t, c)
+		if !s3 || id3 == id1 || src.calls.Load() != 2 {
+			t.Fatalf("a refresh after the gap: %d %v calls %d", id3, s3, src.calls.Load())
+		}
+	})
 }
 
 func TestKickInsideGapRunsOnceAfter(t *testing.T) {
-	src := newSource("web")
-	c := newCollector(t, src, nil)
-	c.Refresh("first")
-	waitIdle(t, c)
-	for i := 0; i < 5; i++ {
-		c.Kick("action:stop")
-	}
-	if n := src.calls.Load(); n != 1 {
-		t.Fatalf("kicks inside the gap collected at once: %d", n)
-	}
-	waitIdle(t, c)
-	if n := src.calls.Load(); n != 2 {
-		t.Fatalf("kicks inside the gap ran %d collects in all, want 2", n)
-	}
+	synctest.Test(t, func(t *testing.T) {
+		src := newSource("web")
+		c := newCollector(t, src, nil)
+		c.Refresh("first")
+		waitIdle(t, c)
+		for i := 0; i < 5; i++ {
+			c.Kick("action:stop")
+		}
+		if n := src.calls.Load(); n != 1 {
+			t.Fatalf("kicks inside the gap collected at once: %d", n)
+		}
+		waitIdle(t, c)
+		if n := src.calls.Load(); n != 2 {
+			t.Fatalf("kicks inside the gap ran %d collects in all, want 2", n)
+		}
+	})
 }
 
 func TestKickWhileRunningCollectsAgain(t *testing.T) {
@@ -217,8 +222,7 @@ func TestKickWhileRunningCollectsAgain(t *testing.T) {
 }
 
 func TestTimer(t *testing.T) {
-	src := newSource("web")
-	c := &Collector{Source: src.collect, Store: &Memory{}, Every: time.Millisecond, Gap: time.Millisecond}
+	c := &Collector{Every: time.Millisecond}
 	if c.every() != MinEvery {
 		t.Fatalf("interval floor: %s", c.every())
 	}
@@ -226,30 +230,30 @@ func TestTimer(t *testing.T) {
 	if c.every() != DefaultEvery {
 		t.Fatalf("default interval: %s", c.every())
 	}
-	c.Every = 20 * time.Millisecond
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	c.mu.Lock()
-	c.state = map[string]Entry{}
-	c.ctx = ctx
-	c.mu.Unlock()
-	go func() {
-		tick := time.NewTicker(c.Every)
-		defer tick.Stop()
-		for {
-			select {
-			case <-ctx.Done():
+	synctest.Test(t, func(t *testing.T) {
+		store := &Memory{}
+		c := &Collector{Source: newSource("web").collect, Store: store, Every: MinEvery}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		if err := c.Load(ctx); err != nil {
+			t.Fatal(err)
+		}
+		c.Start(ctx)
+		for limit := time.Now().Add(time.Hour); ; time.Sleep(time.Second) {
+			timed := 0
+			for _, col := range store.Collections() {
+				if col.Reason == "timer" {
+					timed++
+				}
+			}
+			if timed >= 3 {
 				return
-			case <-tick.C:
-				c.Kick("timer")
+			}
+			if time.Now().After(limit) {
+				t.Fatalf("the timer collected %d times in an hour at %s", timed, MinEvery)
 			}
 		}
-	}()
-	time.Sleep(150 * time.Millisecond)
-	cancel()
-	if n := src.calls.Load(); n < 3 {
-		t.Fatalf("the timer collected %d times in 150ms at 20ms", n)
-	}
+	})
 }
 
 func TestStartCollectsAndKeepsTicking(t *testing.T) {
@@ -362,7 +366,7 @@ func TestGRPCService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(50 * time.Millisecond)
+	waitSubscribed(t, c, 1)
 	r, err := cl.Refresh(ctx, &dashpb.RefreshRequest{Reason: "test"})
 	if err != nil || !r.Started {
 		t.Fatalf("refresh: %v %+v", err, r)
