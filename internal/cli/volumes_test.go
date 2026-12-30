@@ -188,3 +188,12 @@ func TestVolumesTopic(t *testing.T) {
 		t.Fatalf("shipelle help: %d %q", code, out)
 	}
 }
+
+func TestDestroySaysThatTheRepositoryIsKept(t *testing.T) {
+	f := newFakeVolumes(t)
+	f.status, f.reply = 200, `{"app":"web","destroyed":true,"state":"done","secretsRemoved":[],"repositoryRemoved":"","repositoryKept":"exampleregistry.azurecr.io/apps/web","repositoryKeptReason":"something else runs an image of it"}`
+	code, out, errOut := runCmd(f.deps("", false), "destroy", "web", "--confirm", "web")
+	if code != 0 || !strings.Contains(out, "kept the registry repository exampleregistry.azurecr.io/apps/web, because something else runs an image of it: someone without a limit removes it with shipelle destroy web\n") || strings.Contains(out, "removed the registry") {
+		t.Fatalf("destroy: %d %q %q", code, out, errOut)
+	}
+}

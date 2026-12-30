@@ -140,9 +140,39 @@ type target struct {
 }
 
 var limitedRoutes = map[string]bool{
-	"GET /v1/apps":            true,
-	"GET /v1/apps/{app}":      true,
-	"GET /v1/apps/{app}/logs": true,
+	"GET /v1/apps":                           true,
+	"GET /v1/apps/{app}":                     true,
+	"GET /v1/apps/{app}/logs":                true,
+	"GET /v1/apps/{app}/runs":                true,
+	"GET /v1/apps/{app}/releases":            true,
+	"POST /v1/apps/{app}/create":             true,
+	"POST /v1/apps/{app}/scale":              true,
+	"POST /v1/apps/{app}/restart":            true,
+	"POST /v1/apps/{app}/stop":               true,
+	"POST /v1/apps/{app}/start":              true,
+	"DELETE /v1/apps/{app}":                  true,
+	"POST /v1/apps/{app}/images/prune":       true,
+	"POST /v1/apps/{app}/certs/{domain}":     true,
+	"DELETE /v1/apps/{app}/certs/{domain}":   true,
+	"GET /v1/apps/{app}/secrets":             true,
+	"GET /v1/apps/{app}/secrets-export":      true,
+	"GET /v1/apps/{app}/secrets-access":      true,
+	"PUT /v1/apps/{app}/secrets-access":      true,
+	"GET /v1/apps/{app}/secrets/{name}":      true,
+	"PUT /v1/apps/{app}/secrets/{name}":      true,
+	"DELETE /v1/apps/{app}/secrets/{name}":   true,
+	"POST /v1/apps/{app}/secrets/sync":       true,
+	"POST /v1/apps/{app}/secrets/deploy":     true,
+	"GET /v1/secrets":                        true,
+	"GET /v1/secrets-access":                 true,
+	"GET /v1/apps/{app}/volumes":             true,
+	"POST /v1/apps/{app}/volumes":            true,
+	"DELETE /v1/apps/{app}/volumes/{volume}": true,
+	"GET /v1/storage":                        true,
+	"POST /v1/storage/{bucket}":              true,
+	"DELETE /v1/storage/{bucket}":            true,
+	"POST /v1/apps/{app}/redis":              true,
+	"DELETE /v1/apps/{app}/redis":            true,
 }
 
 func (s *Server) limitOf(who string) []string {
@@ -163,7 +193,11 @@ func (s *Server) withinLimit(who string, t target) error {
 	case t.about == aboutEnv:
 		why = "this is about the whole environment"
 	}
-	return &AuthError{Status: http.StatusForbidden, Reason: who + " is limited to the apps " + strings.Join(apps, ", ") + " in env " + s.Env + " by " + PeopleSetting + ", and " + why}
+	return s.limitRefusal(who, why)
+}
+
+func (s *Server) limitRefusal(who, why string) error {
+	return &AuthError{Status: http.StatusForbidden, Reason: who + " is limited to the apps " + strings.Join(s.limitOf(who), ", ") + " in env " + s.Env + " by " + PeopleSetting + ", and " + why}
 }
 
 func (s *Server) allow(email string, need Level, t target) error {

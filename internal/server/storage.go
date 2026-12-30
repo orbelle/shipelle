@@ -260,7 +260,7 @@ func (s *Server) listStorage(w http.ResponseWriter, r *http.Request, caller Call
 			s.storageFail(w, "storage.list", "", caller, err)
 			return
 		}
-		if found && !b.external {
+		if found && !b.external && !caller.outside(b.App) {
 			buckets = append(buckets, b)
 		}
 	}
@@ -283,6 +283,10 @@ func (s *Server) createStorage(w http.ResponseWriter, r *http.Request, caller Ca
 		return
 	}
 	app := body.App
+	if err := s.withinLimit(caller.Name, target{about: aboutPathApp, app: app, open: true}); err != nil {
+		s.storageFail(w, "storage.create", app, caller, err)
+		return
+	}
 	if msg := checkNames(app, ""); msg != "" {
 		fail(w, http.StatusBadRequest, msg)
 		return
@@ -323,6 +327,8 @@ func (s *Server) makeBucket(ctx context.Context, name, app string, caller Caller
 		return nil, err
 	}
 	switch {
+	case found && caller.outside(existing.App):
+		return nil, s.bucketRefusal(caller, name)
 	case found && existing.external:
 		return nil, &storageRefusal{http.StatusConflict, "bucket " + name + " exists and was not made by shipelle"}
 	case found && existing.App != app:
@@ -352,6 +358,10 @@ func (s *Server) makeBucket(ctx context.Context, name, app string, caller Caller
 	return map[string]any{"env": s.Env, "bucket": name, "app": app, "account": acct.Name, "created": !found, "vars": bucketVars, "revision": rolled.revision, "state": state(rolled.status)}, nil
 }
 
+func (s *Server) bucketRefusal(caller Caller, name string) error {
+	return s.limitRefusal(caller.Name, "this is about the bucket "+name+", which is not one of theirs")
+}
+
 func (s *Server) destroyStorage(w http.ResponseWriter, r *http.Request, caller Caller) {
 	name := r.PathValue("bucket")
 	if err := checkBucket(name); err != nil {
@@ -368,6 +378,9 @@ func (s *Server) destroyStorage(w http.ResponseWriter, r *http.Request, caller C
 	switch {
 	case err != nil:
 		s.storageFail(w, "storage.destroy", "", caller, err)
+		return
+	case caller.outside(b.App):
+		s.storageFail(w, "storage.destroy", "", caller, s.bucketRefusal(caller, name))
 		return
 	case !found:
 		fail(w, http.StatusNotFound, "no bucket "+name+" in env "+s.Env)

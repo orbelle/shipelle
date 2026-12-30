@@ -67,7 +67,7 @@ func (f *Front) accessOf(r *http.Request, sess Session, scope, action string) *a
 	}
 	v := toAccessView(sess.CSRF, action, a)
 	v.Agent = sess.Agent
-	v.ReadOnly = sess.Agent || f.limitOf(sess) != nil
+	v.ReadOnly = sess.Agent || scope == globalScope && f.limitOf(sess) != nil
 	return v
 }
 

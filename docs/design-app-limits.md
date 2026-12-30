@@ -1,6 +1,6 @@
 # Design: limiting a person or an agent to named apps
 
-**Only stories 1 to 3 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and is refused nearly everything. By command it sees the reduced list, and the status and logs of the apps inside. The dashboard follows the limit: a limited person sees the list, the page, load and logs of the apps inside, and the settings, and changes only their own setting for agents, as a deployer. Every action on an app and on the access of its secrets is refused, also inside, until story 4. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
+**Only stories 1 to 4 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and a limited deployer runs them, by command and in the dashboard: everything that brings no new code and opens no shell. It sees the reduced list, and reads the apps inside as its level allows. Deploy, canary, rollback, exec, the registry sign-in, app tokens, databases, services and proxy are refused, also inside, until the later stories. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
 
 It was written from the code of v0.8.1 and of `shipelle certs` and `shipelle redis`, which came after that version. What the code or Azure's documents did not settle is in [Not verified](#not-verified), and what only the owner can settle is in [Decisions for the owner](#decisions-for-the-owner).
 
@@ -69,7 +69,7 @@ A version from before the limit does not start with a limited entry, so it never
 
 1. **One place.** `allow` in `internal/server/people.go` answers today whether a level is enough. It gets the app as well, and the caller carries their limit from then on. The dashboard's actions and the app tokens ask the same function.
 2. **Each route says what it is about.** With its registration in `internal/server/server.go`, a route names one of: nothing of an app, the app in the path, the app in the body or the query, or the whole environment. A limited entry is refused at a route that says nothing, and a test fails for such a route.
-3. **Refused before anything is read.** The check comes after the sign-in and before any call to Azure or the vault. An app that exists and one that does not get the same answer. For an app in the body it comes as soon as the body is read. Whose a bucket is, or which apps a database has, is known only from Azure, so there that is read first. What is outside and what does not exist then get the same 403, which names the bucket or the database and not the app that has it.
+3. **Refused before anything is read.** The check comes after the sign-in and before any call to Azure or the vault. An app that exists and one that does not get the same answer. For an app in the body it comes as soon as the body is read. Whose a bucket or a domain is, or which apps a database has, is known only from Azure, so there that is read first. What is outside and what does not exist then get the same 403, which names the bucket, the domain or the database and not the app that has it.
 4. **The refusal** is 403 and names the limit, for example: `bob@example.com is limited to the apps orders-api, web in env dev by SHIPELLE_SERVER_DEPLOYERS, and this is about payments`. For something of the whole environment it ends `and this is about the whole environment`. It is logged as `denied`, as today.
 5. **A limit counts when the server starts**, as the list does today. An open `exec` or `db connect` goes on until Azure stops the old revision of the server.
 
@@ -120,8 +120,8 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 
 | Route | File | A limited entry may |
 |---|---|---|
-| `POST /v1/apps/{app}/certs/{domain}` | `internal/server/certs.go` | Inside. A domain that another app has, or has a certificate for, is refused already, but the message names that app (`addCert`, `checkRecords`). For a limited caller it says only that another app has the domain. A domain that no app has goes to [the first app that adds it](#ways-from-an-app-inside-to-one-outside) |
-| `DELETE /v1/apps/{app}/certs/{domain}` | `internal/server/certs.go` | Inside. It removes only a domain of the app in the path, and only the certificate that shipelle made for that app (`madeFor`) |
+| `POST /v1/apps/{app}/certs/{domain}` | `internal/server/certs.go` | Inside. A domain that another app has, or has a certificate for, is refused already, but the message names that app (`addCert`, `checkRecords`). A limited caller gets a 403 that names only the domain, when the app that has it is outside. A domain that no app has goes to [the first app that adds it](#ways-from-an-app-inside-to-one-outside) |
+| `DELETE /v1/apps/{app}/certs/{domain}` | `internal/server/certs.go` | Inside. It removes only a domain of the app in the path, and only the certificate that shipelle made for that app (`madeFor`). Any other domain gets a 403 that names only the domain |
 
 ### Secrets
 
@@ -162,7 +162,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `POST /v1/apps/{app}/volumes` | `internal/server/volumes.go` | Inside |
 | `DELETE /v1/apps/{app}/volumes/{volume}` | `internal/server/volumes.go` | Inside |
 | `GET /v1/storage` | `internal/server/storage.go` | See the buckets of the apps inside. The others are left out |
-| `POST /v1/storage/{bucket}` | `internal/server/storage.go` | Inside, by the app in the body. A bucket of another app is refused already, but the message names that app (`makeBucket`). For a limited caller it says only that the bucket belongs to another app |
+| `POST /v1/storage/{bucket}` | `internal/server/storage.go` | Inside, by the app in the body. A bucket of another app is refused already, but the message names that app (`makeBucket`). A limited caller gets a 403 that names only the bucket, when the app that has it is outside |
 | `DELETE /v1/storage/{bucket}` | `internal/server/storage.go` | Inside, by the app that the bucket's metadata names. A bucket that names none is outside. The 403 does not say whose the bucket is |
 
 ### Redis
@@ -348,8 +348,8 @@ What an app was given before the limit stays: a database, an attached service or
 
 A destroy by a limited caller, by command or in the dashboard, treats `apps/<app>` so:
 
-1. **Before anything is removed**, the server reads which images are in use, with `imagesInUse` in `internal/server/images.go`, as `shipelle images prune` does. That covers container apps with their active and last healthy revisions, jobs and sandboxes. When it cannot be read, the destroy is refused and nothing is removed.
-2. **The repository stays as a whole** when anything but the app itself uses an image of it, by tag or by digest, or when it is a [shared image](#shared-images). `imagesInUse` does not say today which app uses an image. It will, so that the app's own use does not count.
+1. **Before anything is removed**, the server reads which images are in use, with `imagesInUse` in `internal/server/images.go`, as `shipelle images prune` does. That covers container apps with their active and last healthy revisions, jobs and sandboxes. When it cannot be read, the destroy is refused and nothing is removed. The reason is in the server's log, because it can name another app.
+2. **The repository stays as a whole** when anything but the app itself uses an image of it, by tag or by digest, or when it is a [shared image](#shared-images). `imagesInUse` says which app uses an image, so the app's own use does not count. The jobs of its schedules and its sandboxes are its own use.
 3. **All else of the app is removed.** The answer says that the repository was kept, and whether because it is shared or because something else runs an image of it. It does not name what runs it.
 4. **Someone without a limit removes the repository** by running `shipelle destroy` for the name again. For them destroy stays as it is today.
 
@@ -408,7 +408,7 @@ Nothing here was tried against Azure. These points come from Azure's documents, 
 | That a scope map with several repositories and different actions works for `docker push` and `docker pull`, and how soon a new or changed one counts | The sign-in depends on it | Story 6 |
 | Whether a push that Docker tries to speed up by mounting a layer from another repository falls back to an upload | A push by a limited person could fail | Story 6 |
 | Whether code in one private app can use a sign-in, or a token for the shared Entra application, at another private app | It may be one more way out | Story 10 |
-| Whether the verification id in the TXT record of a domain is the same for every app. The server takes it from the app (`checkRecords` in `internal/server/certs.go`) | If each app had its own, the record would already keep a domain with an A record from the other apps | Story 4, in a real environment |
+| Whether the verification id in the TXT record of a domain is the same for every app. The server takes it from the app (`checkRecords` in `internal/server/certs.go`) | If each app had its own, the record would already keep a domain with an A record from the other apps | Story 10, in a real environment |
 | Whether every published service refuses an app that is not attached | It is up to each service | The operator, for their services |
 | What a sandbox can reach over its network | It depends on the group | Story 10, and the operator |
 | Whether an app that is destroyed and made again gets back the Postgres role of its name. `shipelle destroy` does not remove that role | An app inside could keep a right that was meant to be gone | Story 9 |
@@ -436,7 +436,7 @@ Each can be released alone. A limited entry starts with almost nothing, and each
 1. **A sandbox deploy continues only a revision of its own app.** The server refuses a revision that does not begin with the app's name and `--`, before it looks for the build. It corrects a fault for everyone and needs no limit.
 2. **An entry can name apps, and is refused nearly everything.** The setting, its errors, the refusal, and what each route is about. A limited entry can use the routes about the caller and the server, read the reduced list, and read the status and logs of the apps inside. All else is refused, and so are the dashboard and the app tokens of a limited maker. A test fails for a route that does not say what it is about.
 3. **The dashboard follows the limit.** The backend learns who asks for the list and for an app. Every action and page has the limit.
-4. **A limited deployer runs the apps inside, without new code.** Create, scale, restart, stop, start, destroy, secrets and their access, the domains of an app, removing images, volumes, buckets and Redis. Destroy keeps a repository whose images something else runs, from this story on.
+4. **A limited deployer runs the apps inside, without new code.** Create, scale, restart, stop, start, destroy, secrets and their access, the domains of an app, removing images, volumes, buckets and Redis. Reading the runs and the releases of an app, as its status and logs. Destroy keeps a repository whose images something else runs, from this story on.
 5. **Apps are kept from the pull identity, and run by digest.** Both only while an entry is limited. The server sets the first also on the apps inside a limit that already run, if shipelle made them. A deploy sets it as well. While an app that runs does not have it, stories 6 and 7 let a limited entry neither push to it nor exec into it. This story comes before them because whoever can replace an image can run code.
 6. **The registry sign-in follows the limit.** The scope maps, `SHIPELLE_SERVER_SHARED_IMAGES` and `shipelle auth docker`. App tokens read the shared images on the scope map of their app. With the setting, destroy and `shipelle images prune` by a limited entry leave a shared image alone.
 7. **A limited deployer deploys, rolls back and runs commands.** The rules for `deploy/app.toml`, for container apps and for sandboxes, and `shipelle exec`.

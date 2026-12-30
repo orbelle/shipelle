@@ -75,6 +75,12 @@ func (s *Server) armFail(w http.ResponseWriter, action, app string, caller Calle
 		fail(w, http.StatusNotFound, "app "+app+" not found in env "+s.Env)
 		return
 	}
+	var limited *AuthError
+	if errors.As(err, &limited) {
+		s.Log.Warn("denied", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "action", action, "status", limited.Status, "reason", limited.Reason)
+		fail(w, limited.Status, limited.Reason)
+		return
+	}
 	s.Log.Error(action, "caller", caller.Name, "app", app, "error", err.Error())
 	if busy(err) {
 		secs := strconv.Itoa(int(busyRetry.Seconds()))
@@ -253,6 +259,7 @@ type destroyResult struct {
 	Gone      bool
 	Secrets   []string
 	Repo      string
+	RepoKept  string
 	Tokens    []string
 	Volumes   []string
 	Sandbox   []string
@@ -272,6 +279,7 @@ type partialDestroyError struct {
 	app      string
 	problems []string
 	certs    []string
+	kept     string
 }
 
 func (e *partialDestroyError) Error() string {
@@ -279,7 +287,28 @@ func (e *partialDestroyError) Error() string {
 	if len(e.problems) > 0 {
 		parts = append(parts, strings.Join(e.problems, "; and ")+": run shipelle destroy "+e.app+" --confirm "+e.app+" again")
 	}
+	if e.kept != "" {
+		parts = append(parts, "its registry repository "+e.kept+" is kept, because "+repoKeptReason)
+	}
 	return "the app " + e.app + " is destroyed, but " + strings.Join(parts, "; and ")
+}
+
+const repoKeptReason = "something else runs an image of it"
+
+func (s *Server) keptRepository(ctx context.Context, caller Caller, app string) (string, error) {
+	if caller.Apps == nil || s.Registry.Server == "" {
+		return "", nil
+	}
+	uses, err := s.imagesInUseFor(ctx, caller)
+	if err != nil {
+		return "", fmt.Errorf("nothing of %s is removed: %w", app, err)
+	}
+	for _, use := range uses {
+		if _, ok := s.imageIn(AppsRepoPrefix+app, use.image); ok && use.app != app {
+			return s.Registry.Repository(app), nil
+		}
+	}
+	return "", nil
 }
 
 func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm string, beforeVolumes func()) (destroyResult, error) {
@@ -287,6 +316,10 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		return destroyResult{}, &confirmError{app: app}
 	}
 	if _, err := asSandbox(s.refuseIfProtected(ctx, "destroy", app)); err != nil {
+		return destroyResult{}, err
+	}
+	kept, err := s.keptRepository(ctx, caller, app)
+	if err != nil {
 		return destroyResult{}, err
 	}
 	var existing deployedApp
@@ -314,7 +347,11 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	schedules, jerr := s.dropSchedules(ctx, app, existing.Tags)
 	certProblems := s.dropAppCerts(ctx, app, existing)
 	removed, left, serr := s.dropAppSecrets(ctx, app)
-	repo, rerr := s.removeRepository(ctx, caller, app)
+	repo := ""
+	var rerr error
+	if kept == "" {
+		repo, rerr = s.removeRepository(ctx, caller, app)
+	}
 	revoked, terr := s.revokeAppTokens(ctx, app)
 	redisRevoked := false
 	var kerr error
@@ -328,11 +365,11 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		beforeVolumes()
 	}
 	vols, volsLeft, verr := s.dropAppVolumes(ctx, app)
-	if absent && len(boxes) == 0 && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && rerr == nil && len(revoked) == 0 && terr == nil && merr == nil && len(vols) == 0 && verr == nil && len(schedules) == 0 && jerr == nil && !redisRevoked && kerr == nil {
+	if absent && len(boxes) == 0 && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && kept == "" && rerr == nil && len(revoked) == 0 && terr == nil && merr == nil && len(vols) == 0 && verr == nil && len(schedules) == 0 && jerr == nil && !redisRevoked && kerr == nil {
 		return destroyResult{}, arm.ErrNotFound
 	}
-	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes, "schedulesRemoved", schedules, "redisRevoked", redisRevoked)
-	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols, Schedules: schedules, Redis: redisRevoked}
+	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "repositoryKept", kept, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes, "schedulesRemoved", schedules, "redisRevoked", redisRevoked)
+	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, RepoKept: kept, Tokens: revoked, Volumes: vols, Schedules: schedules, Redis: redisRevoked}
 	var problems []string
 	for _, p := range certProblems {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "certificate removal", "error", p)
@@ -370,7 +407,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		}
 	}
 	if len(problems)+len(certProblems) > 0 {
-		return res, &partialDestroyError{app: app, problems: problems, certs: certProblems}
+		return res, &partialDestroyError{app: app, problems: problems, certs: certProblems, kept: kept}
 	}
 	return res, nil
 }
@@ -402,7 +439,11 @@ func (s *Server) destroy(w http.ResponseWriter, r *http.Request, caller Caller) 
 	if res.Gone {
 		st = "gone"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"app": app, "destroyed": true, "state": st, "secretsRemoved": res.Secrets, "repositoryRemoved": res.Repo, "tokensRevoked": res.Tokens, "volumesRemoved": res.Volumes, "sandboxRemoved": res.Sandbox, "schedulesRemoved": res.Schedules, "redisRevoked": res.Redis})
+	answer := map[string]any{"app": app, "destroyed": true, "state": st, "secretsRemoved": res.Secrets, "repositoryRemoved": res.Repo, "tokensRevoked": res.Tokens, "volumesRemoved": res.Volumes, "sandboxRemoved": res.Sandbox, "schedulesRemoved": res.Schedules, "redisRevoked": res.Redis}
+	if res.RepoKept != "" {
+		answer["repositoryKept"], answer["repositoryKeptReason"] = res.RepoKept, repoKeptReason
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
 
 func (s *Server) dropAppSecrets(ctx context.Context, app string) (removed, left []string, err error) {

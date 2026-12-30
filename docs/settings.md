@@ -138,19 +138,22 @@ The server writes other entries to the same vault for itself: `shipelletoken--<i
 
 ### Limiting an entry to named apps
 
-**Limits are not finished. Do not use them to separate teams.** A limited entry may do very little so far.
+**Limits are not finished. Do not use them to separate teams.** A limited entry may run the apps that it names, and brings no new code into them so far.
 
 App names after the level, behind a colon and joined with `+`, limit a person or an agent to these apps: `bob@example.com=deployer:web+orders-api`, `cat@example.com=reader:web` or `agent:deploy-bot=deployer:web`. An entry without a colon after its level has no limit.
 
-| A limited entry, whatever its level | |
+| A limited entry | |
 |---|---|
 | May use | `shipelle env`, which also shows the limit, `shipelle check login`, `shipelle settings`, and `GET /v1/me`, which also shows the limit |
 | Sees in `shipelle apps` | Every app and sandbox. Of those outside the limit only the name, the type, the size, the state and the tags. A sandbox that shipelle did not deploy has its id, group and region in place of a name |
-| Reads | The status and logs of the apps inside the limit |
-| Sees in the dashboard | The same list, where an app outside has no link. The page, the load and the logs of the apps inside, with the names of their secrets. The settings, with the names of the global secrets, and as a deployer changes their own setting for agents. The install page |
-| Is refused | Everything else, also for the apps inside: every change by command or in the dashboard, which shows no button for it, secrets in the CLI, databases, buckets, services and the registry sign-in. The app tokens that it made are refused too |
+| Reads | Of the apps inside the limit: the status and logs, the runs of their schedules, their releases, the names of their secrets and the access of these, their volumes and their buckets. The names of the global secrets and their access |
+| Changes, as a deployer | The apps inside the limit: create, scale, restart, stop, start and destroy, their secrets and the access of these, their domains, volumes, buckets and Redis, and `shipelle images prune`. A deployer also reads the values of their secrets. A reader changes nothing |
+| Sees in the dashboard | The same list, where an app outside has no link. The page, the load and the logs of the apps inside, with the names of their secrets. The settings, with the names of the global secrets. The install page. A deployer scales, restarts, stops, starts and deletes the apps inside there, and changes the access of their secrets and their own setting for agents |
+| Is refused | Everything else, also for the apps inside: deploy, canary, rollback, exec, the registry sign-in, app tokens, databases, services, the data service and proxy. The app tokens that it made are refused too. The values of the global secrets and every change of them, and everything of the whole environment |
 
 - A refusal is a 403 that names the limit and what the call was about, whether or not that app exists. The server reads nothing of the app before it refuses, and logs `denied`.
+- Whose a bucket or a domain is, the server knows only from Azure, so it reads that first. It changes nothing, and the 403 names the bucket or the domain and not the app that has it. A bucket that does not exist gets the same answer when it is to be destroyed, and so does a domain that the app does not have when it is to be removed.
+- `shipelle destroy` by a limited entry, and Delete in the dashboard, keep the registry repository of the app when something else runs an image of it: another app, a job or a sandbox. All else of the app is removed. The answer says that the repository is kept, in `repositoryKept` and `repositoryKeptReason` with `--json`, and not what runs the image. Someone without a limit removes it with `shipelle destroy` for the same name. When the server cannot read which images are in use, it refuses the destroy and removes nothing.
 - A name matches one whole app name: `web` does not match `web-admin`, and there are no patterns. Case and spaces around a name do not count. The app need not exist yet, and the server does not say when it does not.
 - The server does not start, and ends with code 2 and one line that names the setting and the entry, for an empty name, something that is not an app name, a reserved name such as `global`, the server's own app, a name given twice, a limited `admin`, or more names than the limit holds, which is at most 100. Azure then keeps the old revision with the old list, so look at the server's log after a change, and let the limited person run `shipelle env`.
 - The dashboard's agent key is on no list, so a limit does not reach it: its holder reads the page, the load and the logs of every app. Do not give it to a limited person or agent.

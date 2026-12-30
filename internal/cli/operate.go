@@ -143,6 +143,9 @@ func destroyApp(d deps, args []string, stdout, stderr io.Writer) int {
 	if repo, _ := res["repositoryRemoved"].(string); repo != "" {
 		fmt.Fprintf(stdout, "removed the registry repository %s\n", repo)
 	}
+	if repo, _ := res["repositoryKept"].(string); repo != "" {
+		fmt.Fprintf(stdout, "kept the registry repository %s, because %v: someone without a limit removes it with shipelle destroy %s\n", repo, res["repositoryKeptReason"], app)
+	}
 	if list, ok := res["sandboxRemoved"].([]any); ok && len(list) > 0 {
 		fmt.Fprintf(stdout, "removed the sandbox of %s and the disk images made for it\n", app)
 	}
