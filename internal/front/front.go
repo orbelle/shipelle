@@ -32,7 +32,7 @@ var LogWindows = []string{"15m", "1h", "6h", "24h"}
 
 var staticFiles = map[string]bool{"site.css": true, "favicon.svg": true, "favicon.ico": true, "live.js": true, "theme.js": true}
 
-var pages = parsePages("signin.html", "install.html", "apps.html", "app.html", "sandbox.html", "logs.html", "signed_out.html", "error.html", "settings.html")
+var pages = parsePages("signin.html", "install.html", "apps.html", "app.html", "sandbox.html", "logs.html", "load.html", "signed_out.html", "error.html", "settings.html")
 
 func parsePages(names ...string) map[string]*template.Template {
 	funcs := template.FuncMap{
@@ -133,6 +133,7 @@ func (f *Front) Register(mux *http.ServeMux) {
 	mux.Handle("POST /refresh", page(f.sameOrigin(f.signedIn(f.refresh))))
 	mux.Handle("GET /apps/{app}", page(f.signedIn(f.appView)))
 	mux.Handle("GET /apps/{app}/logs", page(f.signedIn(f.appLogs)))
+	mux.Handle("GET /apps/{app}/load", page(f.signedIn(f.appLoad)))
 	mux.Handle("POST /apps/{app}/secrets-access", page(f.sameOrigin(f.signedIn(f.appSecretsAccess))))
 	mux.Handle("POST /apps/{app}/{action}", page(f.sameOrigin(f.signedIn(f.appAction))))
 	mux.Handle("GET /settings", page(f.signedIn(f.settingsView)))

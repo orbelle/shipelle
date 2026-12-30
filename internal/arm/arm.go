@@ -55,7 +55,7 @@ func (c Client) Query(ctx context.Context, method, rel, apiVersion string, query
 	if err != nil {
 		return err
 	}
-	_, err = c.request(ctx, method, c.BaseURL+p+"?api-version="+url.QueryEscape(apiVersion)+"&"+query.Encode(), p, nil, out)
+	_, err = c.request(ctx, method, c.BaseURL+p+"?api-version="+url.QueryEscape(apiVersion)+"&"+strings.ReplaceAll(query.Encode(), "+", "%20"), p, nil, out)
 	return err
 }
 

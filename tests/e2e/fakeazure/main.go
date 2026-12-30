@@ -9,6 +9,7 @@ import (
 	"log"
 	"math/big"
 	"net/http"
+	"net/url"
 	"os"
 	"sort"
 	"strconv"
@@ -203,11 +204,12 @@ func (b deployBody) apply(app *appState) {
 }
 
 type arm struct {
-	mu         sync.Mutex
-	listDown   bool
-	apps       map[string]*appState
-	tokenFails int
-	ops        map[string]opResult
+	mu          sync.Mutex
+	listDown    bool
+	metricsDown bool
+	apps        map[string]*appState
+	tokenFails  int
+	ops         map[string]opResult
 }
 
 const e2eAgentKey = "e2e0a9e47c3b51d6f8a2c4e6b8d0f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d5"
@@ -358,7 +360,11 @@ func (a *arm) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"value": []any{}})
 		return
 	}
-	if r.URL.Query().Get("api-version") != "2024-03-01" {
+	version := "2024-03-01"
+	if strings.HasSuffix(r.URL.Path, "/providers/Microsoft.Insights/metrics") {
+		version = "2023-10-01"
+	}
+	if r.URL.Query().Get("api-version") != version {
 		writeJSON(w, 400, map[string]any{"error": map[string]string{"code": "MissingApiVersion"}})
 		return
 	}
@@ -449,6 +455,10 @@ func (a *arm) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]any{"error": map[string]string{"code": "ErrorGeneratingAuthToken", "message": "Failed to generate auth token"}})
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "getAuthToken":
 		writeJSON(w, 200, map[string]any{"properties": map[string]string{"token": "aca-exec-" + parts[0]}})
+	case r.Method == http.MethodGet && strings.HasSuffix(rel, "/providers/Microsoft.Insights/metrics") && a.metricsDown:
+		writeJSON(w, 503, map[string]any{"error": map[string]string{"code": "ServiceUnavailable"}})
+	case r.Method == http.MethodGet && strings.HasSuffix(rel, "/providers/Microsoft.Insights/metrics"):
+		writeJSON(w, 200, metricsJSON(r.URL.Query()))
 	case r.Method == http.MethodGet && len(parts) == 2 && parts[1] == "revisions":
 		revs := []map[string]any{
 			revisionJSON(parts[0]+"--r0", app, false),
@@ -496,6 +506,22 @@ func (a *arm) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, 405, map[string]any{"error": map[string]string{"code": "MethodNotAllowed"}})
 	}
+}
+
+func metricsJSON(q url.Values) map[string]any {
+	list := []map[string]any{}
+	for _, name := range strings.Split(q.Get("metricnames"), ",") {
+		m := map[string]float64{
+			"Requests": 3456, "ResponseTime": 84, "UsageNanoCores": 120000000, "WorkingSetBytes": 188743680, "Replicas": 2,
+		}[name]
+		if q.Has("$filter") {
+			m = 12
+		}
+		list = append(list, map[string]any{"name": map[string]string{"value": name}, "errorCode": "Success", "timeseries": []map[string]any{
+			{"data": []map[string]float64{{"average": m, "maximum": m, "total": m}}},
+		}})
+	}
+	return map[string]any{"value": list}
 }
 
 type vault struct {
@@ -605,6 +631,12 @@ func main() {
 		az.mu.Lock()
 		defer az.mu.Unlock()
 		az.listDown = r.URL.Query().Get("on") == "true"
+		w.WriteHeader(204)
+	})
+	mux.HandleFunc("POST /debug/metrics-down", func(w http.ResponseWriter, r *http.Request) {
+		az.mu.Lock()
+		defer az.mu.Unlock()
+		az.metricsDown = r.URL.Query().Get("on") == "true"
 		w.WriteHeader(204)
 	})
 	mux.HandleFunc("POST /debug/app/{name}/health", func(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,7 @@
+{{define "content"}}{{with .Data}}<p><a href="/apps/{{.Name}}">{{.Name}}</a></p>
+<h1>{{.Name}} load, last hour</h1>
+{{template "load" .}}{{end}}{{end}}
+
+{{define "load"}}{{if .Missing}}<p class="error" data-testid="load-missing">The metrics are missing: Azure did not give them.</p>{{else}}<dl class="facts" data-testid="load">
+  {{range .Facts}}<dt>{{.Name}}</dt><dd data-testid="load-{{.Key}}">{{.Value}}</dd>
+  {{end}}</dl>{{end}}{{end}}

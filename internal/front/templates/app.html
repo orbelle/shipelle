@@ -1,5 +1,7 @@
 {{define "content"}}{{with .Data}}<p><a href="/">Apps</a></p>
 <div id="state" data-testid="state">{{template "state" .}}</div>
+<h2>Load, last hour</h2>
+<div id="load" data-testid="load-box" data-src="/apps/{{.App.Name}}/load?part=1" data-missing="The metrics are missing."><p class="muted"><a href="/apps/{{.App.Name}}/load" data-testid="load-link">Show the load</a></p></div>
 <h2>Secrets</h2>
 {{if .SecretsError}}<p class="error">{{.SecretsError}}</p>{{else if and .Access (not .Access.Error)}}{{template "access" .Access}}{{else if or .Access .Secrets}}{{with .Access}}<p class="error" data-testid="access-error">{{.Error}}</p>{{end}}{{with .Secrets}}<ul class="names" data-testid="secrets">{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}{{else}}<p class="muted">No secrets.</p>{{end}}
 <h2>Logs</h2>

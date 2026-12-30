@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -46,6 +47,7 @@ type Server struct {
 	Merge     bool
 	ops       int
 	Logs      func(query string) (int, string)
+	Metrics   func(query url.Values) (int, string)
 	Requests  []Request
 }
 
@@ -77,6 +79,12 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	req.Body = string(raw)
 	s.record(req)
+	if s.Metrics != nil && strings.HasSuffix(r.URL.Path, "/providers/Microsoft.Insights/metrics") {
+		status, out := s.Metrics(r.URL.Query())
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(out))
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.Busy[r.Method+" "+r.URL.Path] {
@@ -202,6 +210,19 @@ func (s *Server) CheckReadOnlyInScope(t *testing.T) {
 			t.Errorf("request outside the dev scope: %s %s", r.Method, r.Path)
 		}
 	}
+}
+
+func Load(query url.Values) (int, string) {
+	if query.Get("$filter") != "" {
+		return 200, `{"value":[{"name":{"value":"Requests"},"errorCode":"Success","timeseries":[{"data":[{"total":12,"average":1,"maximum":1}]}]}]}`
+	}
+	return 200, `{"value":[
+		{"name":{"value":"Requests"},"errorCode":"Success","timeseries":[{"data":[{"total":3456,"average":1,"maximum":1}]}]},
+		{"name":{"value":"ResponseTime"},"errorCode":"Success","timeseries":[{"data":[{"total":9000,"average":84.4,"maximum":2300}]}]},
+		{"name":{"value":"UsageNanoCores"},"errorCode":"Success","timeseries":[{"data":[{"total":9000,"average":120000000,"maximum":480000000}]}]},
+		{"name":{"value":"WorkingSetBytes"},"errorCode":"Success","timeseries":[{"data":[{"total":9000,"average":188743680,"maximum":251658240}]}]},
+		{"name":{"value":"Replicas"},"errorCode":"Success","timeseries":[{"data":[{"total":9000,"average":1.5,"maximum":3}]}]}
+	]}`
 }
 
 func Rows(rows ...[]any) string {

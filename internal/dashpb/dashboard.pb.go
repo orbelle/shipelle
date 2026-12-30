@@ -1099,6 +1099,199 @@ func (x *Logs) GetLines() []*LogLine {
 	return nil
 }
 
+type AppLoadRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Caller        *Caller                `protobuf:"bytes,2,opt,name=caller,proto3" json:"caller,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AppLoadRequest) Reset() {
+	*x = AppLoadRequest{}
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[15]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AppLoadRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AppLoadRequest) ProtoMessage() {}
+
+func (x *AppLoadRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[15]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (*AppLoadRequest) Descriptor() ([]byte, []int) {
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{15}
+}
+
+func (x *AppLoadRequest) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *AppLoadRequest) GetCaller() *Caller {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
+}
+
+type Metric struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Average       *float64               `protobuf:"fixed64,1,opt,name=average,proto3,oneof" json:"average,omitempty"`
+	Maximum       *float64               `protobuf:"fixed64,2,opt,name=maximum,proto3,oneof" json:"maximum,omitempty"`
+	Total         *float64               `protobuf:"fixed64,3,opt,name=total,proto3,oneof" json:"total,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Metric) Reset() {
+	*x = Metric{}
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Metric) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Metric) ProtoMessage() {}
+
+func (x *Metric) ProtoReflect() protoreflect.Message {
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (*Metric) Descriptor() ([]byte, []int) {
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *Metric) GetAverage() float64 {
+	if x != nil && x.Average != nil {
+		return *x.Average
+	}
+	return 0
+}
+
+func (x *Metric) GetMaximum() float64 {
+	if x != nil && x.Maximum != nil {
+		return *x.Maximum
+	}
+	return 0
+}
+
+func (x *Metric) GetTotal() float64 {
+	if x != nil && x.Total != nil {
+		return *x.Total
+	}
+	return 0
+}
+
+type Load struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Requests      *Metric                `protobuf:"bytes,1,opt,name=requests,proto3" json:"requests,omitempty"`
+	Errors        *Metric                `protobuf:"bytes,2,opt,name=errors,proto3" json:"errors,omitempty"`
+	ResponseMs    *Metric                `protobuf:"bytes,3,opt,name=response_ms,json=responseMs,proto3" json:"response_ms,omitempty"`
+	NanoCores     *Metric                `protobuf:"bytes,4,opt,name=nano_cores,json=nanoCores,proto3" json:"nano_cores,omitempty"`
+	MemoryBytes   *Metric                `protobuf:"bytes,5,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
+	Replicas      *Metric                `protobuf:"bytes,6,opt,name=replicas,proto3" json:"replicas,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Load) Reset() {
+	*x = Load{}
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Load) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Load) ProtoMessage() {}
+
+func (x *Load) ProtoReflect() protoreflect.Message {
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+func (*Load) Descriptor() ([]byte, []int) {
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{17}
+}
+
+func (x *Load) GetRequests() *Metric {
+	if x != nil {
+		return x.Requests
+	}
+	return nil
+}
+
+func (x *Load) GetErrors() *Metric {
+	if x != nil {
+		return x.Errors
+	}
+	return nil
+}
+
+func (x *Load) GetResponseMs() *Metric {
+	if x != nil {
+		return x.ResponseMs
+	}
+	return nil
+}
+
+func (x *Load) GetNanoCores() *Metric {
+	if x != nil {
+		return x.NanoCores
+	}
+	return nil
+}
+
+func (x *Load) GetMemoryBytes() *Metric {
+	if x != nil {
+		return x.MemoryBytes
+	}
+	return nil
+}
+
+func (x *Load) GetReplicas() *Metric {
+	if x != nil {
+		return x.Replicas
+	}
+	return nil
+}
+
 type ActRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	App           string                 `protobuf:"bytes,1,opt,name=app,proto3" json:"app,omitempty"`
@@ -1113,7 +1306,7 @@ type ActRequest struct {
 
 func (x *ActRequest) Reset() {
 	*x = ActRequest{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[15]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1125,7 +1318,7 @@ func (x *ActRequest) String() string {
 func (*ActRequest) ProtoMessage() {}
 
 func (x *ActRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[15]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1137,7 +1330,7 @@ func (x *ActRequest) ProtoReflect() protoreflect.Message {
 }
 
 func (*ActRequest) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{15}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ActRequest) GetApp() string {
@@ -1191,7 +1384,7 @@ type ActReply struct {
 
 func (x *ActReply) Reset() {
 	*x = ActReply{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[16]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1203,7 +1396,7 @@ func (x *ActReply) String() string {
 func (*ActReply) ProtoMessage() {}
 
 func (x *ActReply) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[16]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1215,7 +1408,7 @@ func (x *ActReply) ProtoReflect() protoreflect.Message {
 }
 
 func (*ActReply) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{16}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ActReply) GetOutcome() string {
@@ -1235,7 +1428,7 @@ type RefreshRequest struct {
 
 func (x *RefreshRequest) Reset() {
 	*x = RefreshRequest{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[17]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1247,7 +1440,7 @@ func (x *RefreshRequest) String() string {
 func (*RefreshRequest) ProtoMessage() {}
 
 func (x *RefreshRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[17]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1259,7 +1452,7 @@ func (x *RefreshRequest) ProtoReflect() protoreflect.Message {
 }
 
 func (*RefreshRequest) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{17}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RefreshRequest) GetReason() string {
@@ -1286,7 +1479,7 @@ type RefreshReply struct {
 
 func (x *RefreshReply) Reset() {
 	*x = RefreshReply{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[18]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1298,7 +1491,7 @@ func (x *RefreshReply) String() string {
 func (*RefreshReply) ProtoMessage() {}
 
 func (x *RefreshReply) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[18]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1310,7 +1503,7 @@ func (x *RefreshReply) ProtoReflect() protoreflect.Message {
 }
 
 func (*RefreshReply) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{18}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *RefreshReply) GetCollectId() uint64 {
@@ -1336,7 +1529,7 @@ type WatchRequest struct {
 
 func (x *WatchRequest) Reset() {
 	*x = WatchRequest{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[19]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1348,7 +1541,7 @@ func (x *WatchRequest) String() string {
 func (*WatchRequest) ProtoMessage() {}
 
 func (x *WatchRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[19]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1360,7 +1553,7 @@ func (x *WatchRequest) ProtoReflect() protoreflect.Message {
 }
 
 func (*WatchRequest) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{19}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *WatchRequest) GetSinceVersion() uint64 {
@@ -1384,7 +1577,7 @@ type Change struct {
 
 func (x *Change) Reset() {
 	*x = Change{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[20]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1396,7 +1589,7 @@ func (x *Change) String() string {
 func (*Change) ProtoMessage() {}
 
 func (x *Change) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[20]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1408,7 +1601,7 @@ func (x *Change) ProtoReflect() protoreflect.Message {
 }
 
 func (*Change) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{20}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Change) GetVersion() uint64 {
@@ -1462,7 +1655,7 @@ type GetSettingsRequest struct {
 
 func (x *GetSettingsRequest) Reset() {
 	*x = GetSettingsRequest{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[21]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1474,7 +1667,7 @@ func (x *GetSettingsRequest) String() string {
 func (*GetSettingsRequest) ProtoMessage() {}
 
 func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[21]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1486,7 +1679,7 @@ func (x *GetSettingsRequest) ProtoReflect() protoreflect.Message {
 }
 
 func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{21}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetSettingsRequest) GetCaller() *Caller {
@@ -1514,7 +1707,7 @@ type Settings struct {
 
 func (x *Settings) Reset() {
 	*x = Settings{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[22]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1526,7 +1719,7 @@ func (x *Settings) String() string {
 func (*Settings) ProtoMessage() {}
 
 func (x *Settings) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[22]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1538,7 +1731,7 @@ func (x *Settings) ProtoReflect() protoreflect.Message {
 }
 
 func (*Settings) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{22}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *Settings) GetEffective() string {
@@ -1621,7 +1814,7 @@ type SetUserSettingRequest struct {
 
 func (x *SetUserSettingRequest) Reset() {
 	*x = SetUserSettingRequest{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[23]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1633,7 +1826,7 @@ func (x *SetUserSettingRequest) String() string {
 func (*SetUserSettingRequest) ProtoMessage() {}
 
 func (x *SetUserSettingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[23]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1645,7 +1838,7 @@ func (x *SetUserSettingRequest) ProtoReflect() protoreflect.Message {
 }
 
 func (*SetUserSettingRequest) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{23}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *SetUserSettingRequest) GetCaller() *Caller {
@@ -1673,7 +1866,7 @@ type SetCompanySettingRequest struct {
 
 func (x *SetCompanySettingRequest) Reset() {
 	*x = SetCompanySettingRequest{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[24]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1685,7 +1878,7 @@ func (x *SetCompanySettingRequest) String() string {
 func (*SetCompanySettingRequest) ProtoMessage() {}
 
 func (x *SetCompanySettingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[24]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1697,7 +1890,7 @@ func (x *SetCompanySettingRequest) ProtoReflect() protoreflect.Message {
 }
 
 func (*SetCompanySettingRequest) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{24}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *SetCompanySettingRequest) GetCaller() *Caller {
@@ -1731,7 +1924,7 @@ type GetSecretAccessRequest struct {
 
 func (x *GetSecretAccessRequest) Reset() {
 	*x = GetSecretAccessRequest{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[25]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1743,7 +1936,7 @@ func (x *GetSecretAccessRequest) String() string {
 func (*GetSecretAccessRequest) ProtoMessage() {}
 
 func (x *GetSecretAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[25]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1755,7 +1948,7 @@ func (x *GetSecretAccessRequest) ProtoReflect() protoreflect.Message {
 }
 
 func (*GetSecretAccessRequest) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{25}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *GetSecretAccessRequest) GetCaller() *Caller {
@@ -1786,7 +1979,7 @@ type SecretAccess struct {
 
 func (x *SecretAccess) Reset() {
 	*x = SecretAccess{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[26]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1798,7 +1991,7 @@ func (x *SecretAccess) String() string {
 func (*SecretAccess) ProtoMessage() {}
 
 func (x *SecretAccess) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[26]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1810,7 +2003,7 @@ func (x *SecretAccess) ProtoReflect() protoreflect.Message {
 }
 
 func (*SecretAccess) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{26}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *SecretAccess) GetScope() string {
@@ -1868,7 +2061,7 @@ type SetSecretAccessRequest struct {
 
 func (x *SetSecretAccessRequest) Reset() {
 	*x = SetSecretAccessRequest{}
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[27]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1880,7 +2073,7 @@ func (x *SetSecretAccessRequest) String() string {
 func (*SetSecretAccessRequest) ProtoMessage() {}
 
 func (x *SetSecretAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[27]
+	mi := &file_shipelle_dashboard_v1_dashboard_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1892,7 +2085,7 @@ func (x *SetSecretAccessRequest) ProtoReflect() protoreflect.Message {
 }
 
 func (*SetSecretAccessRequest) Descriptor() ([]byte, []int) {
-	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{27}
+	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *SetSecretAccessRequest) GetCaller() *Caller {
@@ -2031,7 +2224,28 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\x06stream\x18\x03 \x01(\tR\x06stream\x12\x12\n" +
 	"\x04line\x18\x04 \x01(\tR\x04line\"<\n" +
 	"\x04Logs\x124\n" +
-	"\x05lines\x18\x01 \x03(\v2\x1e.shipelle.dashboard.v1.LogLineR\x05lines\"\xab\x01\n" +
+	"\x05lines\x18\x01 \x03(\v2\x1e.shipelle.dashboard.v1.LogLineR\x05lines\"[\n" +
+	"\x0eAppLoadRequest\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x125\n" +
+	"\x06caller\x18\x02 \x01(\v2\x1d.shipelle.dashboard.v1.CallerR\x06caller\"\x83\x01\n" +
+	"\x06Metric\x12\x1d\n" +
+	"\aaverage\x18\x01 \x01(\x01H\x00R\aaverage\x88\x01\x01\x12\x1d\n" +
+	"\amaximum\x18\x02 \x01(\x01H\x01R\amaximum\x88\x01\x01\x12\x19\n" +
+	"\x05total\x18\x03 \x01(\x01H\x02R\x05total\x88\x01\x01B\n" +
+	"\n" +
+	"\b_averageB\n" +
+	"\n" +
+	"\b_maximumB\b\n" +
+	"\x06_total\"\xf3\x02\n" +
+	"\x04Load\x129\n" +
+	"\brequests\x18\x01 \x01(\v2\x1d.shipelle.dashboard.v1.MetricR\brequests\x125\n" +
+	"\x06errors\x18\x02 \x01(\v2\x1d.shipelle.dashboard.v1.MetricR\x06errors\x12>\n" +
+	"\vresponse_ms\x18\x03 \x01(\v2\x1d.shipelle.dashboard.v1.MetricR\n" +
+	"responseMs\x12<\n" +
+	"\n" +
+	"nano_cores\x18\x04 \x01(\v2\x1d.shipelle.dashboard.v1.MetricR\tnanoCores\x12@\n" +
+	"\fmemory_bytes\x18\x05 \x01(\v2\x1d.shipelle.dashboard.v1.MetricR\vmemoryBytes\x129\n" +
+	"\breplicas\x18\x06 \x01(\v2\x1d.shipelle.dashboard.v1.MetricR\breplicas\"\xab\x01\n" +
 	"\n" +
 	"ActRequest\x12\x10\n" +
 	"\x03app\x18\x01 \x01(\tR\x03app\x12\x16\n" +
@@ -2097,11 +2311,12 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\x05scope\x18\x02 \x01(\tR\x05scope\x12%\n" +
 	"\x0eaccess_default\x18\x03 \x01(\tR\raccessDefault\x12#\n" +
 	"\roperator_only\x18\x04 \x03(\tR\foperatorOnly\x12\x10\n" +
-	"\x03all\x18\x05 \x03(\tR\x03all2\xe3\a\n" +
+	"\x03all\x18\x05 \x03(\tR\x03all2\xb2\b\n" +
 	"\tDashboard\x12S\n" +
 	"\bListApps\x12&.shipelle.dashboard.v1.ListAppsRequest\x1a\x1f.shipelle.dashboard.v1.Snapshot\x12P\n" +
 	"\x06GetApp\x12$.shipelle.dashboard.v1.GetAppRequest\x1a .shipelle.dashboard.v1.AppDetail\x12M\n" +
-	"\aAppLogs\x12%.shipelle.dashboard.v1.AppLogsRequest\x1a\x1b.shipelle.dashboard.v1.Logs\x12I\n" +
+	"\aAppLogs\x12%.shipelle.dashboard.v1.AppLogsRequest\x1a\x1b.shipelle.dashboard.v1.Logs\x12M\n" +
+	"\aAppLoad\x12%.shipelle.dashboard.v1.AppLoadRequest\x1a\x1b.shipelle.dashboard.v1.Load\x12I\n" +
 	"\x03Act\x12!.shipelle.dashboard.v1.ActRequest\x1a\x1f.shipelle.dashboard.v1.ActReply\x12U\n" +
 	"\aRefresh\x12%.shipelle.dashboard.v1.RefreshRequest\x1a#.shipelle.dashboard.v1.RefreshReply\x12M\n" +
 	"\x05Watch\x12#.shipelle.dashboard.v1.WatchRequest\x1a\x1d.shipelle.dashboard.v1.Change0\x01\x12Y\n" +
@@ -2123,7 +2338,7 @@ func file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP() []byte {
 	return file_shipelle_dashboard_v1_dashboard_proto_rawDescData
 }
 
-var file_shipelle_dashboard_v1_dashboard_proto_msgTypes = make([]protoimpl.MessageInfo, 30)
+var file_shipelle_dashboard_v1_dashboard_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_shipelle_dashboard_v1_dashboard_proto_goTypes = []any{
 	(*App)(nil),
 	(*Revision)(nil),
@@ -2140,6 +2355,9 @@ var file_shipelle_dashboard_v1_dashboard_proto_goTypes = []any{
 	(*AppLogsRequest)(nil),
 	(*LogLine)(nil),
 	(*Logs)(nil),
+	(*AppLoadRequest)(nil),
+	(*Metric)(nil),
+	(*Load)(nil),
 	(*ActRequest)(nil),
 	(*ActReply)(nil),
 	(*RefreshRequest)(nil),
@@ -2157,18 +2375,25 @@ var file_shipelle_dashboard_v1_dashboard_proto_goTypes = []any{
 	nil,
 }
 var file_shipelle_dashboard_v1_dashboard_proto_depIdxs = []int32{
-	28,
+	31,
 	0,
 	1,
 	2,
 	3,
 	0,
 	8,
-	29,
+	32,
 	6,
 	7,
 	11,
 	13,
+	11,
+	16,
+	16,
+	16,
+	16,
+	16,
+	16,
 	11,
 	11,
 	11,
@@ -2180,28 +2405,30 @@ var file_shipelle_dashboard_v1_dashboard_proto_depIdxs = []int32{
 	10,
 	12,
 	15,
+	18,
+	20,
+	22,
+	24,
+	26,
+	27,
+	28,
+	30,
+	5,
+	4,
+	14,
 	17,
 	19,
 	21,
 	23,
-	24,
 	25,
-	27,
-	5,
-	4,
-	14,
-	16,
-	18,
-	20,
-	22,
-	22,
-	22,
+	25,
+	25,
+	29,
+	29,
+	38,
 	26,
 	26,
-	30,
-	19,
-	19,
-	19,
+	26,
 	0,
 }
 
@@ -2210,14 +2437,15 @@ func file_shipelle_dashboard_v1_dashboard_proto_init() {
 	if File_shipelle_dashboard_v1_dashboard_proto != nil {
 		return
 	}
-	file_shipelle_dashboard_v1_dashboard_proto_msgTypes[19].OneofWrappers = []any{}
+	file_shipelle_dashboard_v1_dashboard_proto_msgTypes[16].OneofWrappers = []any{}
+	file_shipelle_dashboard_v1_dashboard_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_shipelle_dashboard_v1_dashboard_proto_rawDesc), len(file_shipelle_dashboard_v1_dashboard_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   30,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
