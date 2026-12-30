@@ -70,8 +70,8 @@ func TestDashboardSource(t *testing.T) {
 
 func TestDashboardSourceVaultDown(t *testing.T) {
 	t.Parallel()
-	s, _, fv, _ := dashServer(t)
-	fv.srv.Close()
+	s, _, _, _ := dashServer(t)
+	s.Vault.HTTP = outage()
 	got, err := s.DashboardSource(context.Background())
 	if err != nil || len(got) != 2 || !strings.HasPrefix(got[1].GetSecretsError(), "Could not list the secrets") {
 		t.Fatalf("a vault failure: %v %v", err, got)

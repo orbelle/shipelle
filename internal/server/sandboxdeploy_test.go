@@ -229,7 +229,10 @@ func fastSandboxes(s *Server) {
 	s.waits.sandboxStep, s.waits.sandboxEvery = time.Minute, 5*time.Millisecond
 }
 
-const shortStep = 300 * time.Millisecond
+const (
+	shortStep    = 300 * time.Millisecond
+	shortTimeout = 3
+)
 
 func newSandboxDeployAPI(t *testing.T, opts ...func(*Server)) (*apiEnv, *azfake.Server, *fakeSandboxGroup) {
 	f := newFakeSandboxGroup(t)
@@ -371,7 +374,7 @@ func TestASandboxThatDoesNotComeUpIsRemovedAndTheOldOneStays(t *testing.T) {
 			f.add("diskimages", "old-image", "hello", "hello--d0", "")
 			f.add("sandboxes", "old-box", "hello", "hello--d0", "old-image")
 			c.set(f)
-			code, _, raw := deployHello(t, e, stepBody(sandboxTOML, "", 1))
+			code, _, raw := deployHello(t, e, stepBody(sandboxTOML, "", shortTimeout))
 			if code != 502 || !strings.Contains(raw, c.want) || !strings.Contains(raw, "is removed, and sandbox hello--d0 stays") {
 				t.Errorf("%d %s", code, raw)
 			}
@@ -451,7 +454,7 @@ func TestADeployCallNeverRemovesASandboxThatCameUp(t *testing.T) {
 			if c.set != nil {
 				c.set(e, az, f)
 			}
-			if code, _, raw := deployHello(t, e, stepBody(c.config, "hello--d0", 1)); code != c.code {
+			if code, _, raw := deployHello(t, e, stepBody(c.config, "hello--d0", shortTimeout)); code != c.code {
 				t.Errorf("%d %s, want %d", code, raw, c.code)
 			}
 			if w := f.writes(); len(w) != 0 {

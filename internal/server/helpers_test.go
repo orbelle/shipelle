@@ -23,6 +23,14 @@ const (
 	testWebClient = "shipelle_dashboard_test"
 )
 
+func init() {
+	http.DefaultTransport.(*http.Transport).DisableKeepAlives = true
+}
+
+func outage() *http.Client {
+	return &http.Client{Transport: toServer{"127.0.0.1:1"}}
+}
+
 type issuerServer struct{ *httptest.Server }
 
 type toServer struct{ addr string }

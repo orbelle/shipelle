@@ -228,7 +228,7 @@ func TestDataListServiceDown(t *testing.T) {
 	if code, body := e.call(t, "GET", "/v1/data", e.is.sign("k1", claims(nil)), ""); code != 502 || !strings.Contains(body, "data-api answered 500") {
 		t.Fatalf("down: %d %s", code, body)
 	}
-	e.svc.srv.Close()
+	e.s.Data.HTTP = outage()
 	if code, body := e.call(t, "GET", "/v1/data", e.is.sign("k1", claims(nil)), ""); code != 502 || !strings.Contains(body, "cannot be reached") {
 		t.Fatalf("unreachable: %d %s", code, body)
 	}

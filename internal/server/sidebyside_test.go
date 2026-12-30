@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"net/http"
+	"net/http/httptest"
 	"path"
 	"path/filepath"
 	"strings"
@@ -78,6 +80,18 @@ func TestTheTestsRunSideBySide(t *testing.T) {
 					for _, l := range x.Lhs {
 						changed(l)
 					}
+				case *ast.ExprStmt:
+					call, _ := x.X.(*ast.CallExpr)
+					if call == nil {
+						return true
+					}
+					end, _ := call.Fun.(*ast.SelectorExpr)
+					if end == nil || end.Sel.Name != "Close" {
+						return true
+					}
+					if on, _ := end.X.(*ast.SelectorExpr); on != nil && on.Sel.Name == "srv" {
+						t.Errorf("%s: a test goes on after it ends a server, whose port another test can get: use outage", fset.Position(x.Pos()))
+					}
 				case *ast.IncDecStmt:
 					changed(x.X)
 				case *ast.CallExpr:
@@ -110,5 +124,22 @@ func TestTheServerWaitsAsLongAsBefore(t *testing.T) {
 	want := waits{2 * time.Second, 3 * time.Minute, 3 * time.Second, 20, 150 * time.Second, 3 * time.Second, 90 * time.Second, 200 * time.Second}
 	if got := *(&Server{}).waiting(); got != want {
 		t.Errorf("%+v, want %+v", got, want)
+	}
+}
+
+func TestAServerThatEndsBreaksNoRequestOfAnotherTest(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !r.Close {
+			t.Error("the connection is kept, and httptest.Server.Close of any test can end it")
+		}
+	}))
+	defer srv.Close()
+	for _, c := range []*http.Client{http.DefaultClient, {Transport: toServer{srv.Listener.Addr().String()}}} {
+		resp, err := c.Get(srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
 	}
 }

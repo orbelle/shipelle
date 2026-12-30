@@ -155,7 +155,7 @@ func TestARefusedDeployNeverRepeatsAVariable(t *testing.T) {
 func TestARefusalIsLeftOutWhenTheSecretsCannotBeRead(t *testing.T) {
 	t.Parallel()
 	e, f, call := newSandboxAPI(t)
-	e.fv.srv.Close()
+	e.s.Vault.HTTP = outage()
 	f.refuse["POST sandboxes"], f.answer = 400, `{"error":{"code":"Unproven"},"errors":{"Unproven":""}}`
 	code, raw := call("POST", "/v1/apps/hello/stop", "")
 	if code != 502 || !strings.Contains(raw, "400 Bad Request"+leftOut) || strings.Contains(raw+e.logs.String(), "Unproven") {

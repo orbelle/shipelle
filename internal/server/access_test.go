@@ -244,7 +244,7 @@ func TestDeployPrivateFailsClosed(t *testing.T) {
 	g := newFakeGraph(t)
 	e2, az2 := newDeployAPI(t, "shipelle", withEntra(g))
 	e2.fv.secrets[DefaultEntraSecret] = "entra-secret"
-	g.srv.Close()
+	e2.s.Entra.Graph.HTTP = outage()
 	if code, body := e2.call(t, "POST", "/v1/apps/hello/deploy", e2.is.sign("k1", claims(nil)), deployBody(privateTOML, "v1")); code != 502 {
 		t.Fatalf("graph down: %d %s", code, body)
 	}

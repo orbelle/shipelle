@@ -119,7 +119,7 @@ func TestWhatAzureMakesAfterTheDeployFailedIsRemoved(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			listedAtBothTimes(t, func(t *testing.T, listEnd bool) {
 				h := holding(t, kind, listEnd)
-				code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", 1))
+				code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", shortTimeout))
 				if code != 502 || !strings.Contains(raw, want) || !strings.Contains(raw, "sandbox hello--d0 stays") || !strings.Contains(raw, "removes what still comes of that") {
 					t.Errorf("%d %s", code, raw)
 				}
@@ -156,7 +156,7 @@ func TestALateDiskImageThatStaysIsLogged(t *testing.T) {
 	t.Parallel()
 	h := holding(t, "diskimages", true)
 	h.f.refuse["DELETE diskimages"] = 500
-	if code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", 1)); code != 502 {
+	if code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", shortTimeout)); code != 502 {
 		t.Fatalf("%d %s", code, raw)
 	}
 	h.release()
@@ -189,7 +189,7 @@ func TestADeployThatFailedWhileItWaitedForItsTurnMakesNoSandbox(t *testing.T) {
 	t.Parallel()
 	h := holding(t, "", false, limited(SandboxLimits{Count: 5}))
 	h.s.Sandboxes.Creating.Lock()
-	code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", 1))
+	code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", shortTimeout))
 	h.s.Sandboxes.Creating.Unlock()
 	if code != 502 {
 		t.Errorf("%d %s", code, raw)
