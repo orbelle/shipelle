@@ -243,7 +243,11 @@ func (s *Server) addCert(ctx context.Context, caller Caller, app, domain string)
 	if cert != nil && cert.Tags["ManagedBy"] != DeployedBy {
 		return certResult{}, &certRefusal{http.StatusConflict, "the environment has a certificate " + managedCertName(domain) + " that shipelle did not make, so shipelle does not change it"}
 	}
-	if !onApp || !cert.madeFor(app) {
+	if cert != nil && !cert.madeFor(app) {
+		owner := cert.Tags["App"]
+		return certResult{}, &certRefusal{http.StatusConflict, domain + " has a certificate that shipelle made for app " + owner + ": run shipelle certs remove " + domain + " -a " + owner + " first"}
+	}
+	if !onApp || cert == nil {
 		var env struct {
 			Location   string `json:"location"`
 			Properties struct {
@@ -365,7 +369,10 @@ func (s *Server) undoCert(ctx context.Context, caller Caller, app, domain, certP
 	var a certApp
 	err := s.ARM.Get(ctx, appPath(app), appsAPI, &a)
 	if err == nil {
-		_, err = s.patchDomains(ctx, app, withoutHost(domain, a.domains()))
+		var done bool
+		if done, err = s.patchDomains(ctx, app, withoutHost(domain, a.domains())); err == nil && !done {
+			err = errors.New("Azure has not finished taking the domain off app " + app)
+		}
 	}
 	if err == nil {
 		err = s.dropManagedCert(ctx, certPath)
@@ -385,12 +392,12 @@ func (s *Server) removeCert(ctx context.Context, caller Caller, app, domain stri
 	var a certApp
 	gone := s.ARM.Get(ctx, appPath(app), appsAPI, &a)
 	environment := a.environmentPath()
-	if errors.Is(gone, arm.ErrNotFound) && s.Self != "" {
-		var self certApp
-		if err := s.ARM.Get(ctx, appPath(s.Self), appsAPI, &self); err != nil {
-			return certResult{}, err
+	if errors.Is(gone, arm.ErrNotFound) {
+		name, err := s.environmentName(ctx)
+		if err != nil {
+			return certResult{}, fmt.Errorf("app %s is gone, and its environment is not known: %v", app, err)
 		}
-		environment = self.environmentPath()
+		environment = environmentPath(name)
 	} else if gone != nil {
 		return certResult{}, gone
 	}
@@ -455,7 +462,7 @@ func (s *Server) dropAppCerts(ctx context.Context, app string, existing deployed
 			}
 		}
 		if err != nil {
-			problems = append(problems, "its certificate for "+d.Name+" is not removed ("+err.Error()+"), which shipelle certs remove "+d.Name+" -a "+app+" does")
+			problems = append(problems, "its certificate for "+d.Name+" is not removed ("+err.Error()+"): run shipelle certs remove "+d.Name+" -a "+app)
 		}
 	}
 	return problems

@@ -333,3 +333,79 @@ func TestDestroyRemovesTheCertificateAndCallbackOfItsDomain(t *testing.T) {
 		t.Fatalf("left: %v %s", uris, az.ARM[ownCertPath(ownDomain)])
 	}
 }
+
+func TestCertsAddKeepsTheCertificateWhileTheDomainIsStillOnTheApp(t *testing.T) {
+	withFastOps(t)
+	patch := "PATCH " + appsPath + "hello"
+	for name, hold := range map[string]func(*azfake.Server){
+		"busy":        func(az *azfake.Server) { az.Busy = map[string]bool{patch: true} },
+		"in progress": func(az *azfake.Server) { az.Async = map[string]string{patch: "InProgress"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, az, _ := newCertAPI(t, "public", `[{"name":"`+ownDomain+`","bindingType":"Disabled"}]`)
+			az.ARM[ownCertPath(ownDomain)] = strings.Replace(ownCertJSON, "Succeeded", "Failed", 1)
+			hold(az)
+			code, _, body := e.cert(t, "POST", ownDomain)
+			if code != http.StatusBadGateway || !strings.Contains(body, "not finished taking the domain off") || !strings.Contains(body, "run the command again") {
+				t.Fatalf("add: %d %s", code, body)
+			}
+			if az.ARM[ownCertPath(ownDomain)] == "" || strings.Contains(e.logs.String(), `"step":"undone"`) {
+				t.Fatalf("the certificate is gone or called undone:\n%s", e.logs.String())
+			}
+			az.Busy, az.Async = nil, nil
+			az.ARM[appsPath+"hello"] = certAppJSON("public", `[{"name":"`+ownDomain+`","bindingType":"Disabled"}]`)
+			if code, _, body := e.cert(t, "POST", ownDomain); code != http.StatusBadGateway || !strings.Contains(body, "is taken off app hello again") {
+				t.Fatalf("add again: %d %s", code, body)
+			}
+			if boundOn(t, az) != "" || az.ARM[ownCertPath(ownDomain)] != "" {
+				t.Fatalf("left: %s %s", boundOn(t, az), az.ARM[ownCertPath(ownDomain)])
+			}
+		})
+	}
+}
+
+func TestCertsAddLeavesTheCertificateOfAnotherApp(t *testing.T) {
+	for _, state := range []string{"Succeeded", "Failed"} {
+		for _, domains := range []string{"[]", `[{"name":"` + ownDomain + `","bindingType":"Disabled"}]`} {
+			e, az, _ := newCertAPI(t, "public", domains)
+			theirs := strings.NewReplacer(`"App":"hello"`, `"App":"web"`, "Succeeded", state).Replace(ownCertJSON)
+			az.ARM[ownCertPath(ownDomain)] = theirs
+			code, _, body := e.cert(t, "POST", ownDomain)
+			if code != http.StatusConflict || !strings.Contains(body, "shipelle certs remove "+ownDomain+" -a web") {
+				t.Fatalf("add: %d %s", code, body)
+			}
+			if got := changes(az); len(got) != 0 || az.ARM[ownCertPath(ownDomain)] != theirs {
+				t.Fatalf("changed the certificate of web: %v", got)
+			}
+		}
+	}
+}
+
+func TestCertsRemoveOfAGoneAppNeedsTheEnvironment(t *testing.T) {
+	e, az := newDeployAPI(t, "")
+	code, _, body := e.cert(t, "DELETE", ownDomain)
+	if code != http.StatusBadGateway || !strings.Contains(body, "CONTAINER_APP_NAME") {
+		t.Fatalf("remove: %d %s", code, body)
+	}
+	for _, r := range az.Requests {
+		if strings.Contains(r.Path, "managedEnvironments//") {
+			t.Fatalf("asked for %s", r.Path)
+		}
+	}
+}
+
+func TestDestroyThatLeavesACertificateNamesTheCommandThatRemovesIt(t *testing.T) {
+	fastProvisioning(t)
+	e, az, _ := newCertAPI(t, "public", "["+ownBound()+"]")
+	az.ARM[ownCertPath(ownDomain)] = ownCertJSON
+	remove := "DELETE " + ownCertPath(ownDomain)
+	az.Fail[remove] = 400
+	code, body := e.call(t, "DELETE", "/v1/apps/hello", e.is.sign("k1", claims(nil)), `{"confirm":"hello"}`)
+	if code != http.StatusBadGateway || !strings.Contains(body, "run shipelle certs remove "+ownDomain+" -a hello") || strings.Contains(body, "shipelle destroy") {
+		t.Fatalf("destroy: %d %s", code, body)
+	}
+	delete(az.Fail, remove)
+	if code, res, body := e.cert(t, "DELETE", ownDomain); code != 200 || res.State != certRemoved || az.ARM[ownCertPath(ownDomain)] != "" {
+		t.Fatalf("the named command: %d %s", code, body)
+	}
+}

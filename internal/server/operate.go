@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -270,10 +271,15 @@ func (e *confirmError) Error() string {
 type partialDestroyError struct {
 	app      string
 	problems []string
+	certs    []string
 }
 
 func (e *partialDestroyError) Error() string {
-	return "the app " + e.app + " is destroyed, but " + strings.Join(e.problems, "; and ") + ": run shipelle destroy " + e.app + " --confirm " + e.app + " again"
+	parts := slices.Clone(e.certs)
+	if len(e.problems) > 0 {
+		parts = append(parts, strings.Join(e.problems, "; and ")+": run shipelle destroy "+e.app+" --confirm "+e.app+" again")
+	}
+	return "the app " + e.app + " is destroyed, but " + strings.Join(parts, "; and ")
 }
 
 func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm string, beforeVolumes func()) (destroyResult, error) {
@@ -320,7 +326,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	}
 	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes)
 	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols}
-	problems := certProblems
+	var problems []string
 	for _, p := range certProblems {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "certificate removal", "error", p)
 	}
@@ -348,8 +354,8 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 			problems = append(problems, "its volumes are not all removed ("+verr.Error()+")")
 		}
 	}
-	if len(problems) > 0 {
-		return res, &partialDestroyError{app: app, problems: problems}
+	if len(problems)+len(certProblems) > 0 {
+		return res, &partialDestroyError{app: app, problems: problems, certs: certProblems}
 	}
 	return res, nil
 }
