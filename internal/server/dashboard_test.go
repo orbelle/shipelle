@@ -246,7 +246,7 @@ func newDashboard(t *testing.T, mods ...func(*Server)) *dashEnv {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	bcfg := cfg
-	bcfg.BackendAddr, bcfg.RefreshGap = "127.0.0.1:0", 20*time.Millisecond
+	bcfg.BackendAddr, bcfg.RefreshGap, bcfg.CollectEvery = "127.0.0.1:0", 20*time.Millisecond, time.Hour
 	store := &dashback.Memory{}
 	backend, err := s.StartBackend(ctx, bcfg, store)
 	if err != nil {

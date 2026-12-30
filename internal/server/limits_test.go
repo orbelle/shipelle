@@ -324,7 +324,7 @@ func TestTheDashboardIsClosedToALimitedPerson(t *testing.T) {
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	e.server.People = people(t, "dev@example.com=deployer:web")
-	azure := len(e.az.Requests)
+	azure := len(e.az.Seen())
 	calls := []routeCall{{"GET /", ""}, {"GET /apps/web", ""}, {"GET /apps/api", ""}, {"GET /apps/web/logs", ""}, {"GET /apps/web/load", ""}, {"GET /settings", ""}, {"GET /events", ""}, {"GET /install", ""}, {"POST /refresh", ""}, {"POST /settings/user", "agents=deny"}, {"POST /settings/company", ""}, {"POST /settings/global-access", "default=operator"}, {"POST /apps/web/secrets-access", "mark=operator"}}
 	for _, action := range []string{"scale", "restart", "stop", "start", "destroy"} {
 		calls = append(calls, routeCall{"POST /apps/web/" + action, "confirm=web&min=1&max=2"})
@@ -341,7 +341,7 @@ func TestTheDashboardIsClosedToALimitedPerson(t *testing.T) {
 			t.Errorf("%s: %d %s", call.path, r.code, r.body)
 		}
 	}
-	if len(e.az.Requests) != azure {
+	if len(e.az.Seen()) != azure {
 		t.Error("a refused page asked Azure")
 	}
 	act := DashActions{S: e.server}

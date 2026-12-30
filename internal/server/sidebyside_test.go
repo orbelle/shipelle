@@ -143,3 +143,10 @@ func TestAServerThatEndsBreaksNoRequestOfAnotherTest(t *testing.T) {
 		resp.Body.Close()
 	}
 }
+
+func TestTheDashboardOfATestCollectsOnlyWhenTheTestAsks(t *testing.T) {
+	t.Parallel()
+	if every := newDashboard(t).backend.Collector.Every; every < time.Hour {
+		t.Errorf("the dashboard asks the fake Azure every %s, beside a test that reads or changes it", every)
+	}
+}

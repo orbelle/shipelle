@@ -55,10 +55,13 @@ func connectPostgres(t *testing.T) string {
 		if err != nil {
 			t.Fatalf("Postgres container: %v", err)
 		}
-		connectPG = c
 		if err := prepareConnectPostgres(c.Addr); err != nil {
+			if c.Finish(0) != 0 {
+				t.Error("the Postgres container is left")
+			}
 			t.Fatalf("Postgres container: %v", err)
 		}
+		connectPG = c
 	}
 	return connectPG.Addr
 }
