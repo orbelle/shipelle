@@ -51,6 +51,7 @@ type App struct {
 	Provisioning  string
 	RevisionState string
 	Sandbox       bool
+	Outside       bool
 }
 
 type Revision struct {

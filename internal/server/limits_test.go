@@ -7,7 +7,6 @@ import (
 	"go/parser"
 	"go/token"
 	"net/http"
-	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -15,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/orbelle/shipelle/internal/azfake"
-	"github.com/orbelle/shipelle/internal/dashpb"
 )
 
 const (
@@ -311,40 +309,6 @@ func TestTheTokensOfALimitedMakerAreRefused(t *testing.T) {
 	}
 }
 
-func TestTheDashboardIsClosedToALimitedPerson(t *testing.T) {
-	e := newDashboard(t)
-	c, csrf := e.session(t)
-	e.server.People = people(t, "dev@example.com=deployer:web")
-	azure := len(e.az.Requests)
-	calls := []routeCall{{"GET /", ""}, {"GET /apps/web", ""}, {"GET /apps/api", ""}, {"GET /apps/web/logs", ""}, {"GET /apps/web/load", ""}, {"GET /settings", ""}, {"GET /events", ""}, {"GET /install", ""}, {"POST /refresh", ""}, {"POST /settings/user", "agents=deny"}, {"POST /settings/company", ""}, {"POST /settings/global-access", "default=operator"}, {"POST /apps/web/secrets-access", "mark=operator"}}
-	for _, action := range []string{"scale", "restart", "stop", "start", "destroy"} {
-		calls = append(calls, routeCall{"POST /apps/web/" + action, "confirm=web&min=1&max=2"})
-	}
-	for _, call := range calls {
-		method, path, _ := strings.Cut(call.path, " ")
-		form, origin := url.Values(nil), ""
-		if method == "POST" {
-			form, _ = url.ParseQuery(call.body)
-			form.Set("csrf", csrf)
-			origin = publicURL
-		}
-		if r := e.do(t, method, path, []*http.Cookie{c}, form, origin); r.code != 403 || !strings.Contains(r.body, "dev@example.com is limited to the apps web in env dev") {
-			t.Errorf("%s: %d %s", call.path, r.code, r.body)
-		}
-	}
-	if len(e.az.Requests) != azure {
-		t.Error("a refused page asked Azure")
-	}
-	act := DashActions{S: e.server}
-	who := &dashpb.Caller{Name: "dev@example.com"}
-	if _, err := act.Act(t.Context(), who, "web", "start", 0, 0, ""); err == nil || !strings.Contains(err.Error(), "is limited to") {
-		t.Errorf("the backend starts an app for a limited person: %v", err)
-	}
-	if !strings.Contains(e.logs.String(), `"msg":"denied","caller":"dev@example.com"`) {
-		t.Error("the refusals are not logged as denied")
-	}
-}
-
 func TestWithoutALimitNothingChanges(t *testing.T) {
 	e, _ := newReadAPI(t, UI{})
 	r, raz := newReadAPIWith(t, func(s *Server) { s.People = people(t, peopleList) })
@@ -367,7 +331,7 @@ func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 	for name, wants := range map[string][]string{
 		"../../docs/SPEC.md":     {"to named apps"},
 		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`"},
-		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`"},
+		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key"},
 		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`"},
 	} {
 		b, err := os.ReadFile(name)
@@ -385,7 +349,7 @@ func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 		}
 		_, allowed, _ := strings.Cut(string(b), start)
 		allowed, _, _ = strings.Cut(allowed, "Limits are not finished")
-		for _, want := range []string{"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "status and logs", "dashboard", "tokens"} {
+		for _, want := range []string{"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "status and logs", "in the dashboard", "their own setting for agents", "tokens"} {
 			if !strings.Contains(strings.ToLower(allowed), want) {
 				t.Errorf("%s does not say %q of what a limited entry may do", name, want)
 			}

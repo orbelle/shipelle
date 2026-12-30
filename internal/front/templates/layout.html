@@ -61,6 +61,6 @@
     </form>{{end}}</td>
   </tr>{{else}}<tr><td colspan="2" class="muted">No secrets.</td></tr>{{end}}</tbody>
 </table>
-<p class="muted">A key left Inherited follows the default above; an operator-only key is never read or exported by an agent (a CLI run that declares itself); a person reads it as before.{{if .ReadOnly}} Shown read-only to the agent key, which never sees a value.{{end}}{{with .UpdatedBy}} Last changed by {{.}}{{end}}{{with .Updated}} at {{.}}{{end}}</p>{{end}}
+<p class="muted">A key left Inherited follows the default above; an operator-only key is never read or exported by an agent (a CLI run that declares itself); a person reads it as before.{{if .Agent}} Shown read-only to the agent key, which never sees a value.{{end}}{{with .UpdatedBy}} Last changed by {{.}}{{end}}{{with .Updated}} at {{.}}{{end}}</p>{{end}}
 
 {{define "site_footer"}}<footer data-testid="site-footer"><span data-testid="build-version">{{footer}}</span></footer>{{end}}

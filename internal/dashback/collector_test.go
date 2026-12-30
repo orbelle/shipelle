@@ -326,6 +326,17 @@ type fakeActions struct {
 	acts atomic.Int32
 }
 
+func (f *fakeActions) MayRead(c *dashpb.Caller, app string) error {
+	if c.GetName() == "" {
+		return errNoApps
+	}
+	return nil
+}
+
+func (f *fakeActions) Shown(c *dashpb.Caller, snap *dashpb.Snapshot) (*dashpb.Snapshot, error) {
+	return snap, f.MayRead(c, "")
+}
+
 func (f *fakeActions) Act(_ context.Context, _ *dashpb.Caller, app, action string, _, _ int, _ string) (string, error) {
 	f.acts.Add(1)
 	return action, nil
@@ -375,15 +386,22 @@ func TestGRPCService(t *testing.T) {
 	if err != nil || fmt.Sprint(got.Changed) != "[api web]" {
 		t.Fatalf("watch: %v %+v", err, got)
 	}
-	snap, err := cl.ListApps(ctx, &dashpb.ListAppsRequest{})
+	who := &dashpb.Caller{Name: "dev@example.com"}
+	if _, err := cl.ListApps(ctx, &dashpb.ListAppsRequest{}); err == nil {
+		t.Fatal("the actions were not asked about the list")
+	}
+	if _, err := cl.GetApp(ctx, &dashpb.GetAppRequest{Name: "web"}); err == nil {
+		t.Fatal("the actions were not asked about an app")
+	}
+	snap, err := cl.ListApps(ctx, &dashpb.ListAppsRequest{Caller: who})
 	if err != nil || len(snap.Apps) != 2 {
 		t.Fatalf("list: %v %+v", err, snap)
 	}
-	d, err := cl.GetApp(ctx, &dashpb.GetAppRequest{Name: "web"})
+	d, err := cl.GetApp(ctx, &dashpb.GetAppRequest{Name: "web", Caller: who})
 	if err != nil || d.GetApp().GetName() != "web" || d.CollectedUnixMs == 0 {
 		t.Fatalf("get: %v %+v", err, d)
 	}
-	if _, err := cl.GetApp(ctx, &dashpb.GetAppRequest{Name: "nope"}); err == nil {
+	if _, err := cl.GetApp(ctx, &dashpb.GetAppRequest{Name: "nope", Caller: who}); err == nil {
 		t.Fatal("an unknown app was found")
 	}
 	logs, err := cl.AppLogs(ctx, &dashpb.AppLogsRequest{Name: "web", Since: "1h"})

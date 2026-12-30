@@ -53,6 +53,10 @@ func (f *Front) appLoad(w http.ResponseWriter, r *http.Request, sess Session) {
 	data := loadPage{Name: app}
 	l, err := f.Backend.AppLoad(r.Context(), &dashpb.AppLoadRequest{Name: app, Caller: callerOf(sess)})
 	if err != nil {
+		if code, msg := grpcHTTP(err); code == http.StatusForbidden {
+			f.failPage(w, code, msg, &sess)
+			return
+		}
 		data.Missing = true
 	} else {
 		data.Facts = loadFacts(l)

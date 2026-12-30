@@ -35,6 +35,7 @@ type accessView struct {
 	Updated   string
 	Error     string
 	ReadOnly  bool
+	Agent     bool
 }
 
 type settingsPage struct {
@@ -65,7 +66,8 @@ func (f *Front) accessOf(r *http.Request, sess Session, scope, action string) *a
 		return &accessView{CSRF: sess.CSRF, Scope: scope, Action: action, Error: "Could not read the secret access: " + msg}
 	}
 	v := toAccessView(sess.CSRF, action, a)
-	v.ReadOnly = sess.Agent
+	v.Agent = sess.Agent
+	v.ReadOnly = sess.Agent || f.limitOf(sess) != nil
 	return v
 }
 

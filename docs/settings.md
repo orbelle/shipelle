@@ -147,12 +147,13 @@ App names after the level, behind a colon and joined with `+`, limit a person or
 | May use | `shipelle env`, which also shows the limit, `shipelle check login`, `shipelle settings`, and `GET /v1/me`, which also shows the limit |
 | Sees in `shipelle apps` | Every app and sandbox. Of those outside the limit only the name, the type, the size, the state and the tags. A sandbox that shipelle did not deploy has its id, group and region in place of a name |
 | Reads | The status and logs of the apps inside the limit |
-| Is refused | Everything else, also for the apps inside: every change, secrets, databases, buckets, services, the registry sign-in and the dashboard. The app tokens that it made are refused too |
+| Sees in the dashboard | The same list, where an app outside has no link. The page, the load and the logs of the apps inside, with the names of their secrets. The settings, with the names of the global secrets, and as a deployer changes their own setting for agents. The install page |
+| Is refused | Everything else, also for the apps inside: every change by command or in the dashboard, which shows no button for it, secrets in the CLI, databases, buckets, services and the registry sign-in. The app tokens that it made are refused too |
 
 - A refusal is a 403 that names the limit and what the call was about, whether or not that app exists. The server reads nothing of the app before it refuses, and logs `denied`.
 - A name matches one whole app name: `web` does not match `web-admin`, and there are no patterns. Case and spaces around a name do not count. The app need not exist yet, and the server does not say when it does not.
 - The server does not start, and ends with code 2 and one line that names the setting and the entry, for an empty name, something that is not an app name, a reserved name such as `global`, the server's own app, a name given twice, a limited `admin`, or more names than the limit holds, which is at most 100. Azure then keeps the old revision with the old list, so look at the server's log after a change, and let the limited person run `shipelle env`.
-- The dashboard's agent key is on no list, so a limit does not reach it: its holder reads the pages and logs of every app.
+- The dashboard's agent key is on no list, so a limit does not reach it: its holder reads the page, the load and the logs of every app. Do not give it to a limited person or agent.
 - A version of the server from before limits does not start with a limited entry. Before you go back to one, take the whole entry off the list: without its limit it would reach every app.
 
 ### Agents that sign in

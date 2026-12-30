@@ -91,14 +91,16 @@ type sandboxPage struct {
 	Rows  []sandboxRow
 	Stop  bool
 	Start bool
+
+	Limited bool
 }
 
 func (f *Front) sandboxView(w http.ResponseWriter, r *http.Request, sess Session, app string) bool {
-	snap, err := f.Backend.ListApps(r.Context(), &dashpb.ListAppsRequest{})
+	snap, err := f.Backend.ListApps(r.Context(), &dashpb.ListAppsRequest{Caller: callerOf(sess)})
 	if err != nil {
 		return false
 	}
-	data := sandboxPage{CSRF: sess.CSRF, App: app, Start: true}
+	data := sandboxPage{CSRF: sess.CSRF, App: app, Start: true, Limited: f.limitOf(sess) != nil}
 	if list := sandboxesOf(snap.GetSandboxes(), time.Now()); list != nil {
 		for _, b := range list.Rows {
 			if b.App != app {

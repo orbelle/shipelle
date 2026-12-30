@@ -12,7 +12,7 @@
     <dt>Size</dt><dd>{{.Size}}</dd>
     <dt>Age</dt><dd>{{or .Age "unknown"}}</dd>
   </dl>{{end}}
-  <div class="actions">
+  {{if not .Limited}}<div class="actions">
     {{if .Stop}}<form method="post" action="/apps/{{.App}}/stop" data-testid="stop">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <label><input type="checkbox" name="confirm" value="{{.App}}" required> confirm</label>
@@ -22,5 +22,5 @@
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button type="submit">Start</button>
     </form>{{end}}
-  </div>
+  </div>{{end}}
 </section>{{end}}

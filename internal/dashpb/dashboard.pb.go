@@ -803,6 +803,7 @@ func (x *Sandboxes) GetPending() bool {
 
 type ListAppsRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
+	Caller        *Caller                `protobuf:"bytes,1,opt,name=caller,proto3" json:"caller,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -836,9 +837,17 @@ func (*ListAppsRequest) Descriptor() ([]byte, []int) {
 	return file_shipelle_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{9}
 }
 
+func (x *ListAppsRequest) GetCaller() *Caller {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
+}
+
 type GetAppRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Caller        *Caller                `protobuf:"bytes,2,opt,name=caller,proto3" json:"caller,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -877,6 +886,13 @@ func (x *GetAppRequest) GetName() string {
 		return x.Name
 	}
 	return ""
+}
+
+func (x *GetAppRequest) GetCaller() *Caller {
+	if x != nil {
+		return x.Caller
+	}
+	return nil
 }
 
 type Caller struct {
@@ -2206,10 +2222,12 @@ const file_shipelle_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\tSandboxes\x122\n" +
 	"\x04list\x18\x01 \x03(\v2\x1e.shipelle.dashboard.v1.SandboxR\x04list\x12A\n" +
 	"\x06unread\x18\x02 \x03(\v2).shipelle.dashboard.v1.UnreadSandboxGroupR\x06unread\x12\x18\n" +
-	"\apending\x18\x03 \x01(\bR\apending\"\x11\n" +
-	"\x0fListAppsRequest\"#\n" +
+	"\apending\x18\x03 \x01(\bR\apending\"H\n" +
+	"\x0fListAppsRequest\x125\n" +
+	"\x06caller\x18\x01 \x01(\v2\x1d.shipelle.dashboard.v1.CallerR\x06caller\"Z\n" +
 	"\rGetAppRequest\x12\x12\n" +
-	"\x04name\x18\x01 \x01(\tR\x04name\".\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x125\n" +
+	"\x06caller\x18\x02 \x01(\v2\x1d.shipelle.dashboard.v1.CallerR\x06caller\".\n" +
 	"\x06Caller\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03oid\x18\x02 \x01(\tR\x03oid\"q\n" +
@@ -2386,6 +2404,8 @@ var file_shipelle_dashboard_v1_dashboard_proto_depIdxs = []int32{
 	6,
 	7,
 	11,
+	11,
+	11,
 	13,
 	11,
 	16,
@@ -2425,10 +2445,10 @@ var file_shipelle_dashboard_v1_dashboard_proto_depIdxs = []int32{
 	25,
 	29,
 	29,
-	38,
-	26,
-	26,
-	26,
+	40,
+	28,
+	28,
+	28,
 	0,
 }
 
