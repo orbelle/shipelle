@@ -112,7 +112,9 @@ App certificates
   Microsoft.App/managedEnvironments/managedCertificates/read
   Microsoft.App/managedEnvironments/managedCertificates/write
   Microsoft.App/managedEnvironments/managedCertificates/delete
+```
 
+```
 Scheduled jobs
   Microsoft.App/jobs/read
   Microsoft.App/jobs/write
