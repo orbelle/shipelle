@@ -17,10 +17,11 @@ var errNoHealthyRevision = errors.New("no earlier healthy revision")
 type revisionRow struct {
 	Name       string `json:"name"`
 	Properties struct {
-		CreatedTime arm.Time          `json:"createdTime"`
-		Active      bool              `json:"active"`
-		HealthState string            `json:"healthState"`
-		Template    containerTemplate `json:"template"`
+		CreatedTime  arm.Time          `json:"createdTime"`
+		Active       bool              `json:"active"`
+		HealthState  string            `json:"healthState"`
+		RunningState string            `json:"runningState"`
+		Template     containerTemplate `json:"template"`
 	} `json:"properties"`
 }
 
@@ -56,8 +57,7 @@ func lastHealthy(revs []revisionRow, failed string) (revisionRow, bool) {
 	return picks[0], true
 }
 
-func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackResult, error) {
-	var out rollbackResult
+func (s *Server) revisions(ctx context.Context, app string) ([]revisionRow, error) {
 	var revs []revisionRow
 	err := s.ARM.List(ctx, appPath(app)+"/revisions", appsAPI, func(raw json.RawMessage) error {
 		var r revisionRow
@@ -67,6 +67,12 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 		revs = append(revs, r)
 		return nil
 	})
+	return revs, err
+}
+
+func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackResult, error) {
+	var out rollbackResult
+	revs, err := s.revisions(ctx, app)
 	if err != nil {
 		return out, err
 	}
@@ -136,6 +142,9 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller)
 		return
 	}
 	res, err := s.rollbackApp(r.Context(), app, body.Failed)
+	if err == nil || errors.Is(err, errNoHealthyRevision) {
+		s.endRelease(r.Context(), app, body.Failed, releaseFailed)
+	}
 	if errors.Is(err, errNoHealthyRevision) {
 		s.audit("app.rollback", caller, app, "failed", body.Failed, "serving", "")
 		fail(w, http.StatusConflict, "app "+app+" has no revision older than "+body.Failed+" that is healthy, so there is nothing to roll back to")

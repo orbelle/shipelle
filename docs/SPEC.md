@@ -91,13 +91,15 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 ## Apps
 
 - shipelle deploy creates or updates the app, waits for the new revision to be healthy, and otherwise puts the last healthy revision back and says so.
-- An app has secrets, databases, Redis, volumes, object storage, extra internal ports, a release command and scaling, each through the CLI, with no infrastructure change.
+- An app has secrets, databases, Redis, volumes, object storage, extra internal ports, a release command and scaling, also by the requests that one replica takes at once, each through the CLI, with no infrastructure change.
 - shipelle images prune removes old images of an app from the registry. It keeps the newest, as many as asked, every image that an app of the environment runs and every image named to be kept, and with --dry-run it only shows what it would remove. The server removes them; the sign-in that pushes images cannot delete.
+- The page of an app that runs as a container app shows its load of the last hour to everyone who may read: requests, errors, response time, CPU, memory and replicas, as Azure measures them. When Azure does not give them, the rest of the page is shown and says that the metrics are missing.
 - An app may run as an identity the operator has allowed by name.
 - When the operator names the environment's Azure sandbox groups, shipelle apps and the dashboard show their sandboxes. One list has every app, with its type, container or sandbox. Sandboxes that shipelle did not deploy are in a table of their own. A group that cannot be read is named with the reason. Shipelle changes no sandbox that it did not deploy.
 - An app is a container app, or an Azure sandbox when its deploy/app.toml has the type sandbox. One image and one file serve both.
 - A sandbox takes from the file its image, size, vars, secrets and tags. A setting that only a container app has is refused by name, and nothing is changed.
 - shipelle deploy runs a sandbox from the image's digest in the first sandbox group that the operator names, and ends well only when Azure says that the sandbox is running. The old sandbox is removed after that. A new one that does not come up is removed, and the old one stays.
+- A deploy of a sandbox goes on only with a revision of its own app. The revision of any other app is refused, and the answer does not say whether it exists or whose it is.
 - The operator can limit the number of sandboxes in that group, and the cpu and memory of one. shipelle deploy refuses a sandbox above a limit and names the setting. An app that already runs as a sandbox can be deployed again when the number is reached.
 - Running is Azure's word for the sandbox, not for the program in it: a program that has ended leaves the sandbox running.
 - A sandbox is never suspended or deleted by Azure's idle rules, unless the file asks for a suspend after a time. Its memory is then kept, and its program goes on from there when it is started again.
@@ -108,7 +110,8 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - scale, restart and every other command for something that a sandbox does not have are refused with the reason, and nothing is changed.
 - shipelle certs add gives an app a domain of its own, as fly certs does. The environment makes and renews its certificate, and the domain stays when the app is deployed again. While the DNS records are missing, the command prints them and changes nothing: shipelle makes no DNS record. On a private app, sign-in works at that domain.
 - shipelle certs remove takes the domain off again, with the certificate that shipelle made and the sign-in address, and nothing else. shipelle destroy does the same for the domains of the app.
-- An app may have a list of its releases, a return to an earlier one, scheduled jobs, and scaling by requests. These are in fly.io and not yet in Shipelle.
+- shipelle releases lists the releases of an app, newest first, as fly releases does: the version, the image and its digest, when, who deployed it and the state, and which one serves. A deploy that was rolled back is shown as failed. The server records each deploy as it makes it, for a container app and a sandbox alike, and keeps the newest.
+- An app may have a return to an earlier release and scheduled jobs. These are in fly.io and not yet in Shipelle.
 
 ## Access
 

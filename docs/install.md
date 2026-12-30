@@ -26,7 +26,7 @@ The installer needs rights that the server never gets: create the resources belo
 
 ## 2. Azure resources
 
-Register these resource providers first: `Microsoft.App`, `Microsoft.ContainerRegistry`, `Microsoft.KeyVault`, `Microsoft.ManagedIdentity`, `Microsoft.Network`, `Microsoft.OperationalInsights`, `Microsoft.Storage` and, for databases, `Microsoft.DBforPostgreSQL`. If an Azure Policy limits resource types, it must also allow the child type `Microsoft.App/managedEnvironments/certificates`.
+Register these resource providers first: `Microsoft.App`, `Microsoft.ContainerRegistry`, `Microsoft.Insights`, `Microsoft.KeyVault`, `Microsoft.ManagedIdentity`, `Microsoft.Network`, `Microsoft.OperationalInsights`, `Microsoft.Storage` and, for databases, `Microsoft.DBforPostgreSQL`. If an Azure Policy limits resource types, it must also allow the child type `Microsoft.App/managedEnvironments/certificates`.
 
 Everything goes in one resource group, because the server reaches no other.
 
@@ -85,7 +85,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 
 | Role | Scope | For |
 |---|---|---|
-| Reader | Resource group | Finding what is there |
+| Reader | Resource group | Finding what is there, and the load of an app on the dashboard |
 | Container Apps Contributor | Resource group | Creating and changing apps, exec, sign-in on private apps, address bindings |
 | Key Vault Secrets Officer | The Key Vault | Secrets, tokens and settings |
 | Log Analytics Reader | The workspace | `shipelle logs` |
@@ -378,6 +378,7 @@ To go back, release the tag of the version before, or, when your code updates th
 | `shipelle logs` says it cannot show what a sandbox printed | Azure does not document how to read it. Let the program write to a file as well, and read that with `shipelle exec <app> -- cat <file>` |
 | The deploy of a sandbox fails while its disk image is built | The first sandbox group does not carry the pull identity, or that identity lacks AcrPull on the registry |
 | The server logs `app.deploy.late` with an error | A deploy of a sandbox failed or the server stopped while Azure still worked on a request. The disk image or sandbox with the revision in the log may be left. The next deploy of the app that succeeds, or its destroy, removes it |
+| An app's page says that the metrics are missing | The log line `app.load` gives the reason: the server's identity lacks the role Reader on the resource group, the resource provider `Microsoft.Insights` is not registered, or Azure did not answer in time |
 | The dashboard is off | The log line `dashboard off` gives the reason, usually the client secret |
 
 ## 13. Behind a firewall

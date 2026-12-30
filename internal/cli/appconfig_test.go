@@ -130,6 +130,29 @@ func TestConfigCommandEnvOverride(t *testing.T) {
 	}
 }
 
+func TestConfigCommandConcurrency(t *testing.T) {
+	config := func(line string, args ...string) (int, string, string) {
+		dir := t.TempDir()
+		writeFile(t, filepath.Join(dir, appconfig.File), strings.Replace(appconfig.Starter("web", 8080, ""), "max = 1\n", "max = 4\n"+line, 1))
+		return runShipelle(append([]string{"config", "--dir", dir}, args...)...)
+	}
+	if code, out, errOut := config("concurrency = 50\n"); code != 0 || !strings.Contains(out, "requests  50 at once per replica\n") {
+		t.Fatalf("limit: %d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := config("concurrency = 50\n", "--json"); code != 0 || !strings.Contains(out, `"concurrency": 50`) {
+		t.Fatalf("limit as json: %d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := config(""); code != 0 || strings.Contains(out, "requests") {
+		t.Fatalf("no limit: %d %q %q", code, out, errOut)
+	}
+	for _, bad := range []string{"0", "-3"} {
+		code, out, errOut := config("concurrency = " + bad + "\n")
+		if code != 1 || out != "" || !strings.Contains(errOut, "/scale/concurrency") || !strings.Contains(errOut, "minimum: got "+bad+", want 1") {
+			t.Fatalf("limit %s: %d %q %q", bad, code, out, errOut)
+		}
+	}
+}
+
 func TestConfigCommandAccess(t *testing.T) {
 	for text, want := range map[string]string{
 		appconfig.Starter("web", 8080, "dev"): "access    private",

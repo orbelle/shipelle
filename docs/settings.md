@@ -112,7 +112,7 @@ The server's app is protected, so a change is staged and never rolled out by `sh
 | `agent-key` | The dashboard's agent key. Without it no key is admitted. |
 | `sign-in-<name>` | The credential of the agent `agent:<name>`: see [Agents that sign in](#agents-that-sign-in). The server reads it on each call, so a change counts at once. |
 
-The server writes other entries to the same vault for itself: `shipelletoken--<id>` holds the hash of an app's token, `shipellesetting--<...>` the agent settings and operator-only marks, `global--<name>` a global secret, and the secret named by `SHIPELLE_SERVER_ENTRA_SECRET` the Entra client secret. `shipelletoken`, `shipellesetting` and `global` are therefore not app names.
+The server writes other entries to the same vault for itself: `shipelletoken--<id>` holds the hash of an app's token, `shipellesetting--<...>` the agent settings, the operator-only marks and the list of each app's releases, `global--<name>` a global secret, and the secret named by `SHIPELLE_SERVER_ENTRA_SECRET` the Entra client secret. `shipelletoken`, `shipellesetting` and `global` are therefore not app names.
 
 ## Sign-in
 
@@ -153,8 +153,9 @@ An agent runs the CLI, or calls `/v1`, under its own name and level, with no bro
 
 ## The dashboard
 
-- A collector reads every app every `SHIPELLE_SERVER_COLLECT_EVERY`, and after each change the server makes. Pages are drawn from what it collected, never from Azure directly, except an app's logs. When a collect fails, the pages keep the last good data and say so.
+- A collector reads every app every `SHIPELLE_SERVER_COLLECT_EVERY`, and after each change the server makes. Pages are drawn from what it collected, never from Azure directly, except an app's logs and its load. When a collect fails, the pages keep the last good data and say so.
 - What it collects is kept in the database `SHIPELLE_SERVER_CACHE_DATABASE` on the env's Postgres, which the server creates itself. Without Postgres it is kept in memory and collected again after a restart. The log line `dashboard.cache` says which, `postgres` or `memory`, and `dashboard.collect` records each collect.
+- An app's page shows its load of the last hour, from the metrics that Azure Monitor keeps for the container app: requests, those answered with a 5xx status, response time, CPU and memory of a replica, and the most replicas that one revision had. When Azure does not give them within 5 seconds, the rest of the page is shown and says that the metrics are missing, and the server logs the reason as `app.load`. The page of an app that runs as a sandbox shows no load.
 - When the dashboard is off, `/` answers 404, the log line `dashboard off` gives the reason, and the CLI works as before.
 
 ### Sandboxes
@@ -182,7 +183,7 @@ With `SHIPELLE_SERVER_SANDBOX_GROUPS` set, `shipelle apps` and the Apps page lis
 
 ### The agent key
 
-An agent cannot sign in at a browser. With the agent key, a random value of 32 or more characters, it reads the dashboard: the Apps list, each app's page and logs with its Secrets table read-only, Settings and the install page. Every action is refused with 403 and every `/v1` route with 401 (403 without the header `X-Shipelle-Client`), and no page shows a secret's value. Anyone who holds the key is the agent, so use it where that is acceptable, and not in production.
+An agent cannot sign in at a browser. With the agent key, a random value of 32 or more characters, it reads the dashboard: the Apps list, each app's page, load and logs with its Secrets table read-only, Settings and the install page. Every action is refused with 403 and every `/v1` route with 401 (403 without the header `X-Shipelle-Client`), and no page shows a secret's value. Anyone who holds the key is the agent, so use it where that is acceptable, and not in production.
 
 - **Turn on:** `(umask 077 && openssl rand -hex 32 > <file>)`, then `shipelle secrets set <self> agent-key --stage < <file>`, then restart the server. The log line `dashboard agent key` says whether it is on, and why not.
 - **Use:** put `Authorization: Bearer <key>` in a file of mode 600 and name the file in `SHIPELLE_AGENT_HEADER_FILE`, so that the key is never on a command line.

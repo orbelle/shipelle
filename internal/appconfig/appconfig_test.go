@@ -164,6 +164,20 @@ func TestBadValuesRefused(t *testing.T) {
 	}
 }
 
+func TestScaleConcurrency(t *testing.T) {
+	limited := strings.Replace(valid, "max = 2", "max = 2\nconcurrency = 50", 1)
+	cfg, err := Parse(limited, "dev")
+	if err != nil || cfg.Scale.Concurrency != 50 || cfg.Scale.Max != 5 {
+		t.Fatalf("limit: %+v %v", cfg.Scale, err)
+	}
+	for _, bad := range []string{"0", "-1", "1.5"} {
+		_, err := Parse(strings.Replace(limited, "concurrency = 50", "concurrency = "+bad, 1), "dev")
+		if err == nil || !strings.Contains(err.Error(), "/scale/concurrency") {
+			t.Errorf("concurrency %s: %v", bad, err)
+		}
+	}
+}
+
 func TestStarterIsValid(t *testing.T) {
 	cfg, err := Parse(Starter("my-app", 3000, "dev"), "dev")
 	if err != nil {

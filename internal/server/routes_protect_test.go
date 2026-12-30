@@ -67,6 +67,7 @@ var routeRules = []routeRule{
 	{pattern: "POST /v1/data/{dataset}/detach", refuses: []routeCall{{"/v1/data/users/detach", `{"app":"theirs"}`}}},
 	{pattern: "GET /v1/apps/{app}", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/logs", leavesApp: reads},
+	{pattern: "GET /v1/apps/{app}/releases", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/secrets", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/secrets-export", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/secrets-access", leavesApp: reads},
@@ -125,6 +126,7 @@ var routeRules = []routeRule{
 	{pattern: "POST /refresh", leavesApp: "reads the apps again"},
 	{pattern: "GET /apps/{app}", leavesApp: reads},
 	{pattern: "GET /apps/{app}/logs", leavesApp: reads},
+	{pattern: "GET /apps/{app}/load", leavesApp: reads},
 	{pattern: "POST /apps/{app}/secrets-access", leavesApp: vaultOnly},
 	{pattern: "POST /apps/{app}/{action}", refuses: []routeCall{
 		{"/apps/theirs/scale", "min=0&max=1"},

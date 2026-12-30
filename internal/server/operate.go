@@ -322,6 +322,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		redisRevoked, kerr = s.revokeRedis(ctx, app)
 	}
 	s.dropScopeAccess(ctx, app)
+	s.dropReleases(ctx, app)
 	merr := s.dropAppScopeMap(ctx, app)
 	if beforeVolumes != nil {
 		beforeVolumes()

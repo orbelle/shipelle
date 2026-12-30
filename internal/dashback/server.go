@@ -17,6 +17,7 @@ import (
 type Actions interface {
 	Act(ctx context.Context, caller *dashpb.Caller, app, action string, min, max int, confirm string) (string, error)
 	Logs(ctx context.Context, caller *dashpb.Caller, app, since string) ([]*dashpb.LogLine, error)
+	Load(ctx context.Context, caller *dashpb.Caller, app string) (*dashpb.Load, error)
 }
 
 type Settings interface {
@@ -92,6 +93,13 @@ func (s *Server) AppLogs(ctx context.Context, r *dashpb.AppLogsRequest) (*dashpb
 		return nil, err
 	}
 	return &dashpb.Logs{Lines: lines}, nil
+}
+
+func (s *Server) AppLoad(ctx context.Context, r *dashpb.AppLoadRequest) (*dashpb.Load, error) {
+	if s.A == nil {
+		return nil, status.Error(codes.Unavailable, "the load is not available")
+	}
+	return s.A.Load(ctx, r.GetCaller(), r.GetName())
 }
 
 func (s *Server) Act(ctx context.Context, r *dashpb.ActRequest) (*dashpb.ActReply, error) {
