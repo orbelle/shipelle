@@ -64,7 +64,7 @@ func (s *Server) maySecretsOf(caller Caller, scope string) error {
 	case caller.TokenID != "":
 		return &AuthError{Status: http.StatusForbidden, Reason: "an app token may not use the secrets of " + scope + ", the shipelle server's own app: only a signed-in admin may"}
 	case strings.HasPrefix(caller.Name, AgentPrefix):
-		return s.allow(caller.Name, Admin)
+		return s.allow(caller.Name, Admin, target{about: aboutEnv})
 	case len(s.Admins) == 0:
 		return &AuthError{Status: http.StatusForbidden, Reason: "the secrets of " + scope + " are the shipelle server's own, for its admins only: " + noAdmin}
 	case !s.IsAdmin(caller.Name):

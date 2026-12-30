@@ -63,6 +63,19 @@ func TestEnvJSON(t *testing.T) {
 	}
 }
 
+func TestEnvShowsTheLimit(t *testing.T) {
+	f := newFakeReadServer(t)
+	f.env = strings.TrimSuffix(f.env, "}") + `,"apps":["orders-api","web"]}`
+	if code, out, errOut := runEnv(f.deps()); code != 0 || !strings.HasSuffix(out, "limited to      orders-api, web\n") {
+		t.Errorf("code %d, output %q, stderr %q", code, out, errOut)
+	}
+	code, out, _ := runEnv(f.deps(), "--json")
+	var v struct{ Apps []string }
+	if code != 0 || json.Unmarshal([]byte(out), &v) != nil || strings.Join(v.Apps, ",") != "orders-api,web" {
+		t.Errorf("code %d, output %q", code, out)
+	}
+}
+
 func TestEnvRefusesOtherEnv(t *testing.T) {
 	for _, name := range []string{"prod", "qa", "prd"} {
 		f := newFakeReadServer(t)

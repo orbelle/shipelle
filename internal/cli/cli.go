@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/orbelle/shipelle/internal/auth"
@@ -158,6 +159,9 @@ func showEnv(d deps, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	fmt.Fprintf(stdout, "account         %s\nenv             %s\nsubscription    %s\nresource group  %s\nlocation        %s\n", v.Account, v.Env, v.Subscription, v.ResourceGroup, v.Location)
+	if len(v.Apps) > 0 {
+		fmt.Fprintf(stdout, "limited to      %s\n", strings.Join(v.Apps, ", "))
+	}
 	return 0
 }
 

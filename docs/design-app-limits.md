@@ -1,6 +1,6 @@
 # Design: limiting a person or an agent to named apps
 
-**Nothing in this document is built yet.** No version of shipelle has a limit on apps. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says only what is planned.
+**Only stories 1 and 2 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and is refused nearly everything. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
 
 It was written from the code of v0.8.1 and of `shipelle certs`, which came after that version. What the code or Azure's documents did not settle is in [Not verified](#not-verified), and what only the owner can settle is in [Decisions for the owner](#decisions-for-the-owner).
 
@@ -73,7 +73,7 @@ A version from before the limit does not start with a limited entry, so it never
 4. **The refusal** is 403 and names the limit, for example: `bob@example.com is limited to the apps orders-api, web in env dev by SHIPELLE_SERVER_DEPLOYERS, and this is about payments`. For something of the whole environment it ends `and this is about the whole environment`. It is logged as `denied`, as today.
 5. **A limit counts when the server starts**, as the list does today. An open `exec` or `db connect` goes on until Azure stops the old revision of the server.
 
-`GET /v1/me` gives a limited caller the new field `apps`, and `shipelle env` prints it. Without a limit the field is not there.
+`GET /v1/me` and `GET /v1/env` give a limited caller the new field `apps`, and `shipelle env` prints it from the second, the only one it calls. Without a limit the field is not there.
 
 ## Every route of the server
 
@@ -86,7 +86,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `GET /healthz` | `internal/server/server.go` | Use it. It needs no sign-in and shows no app |
 | `GET /v1/auth/config` | `internal/server/clerk.go` | Use it. It needs no sign-in and shows no app |
 | `GET /v1/me` | `internal/server/read.go` | Use it. It also shows the limit |
-| `GET /v1/env` | `internal/server/read.go` | Use it. It shows the environment and no app |
+| `GET /v1/env` | `internal/server/read.go` | Use it. It shows the environment and the caller's limit, which `shipelle env` prints, and nothing of an app |
 | `GET /v1/settings` | `internal/server/settings.go` | Use it. It shows the caller's own setting and the company's |
 | `POST /v1/checks/login` | `internal/server/logincheck.go` | Use it. It shows no app |
 | `GET /download/{$}` | `internal/server/download.go` | Use it. It needs no sign-in |

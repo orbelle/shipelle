@@ -127,7 +127,7 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 		return "", status.Error(codes.InvalidArgument, msg)
 	}
 	caller := callerFrom(c)
-	if err := s.allow(caller.Name, Deployer); err != nil {
+	if err := s.allow(caller.Name, Deployer, target{}); err != nil {
 		s.Log.Warn("app."+action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "reason", err.Error(), "via", "dashboard")
 		return "", grpcError(err)
 	}

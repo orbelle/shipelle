@@ -46,7 +46,7 @@ The server takes no secret value from an environment variable or a file. A secre
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the Entra public client that `shipelle db connect` signs in with. | `shipelle db connect` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_SERVER` | Name of the env's Postgres flexible server that `shipelle db` uses. | The env's only Postgres server; with several, `shipelle db` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_ADMIN` | Entra principal name the server administers Postgres as. | The administrator whose object id is the server's identity. |
-| `SHIPELLE_SERVER_DEPLOYERS` | The people of the env, as comma-separated `<address>=<level>`, and its agents, as `agent:<name>=<level>`, with the level `reader`, `deployer` or `admin`: see [Who may do what](#who-may-do-what). The server does not start with an entry it cannot read. | No list: everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins. The server logs this at start. |
+| `SHIPELLE_SERVER_DEPLOYERS` | The people of the env, as comma-separated `<address>=<level>`, and its agents, as `agent:<name>=<level>`, with the level `reader`, `deployer` or `admin`: see [Who may do what](#who-may-do-what). `:<app>+<app>` after the level limits the entry to these apps: see [Limiting an entry to named apps](#limiting-an-entry-to-named-apps). The server does not start with an entry it cannot read. | No list: everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins. The server logs this at start. |
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated email addresses of the admins, who may change the company setting and use the server's own secrets. Not used while `SHIPELLE_SERVER_DEPLOYERS` is set: its people with the level `admin` are the admins. | Read from the vault secret `<self>--admins`; without either, no one may. |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids of the user-assigned identities an app may name in `identities` in `deploy/app.toml`. The server's own identity needs Managed Identity Operator on each. | No app may name one. |
 | `SHIPELLE_SERVER_SANDBOX_GROUPS` | Comma-separated Azure sandbox groups of the env, each as `<region>/<sandbox group>`, such as `australiaeast/workers`. The groups are in `SHIPELLE_SERVER_RESOURCE_GROUP`. `shipelle apps` and the dashboard then show their sandboxes, and `shipelle deploy` puts an app with `type = "sandbox"` in the first group. The server's identity needs a right on each group: see [Sandboxes](#sandboxes). The server does not start with an entry it cannot read. | No sandboxes are shown, the server asks Azure for none, and the deploy of a sandbox is refused, naming this setting. |
@@ -133,6 +133,25 @@ The server writes other entries to the same vault for itself: `shipelletoken--<i
 - An app token works only while the person who made it is on the list as a deployer or an admin.
 - The list is read from the environment only, never from the vault, so nobody changes it through shipelle. A change counts when the server starts again, which Azure does when the variable changes.
 - While it is unset, everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins.
+
+### Limiting an entry to named apps
+
+**Limits are not finished. Do not use them to separate teams.** A limited entry may do very little so far.
+
+App names after the level, behind a colon and joined with `+`, limit a person or an agent to these apps: `bob@example.com=deployer:web+orders-api`, `cat@example.com=reader:web` or `agent:deploy-bot=deployer:web`. An entry without a colon after its level has no limit.
+
+| A limited entry, whatever its level | |
+|---|---|
+| May use | `shipelle env`, which also shows the limit, `shipelle check login`, and the reading of the agent settings with `GET /v1/settings` |
+| Sees in `shipelle apps` | Every app and sandbox. Of those outside the limit only the name, the type, the size, the state and the tags. A sandbox that shipelle did not deploy has its id, group and region in place of a name |
+| Reads | The status and logs of the apps inside the limit |
+| Is refused | Everything else, also for the apps inside: every change, secrets, databases, buckets, services, the registry sign-in and the dashboard. The app tokens that it made are refused too |
+
+- A refusal is a 403 that names the limit and what the call was about, whether or not that app exists. The server reads nothing of the app before it refuses, and logs `denied`.
+- A name matches one whole app name: `web` does not match `web-admin`, and there are no patterns. Case and spaces around a name do not count. The app need not exist yet, and the server does not say when it does not.
+- The server does not start, and ends with code 2 and one line that names the setting and the entry, for an empty name, something that is not an app name, a reserved name such as `global`, the server's own app, a name given twice, a limited `admin`, or more names than the limit holds, which is at most 100. Azure then keeps the old revision with the old list, so look at the server's log after a change, and let the limited person run `shipelle env`.
+- The dashboard's agent key is on no list, so a limit does not reach it: its holder reads the pages and logs of every app.
+- A version of the server from before limits does not start with a limited entry. Before you go back to one, take the whole entry off the list: without its limit it would reach every app.
 
 ### Agents that sign in
 

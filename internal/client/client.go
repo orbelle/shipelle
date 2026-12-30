@@ -831,6 +831,8 @@ type Env struct {
 	ResourceGroup string `json:"resourceGroup"`
 	Location      string `json:"location"`
 	Registry      string `json:"registry,omitempty"`
+
+	Apps []string `json:"apps,omitempty"`
 }
 
 func (c Client) read(ctx context.Context, p string, out any) error {
