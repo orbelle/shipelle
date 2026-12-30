@@ -50,3 +50,17 @@ func TestStatusAndListReadProvisioning(t *testing.T) {
 	}
 	s.CheckReadOnlyInScope(t)
 }
+
+func TestStatusReadsConcurrency(t *testing.T) {
+	for scale, want := range map[string]int{
+		`{"rules":[{"name":"queue","custom":{"type":"cpu"}},{"name":"shipelle-requests","http":{"metadata":{"concurrentRequests":"50"}}}]}`: 50,
+		`{"minReplicas":0,"rules":null}`: 0,
+	} {
+		s, c := dev(t)
+		s.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps/web"] = `{"name":"web","properties":{"template":{"scale":` + scale + `}}}`
+		s.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps/web/revisions"] = `{"value":[]}`
+		if st, err := GetStatus(context.Background(), c, "web", ""); err != nil || st.Concurrency != want {
+			t.Errorf("%s: %d %v, want %d", scale, st.Concurrency, err, want)
+		}
+	}
+}

@@ -114,6 +114,22 @@ name = "grpc"
 
 Another app dials `<app>:<port>`, here `search:9090`, as plaintext h2c (a gRPC client with insecure credentials; callers authenticate in the app, as on flycast). `shipelle status <app>` shows each port and the address to dial; `shipelle config` shows them before a deploy. At most 5 extra ports; a port equal to `port` or given twice is refused. A deploy without `[[ports]]` removes them. `examples/grpc` is a stdlib-only gRPC server and client that proves the call between two shipelle apps.
 
+## Scale by requests, as fly concurrency
+
+`concurrency` in `[scale]` says how many requests one replica takes at once, as the concurrency setting of fly.io does:
+
+```toml
+[scale]
+min = 0
+max = 5
+concurrency = 50
+```
+
+- When the replicas have more requests at once than that, Azure adds another, up to `max`. It is the target Azure scales by, not a cap: no request is refused for it. With `max` 1 it changes nothing.
+- `shipelle deploy` writes it to the app's scale rule in Azure, in place of any other rule there. `shipelle config` and `shipelle status <app>` show it as `requests`; `--json` has it as `concurrency`. `shipelle scale` keeps it.
+- It is a whole number of at least 1; `shipelle config` and `shipelle deploy` refuse any other. Without it, Azure's own limit applies, and a deploy after you take it out of the file goes back to that.
+- `[env.<name>.scale]` overrides it for one environment.
+
 ## One file, several environments
 
 The file's top level is the base for every environment. A table `[env.<name>]` overrides it in that environment only:

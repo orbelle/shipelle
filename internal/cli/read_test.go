@@ -472,6 +472,20 @@ func TestStatusProvisioning(t *testing.T) {
 	}
 }
 
+func TestStatusConcurrency(t *testing.T) {
+	f := newFakeReadServer(t)
+	if code, out, _ := runCmd(f.deps(), "status", "web"); code != 0 || strings.Contains(out, "requests") {
+		t.Fatalf("no limit: %d %q", code, out)
+	}
+	f.statuses["web"] = strings.Replace(webStatus, `"lastDeploy"`, `"concurrency":50,"lastDeploy"`, 1)
+	if code, out, _ := runCmd(f.deps(), "status", "web"); code != 0 || !strings.Contains(out, "requests     50 at once per replica\n") {
+		t.Fatalf("limit: %d %q", code, out)
+	}
+	if code, out, _ := runCmd(f.deps(), "status", "web", "--json"); code != 0 || !strings.Contains(out, `"concurrency": 50`) {
+		t.Fatalf("limit as json: %d %q", code, out)
+	}
+}
+
 func TestProtectedAppsShown(t *testing.T) {
 	f := newFakeReadServer(t)
 	f.apps = `{"env":"dev","apps":[{"name":"shipelle","image":"i","revision":"shipelle--r1","health":"Healthy","replicas":1,"access":"public","protected":true,"protectedBy":"the shipelle server itself"}]}`

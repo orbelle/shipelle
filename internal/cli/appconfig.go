@@ -92,6 +92,9 @@ func showConfig(d deps, args []string, stdout, stderr io.Writer) int {
 	}
 	if cfg.Scale != nil {
 		row("scale", fmt.Sprintf("%d-%d", cfg.Scale.Min, cfg.Scale.Max))
+		if n := cfg.Scale.Concurrency; n > 0 {
+			row("requests", fmt.Sprintf("%d at once per replica", n))
+		}
 	}
 	if !cfg.IsSandbox() {
 		row("access", cfg.AccessType())

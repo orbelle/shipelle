@@ -361,6 +361,33 @@ func TestDeployDefaults(t *testing.T) {
 	}
 }
 
+func TestDeployScaleRule(t *testing.T) {
+	const requests = `{"http":{"metadata":{"concurrentRequests":"50"}},"name":"shipelle-requests"}`
+	limited := strings.Replace(helloTOML, "max = 2", "max = 2\nconcurrency = 50", 1)
+	for name, c := range map[string]struct{ toml, rules, want string }{
+		"a new app with a limit":       {limited, "", `{"maxReplicas":2,"minReplicas":0,"rules":[` + requests + `]}`},
+		"a new app without":            {helloTOML, "", `{"maxReplicas":2,"minReplicas":0}`},
+		"a changed limit":              {limited, `[{"name":"shipelle-requests","http":{"metadata":{"concurrentRequests":"10"}}}]`, `{"maxReplicas":2,"minReplicas":0,"rules":[` + requests + `]}`},
+		"a limit taken out":            {helloTOML, "[" + requests + "]", `{"maxReplicas":2,"minReplicas":0,"rules":[]}`},
+		"a rule shipelle did not make": {helloTOML, `[{"name":"by-hand","http":{"metadata":{"concurrentRequests":"7"}}}]`, `{"maxReplicas":2,"minReplicas":0}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, az := newDeployAPI(t, "shipelle")
+			if c.rules != "" {
+				az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"public"},"properties":{"template":{"scale":{"rules":` + c.rules + `}}}}`
+			}
+			if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(c.toml, "v1")); code != 200 {
+				t.Fatalf("deploy: %d %s", code, body)
+			}
+			_, sent := onlyWrite(t, az)
+			got, _ := json.Marshal(sent["properties"].(map[string]any)["template"].(map[string]any)["scale"])
+			if string(got) != c.want {
+				t.Fatalf("scale %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
 func TestRevisionSuffix(t *testing.T) {
 	now := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
 	a, b := revisionSuffix(now), revisionSuffix(now.Add(time.Second))
