@@ -171,6 +171,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `POST /v1/databases/{db}` | `internal/server/postgres.go` | Refused |
 | `POST /v1/databases/{db}/attach` | `internal/server/postgres.go` | Refused, also for an app inside |
 | `POST /v1/databases/{db}/detach` | `internal/server/postgres.go` | Inside, by the app in the body. It only takes a right away |
+| `GET /v1/databases/{db}/backups` | `internal/server/postgres_backups.go` | See them when an app inside is attached to the database |
 | `GET /v1/databases/{db}/users` | `internal/server/postgres_users.go` | See them when an app inside is attached to the database |
 | `POST /v1/databases/{db}/users` | `internal/server/postgres_users.go` | Refused |
 | `PUT /v1/databases/{db}/users/{who}` | `internal/server/postgres_users.go` | Refused |
