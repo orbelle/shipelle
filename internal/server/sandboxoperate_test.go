@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -149,7 +148,7 @@ func TestExecInASandbox(t *testing.T) {
 	if code, raw := call("POST", "/v1/apps/ghost/exec", `{"command":["id"]}`); code != 404 {
 		t.Errorf("no such app: %d %s", code, raw)
 	}
-	sandboxExecLimit, f.slow = 200*time.Millisecond, 400*time.Millisecond
+	sandboxExecLimit, f.slow = 200*time.Millisecond, time.Minute
 	if code, raw := call("POST", "/v1/apps/hello/exec", `{"command":["sleep"]}`); code < 500 || !strings.Contains(raw, "did not end within") || !strings.Contains(e.logs.String(), `"ended_by":"limit"`) {
 		t.Errorf("a command that does not end: %d %s", code, raw)
 	}
@@ -157,11 +156,8 @@ func TestExecInASandbox(t *testing.T) {
 
 func TestExecOutlivesTheServersReadTimeout(t *testing.T) {
 	e, f, _ := newSandboxAPI(t)
-	f.ran, f.slow = `{"exitCode":0,"stdout":"late"}`, 500*time.Millisecond
-	srv := httptest.NewUnstartedServer(e.srv.Config.Handler)
-	srv.Config.ReadTimeout, srv.Config.WriteTimeout = 150*time.Millisecond, 200*time.Millisecond
-	srv.Start()
-	defer srv.Close()
+	f.ran, f.slow = `{"exitCode":0,"stdout":"late"}`, slowAzure
+	srv, _ := withTimeouts(t, e.srv.Config.Handler)
 	req, _ := http.NewRequest("POST", srv.URL+"/v1/apps/hello/exec", strings.NewReader(`{"command":["sleep"]}`))
 	req.Header.Set(ClientHeader, "v1.0.0")
 	req.Header.Set("Authorization", "Bearer "+e.is.sign("k1", claims(nil)))
@@ -436,8 +432,7 @@ func TestTheAppsPageListsBothTypes(t *testing.T) {
 		t.Errorf("type:container: %s", rows)
 	}
 
-	s := e.openEvents(t, nil, jar)
-	time.Sleep(50 * time.Millisecond)
+	s := e.openWatched(t, nil, jar)
 	f.mu.Lock()
 	delete(f.items, "sandboxes/box-0")
 	delete(f.items, "sandboxes/foreign")
