@@ -99,6 +99,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/databases/{db}", s.deployer(s.createDatabase))
 	mux.HandleFunc("POST /v1/databases/{db}/attach", s.deployer(slow(s.attachDatabase)))
 	mux.HandleFunc("POST /v1/databases/{db}/detach", s.deployer(slow(s.detachDatabase)))
+	mux.HandleFunc("GET /v1/databases/{db}/backups", s.reader(s.listDatabaseBackups))
 	mux.HandleFunc("GET /v1/databases/{db}/users", s.reader(s.listDatabaseUsers))
 	mux.HandleFunc("POST /v1/databases/{db}/users", s.deployer(s.addDatabaseUser))
 	mux.HandleFunc("PUT /v1/databases/{db}/users/{who}", s.deployer(s.setDatabaseUserRole))

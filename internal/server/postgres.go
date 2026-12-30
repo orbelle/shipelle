@@ -46,6 +46,7 @@ type Postgres struct {
 
 type pgServer struct {
 	name, host, admin string
+	earliestRestore   time.Time
 }
 
 type pgUnavailable struct {
@@ -78,34 +79,10 @@ func (s *Server) postgres(ctx context.Context) (pgServer, DBAdmin, error) {
 	if s.Postgres.Open == nil || s.Postgres.Tokens == nil {
 		return pgServer{}, nil, &pgUnavailable{"this shipelle server is not set up to administer Postgres"}
 	}
-	var found []pgServer
-	err := s.ARM.List(ctx, pgServers, databases.APIVersion, func(raw json.RawMessage) error {
-		var v struct {
-			Name       string `json:"name"`
-			Properties struct {
-				FQDN string `json:"fullyQualifiedDomainName"`
-			} `json:"properties"`
-		}
-		if err := json.Unmarshal(raw, &v); err != nil {
-			return err
-		}
-		if s.Postgres.Server == "" || strings.EqualFold(v.Name, s.Postgres.Server) {
-			found = append(found, pgServer{name: v.Name, host: v.Properties.FQDN})
-		}
-		return nil
-	})
+	srv, err := s.findPostgres(ctx)
 	if err != nil {
 		return pgServer{}, nil, err
 	}
-	switch {
-	case len(found) == 0:
-		return pgServer{}, nil, &pgUnavailable{"no Postgres server in env " + s.Env}
-	case len(found) > 1:
-		return pgServer{}, nil, &pgUnavailable{"env " + s.Env + " has more than one Postgres server; SHIPELLE_SERVER_POSTGRES_SERVER names the one shipelle db uses"}
-	case found[0].host == "":
-		return pgServer{}, nil, &pgUnavailable{"Postgres server " + found[0].name + " has no host name yet"}
-	}
-	srv := found[0]
 	srv.admin = s.Postgres.Admin
 	if srv.admin == "" {
 		tok, err := s.Postgres.Tokens.Token(ctx)
@@ -136,6 +113,40 @@ func (s *Server) postgres(ctx context.Context) (pgServer, DBAdmin, error) {
 		}
 	}
 	return srv, s.Postgres.Open(srv.host, srv.admin, s.Postgres.Tokens), nil
+}
+
+func (s *Server) findPostgres(ctx context.Context) (pgServer, error) {
+	var found []pgServer
+	err := s.ARM.List(ctx, pgServers, databases.APIVersion, func(raw json.RawMessage) error {
+		var v struct {
+			Name       string `json:"name"`
+			Properties struct {
+				FQDN   string `json:"fullyQualifiedDomainName"`
+				Backup struct {
+					Earliest arm.Time `json:"earliestRestoreDate"`
+				} `json:"backup"`
+			} `json:"properties"`
+		}
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return err
+		}
+		if s.Postgres.Server == "" || strings.EqualFold(v.Name, s.Postgres.Server) {
+			found = append(found, pgServer{name: v.Name, host: v.Properties.FQDN, earliestRestore: v.Properties.Backup.Earliest.Time})
+		}
+		return nil
+	})
+	if err != nil {
+		return pgServer{}, err
+	}
+	switch {
+	case len(found) == 0:
+		return pgServer{}, &pgUnavailable{"no Postgres server in env " + s.Env}
+	case len(found) > 1:
+		return pgServer{}, &pgUnavailable{"env " + s.Env + " has more than one Postgres server; SHIPELLE_SERVER_POSTGRES_SERVER names the one shipelle db uses"}
+	case found[0].host == "":
+		return pgServer{}, &pgUnavailable{"Postgres server " + found[0].name + " has no host name yet"}
+	}
+	return found[0], nil
 }
 
 func (s *Server) pgFail(w http.ResponseWriter, action, db, app string, caller Caller, err error) {
