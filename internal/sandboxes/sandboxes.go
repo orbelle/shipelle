@@ -44,6 +44,7 @@ type Sandbox struct {
 type Unread struct {
 	Group string `json:"group"`
 	Error string `json:"error"`
+	Cause error  `json:"-"`
 }
 
 var groupEntry = regexp.MustCompile(`^([a-z0-9]+)/([A-Za-z0-9][A-Za-z0-9._-]{0,89})$`)
@@ -108,7 +109,7 @@ func (r *Reader) List(ctx context.Context) ([]Sandbox, []Unread) {
 	out, unread := []Sandbox{}, []Unread{}
 	for i, g := range r.Groups {
 		if errs[i] != nil {
-			unread = append(unread, Unread{Group: g.Name, Error: reason(errs[i])})
+			unread = append(unread, Unread{Group: g.Name, Error: reason(errs[i]), Cause: errs[i]})
 			continue
 		}
 		r.last[g.Name] = lists[i]

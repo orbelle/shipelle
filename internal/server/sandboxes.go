@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
+	"github.com/orbelle/shipelle/internal/arm"
 	"github.com/orbelle/shipelle/internal/auth"
 	"github.com/orbelle/shipelle/internal/dashpb"
 	"github.com/orbelle/shipelle/internal/sandboxes"
@@ -22,7 +24,11 @@ func NewSandboxes(cfg Config, tokens auth.TokenSource, hc *http.Client) *sandbox
 func (s *Server) listSandboxes(ctx context.Context) ([]sandboxes.Sandbox, []sandboxes.Unread) {
 	list, unread := s.Sandboxes.List(ctx)
 	for _, u := range unread {
-		s.Log.Warn("sandboxes.list", "env", s.Env, "group", u.Group, "error", u.Error)
+		msg := u.Error
+		if se := (*arm.StatusError)(nil); ctx.Value(valuesKey{}) != nil && errors.As(u.Cause, &se) {
+			msg = shown(ctx, u.Cause).Error()
+		}
+		s.Log.Warn("sandboxes.list", "env", s.Env, "group", u.Group, "error", msg)
 	}
 	return list, unread
 }
@@ -83,7 +89,7 @@ func (s *Server) sandboxRefusal(ctx context.Context, app string) string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, sandboxCheckLimit)
 	defer cancel()
-	s.listSandboxes(ctx)
+	s.listSandboxes(withUnknownValues(ctx))
 	group := s.Sandboxes.GroupOf(app)
 	if group == "" {
 		return ""

@@ -82,7 +82,11 @@ func authConfigPath(app string) string {
 }
 
 func callbackURI(app, domain string) string {
-	return "https://" + app + "." + domain + "/.auth/login/aad/callback"
+	return hostCallback(app + "." + domain)
+}
+
+func hostCallback(host string) string {
+	return "https://" + host + "/.auth/login/aad/callback"
 }
 
 func (s *Server) envDomains(ctx context.Context, envID string) (string, []string, error) {
@@ -183,7 +187,7 @@ func (s *Server) putAuthConfig(ctx context.Context, app string) error {
 	return err
 }
 
-func (s *Server) setCallback(ctx context.Context, app, envID string, ad appDomain) (bool, error) {
+func (s *Server) setCallback(ctx context.Context, app, envID string, ad appDomain, hosts []string) (bool, error) {
 	domain, stale, err := s.envDomains(ctx, envID)
 	if err != nil {
 		return false, err
@@ -191,25 +195,25 @@ func (s *Server) setCallback(ctx context.Context, app, envID string, ad appDomai
 	if ad.on() {
 		domain, stale = ad.domain, append(stale, domain)
 	}
-	return s.Entra.Graph.SetRedirects(ctx, s.Entra.ClientID, []string{callbackURI(app, domain)}, callbacks(app, stale))
+	return s.Entra.Graph.SetRedirects(ctx, s.Entra.ClientID, append([]string{callbackURI(app, domain)}, hostCallbacks(hosts)...), callbacks(app, stale))
 }
 
-func (s *Server) enableSignIn(ctx context.Context, app, envID string, ad appDomain) error {
+func (s *Server) enableSignIn(ctx context.Context, app, envID string, ad appDomain, hosts []string) error {
 	if err := s.putAuthConfig(ctx, app); err != nil {
 		return err
 	}
-	_, err := s.setCallback(ctx, app, envID, ad)
+	_, err := s.setCallback(ctx, app, envID, ad, hosts)
 	return err
 }
 
-func (s *Server) disableSignIn(ctx context.Context, app, envID string) error {
+func (s *Server) disableSignIn(ctx context.Context, app, envID string, hosts []string) error {
 	if _, err := s.ARM.Do(ctx, http.MethodDelete, authConfigPath(app), appsAPI, nil, nil); err != nil && !errors.Is(err, arm.ErrNotFound) {
 		return err
 	}
-	return s.dropCallback(ctx, app, envID)
+	return s.dropCallback(ctx, app, envID, hosts)
 }
 
-func (s *Server) dropCallback(ctx context.Context, app, envID string) error {
+func (s *Server) dropCallback(ctx context.Context, app, envID string, hosts []string) error {
 	if !s.Entra.configured() {
 		return nil
 	}
@@ -221,6 +225,6 @@ func (s *Server) dropCallback(ctx context.Context, app, envID string) error {
 	if ad, aerr := s.appDomain(ctx); aerr == nil && ad.on() {
 		domains = append(domains, ad.domain)
 	}
-	_, err = s.Entra.Graph.RemoveRedirect(ctx, s.Entra.ClientID, callbacks(app, domains)...)
+	_, err = s.Entra.Graph.RemoveRedirect(ctx, s.Entra.ClientID, append(callbacks(app, domains), hostCallbacks(hosts)...)...)
 	return err
 }

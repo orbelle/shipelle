@@ -38,14 +38,6 @@ type sandboxRequest struct {
 	timeout  time.Duration
 }
 
-func hidden(err error) error {
-	var se *arm.StatusError
-	if !errors.As(err, &se) {
-		return err
-	}
-	return fmt.Errorf("%s %s: %s (the rest of Azure's answer is left out, because it may repeat the value of a secret)", se.Method, se.Path, se.StatusText)
-}
-
 func sandboxCoresAndGi(cfg appconfig.Config) (cores, gi float64) {
 	cores = cfg.CPU
 	if cores == 0 {
@@ -93,7 +85,7 @@ func (s *Server) pullSource(ctx context.Context) (registry, identity, clientID s
 func (s *Server) sandboxesOf(ctx context.Context, app string) ([]sandboxes.Sandbox, error) {
 	boxes, err := s.Sandboxes.Of(ctx, app)
 	if err != nil {
-		return nil, hidden(err)
+		return nil, hidden(ctx, err)
 	}
 	return boxes, nil
 }
@@ -108,7 +100,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		fail(w, http.StatusConflict, "this shipelle server does not know its own app (CONTAINER_APP_NAME is unset), so it cannot find the registry and pull identity to deploy with")
 		return
 	}
-	ctx := context.WithoutCancel(r.Context())
+	ctx := s.withValues(context.WithoutCancel(r.Context()), app, req.cfg.Vars)
 	refused := func(status int, step string, err error) {
 		s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "type", appconfig.TypeSandbox, "step", step, "error", err.Error())
 		fail(w, status, step+": "+err.Error())
@@ -126,7 +118,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 	}
 	images, err := s.Sandboxes.ImagesOf(ctx, app)
 	if err != nil {
-		refused(http.StatusBadGateway, "reading the disk images", err)
+		refused(http.StatusBadGateway, "reading the disk images", shown(ctx, err))
 		return
 	}
 	revision, previous := req.revision, ""
@@ -198,6 +190,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		refused(http.StatusBadGateway, "reading the secrets", err)
 		return
 	}
+	ctx = withKnownValues(ctx, req.cfg.Vars, set)
 	registry, identity, clientID, err := s.pullSource(ctx)
 	if err != nil {
 		refused(http.StatusBadGateway, "finding the registry", err)
@@ -224,7 +217,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		s.audit("app.deploy.build", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision)
 		building = s.postOnce(ctx, imagePost, app, revision, req.timeout, func(ctx context.Context) (string, error) {
 			d, err := s.Sandboxes.BuildImage(ctx, image, identity, s.Sandboxes.Labels(app, revision))
-			return d.ID, err
+			return d.ID, shown(ctx, err)
 		})
 	}
 
@@ -269,10 +262,10 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 				DiskImage: disk.ID, PullIdentity: identity, CPU: cpu, Memory: memory, Labels: labels,
 				Environment: sandboxEnvironment(req.cfg.Vars, set), SuspendAfter: req.cfg.SuspendAfter(),
 			})
-			return made.ID, err
+			return made.ID, hidden(ctx, err)
 		}).wait(until)
 		if err != nil {
-			unfinished(fmt.Errorf("creating it: %w", hidden(err)))
+			unfinished(fmt.Errorf("creating it: %w", err))
 			return
 		}
 	}
@@ -320,7 +313,7 @@ func waitUntil(until time.Time, ready func() (bool, string, error)) error {
 func (s *Server) imageReady(ctx context.Context, id string) (bool, string, error) {
 	d, err := s.Sandboxes.Image(ctx, id)
 	if err != nil {
-		return false, err.Error(), nil
+		return false, shown(ctx, err).Error(), nil
 	}
 	if strings.EqualFold(d.Status.State, "Ready") {
 		return true, "", nil
@@ -338,7 +331,7 @@ func (s *Server) imageReady(ctx context.Context, id string) (bool, string, error
 func (s *Server) sandboxRuns(ctx context.Context, id string) (bool, string, error) {
 	state, err := s.Sandboxes.State(ctx, id)
 	if err != nil {
-		return false, hidden(err).Error(), nil
+		return false, hidden(ctx, err).Error(), nil
 	}
 	switch strings.ToLower(state) {
 	case "running":
@@ -392,7 +385,7 @@ func (s *Server) removeOlder(ctx context.Context, app, revision string) (newer s
 	}
 	images, err := s.Sandboxes.ImagesOf(ctx, app)
 	if err != nil {
-		return "", err
+		return "", shown(ctx, err)
 	}
 	ids, diskIDs := map[string]bool{}, map[string]bool{}
 	for _, b := range boxes {
@@ -420,22 +413,22 @@ func (s *Server) removeSandboxes(ctx context.Context, boxes, images map[string]b
 		if errors.Is(err, arm.ErrNoAccess) {
 			s.Log.Warn("sandboxes.snapshots", "env", s.Env, "group", s.Sandboxes.Home().Name, "error", err.Error())
 		} else if err != nil {
-			return hidden(err)
+			return hidden(ctx, err)
 		}
 	}
 	for id := range boxes {
 		if err := s.Sandboxes.Delete(ctx, id); err != nil && !errors.Is(err, arm.ErrNotFound) {
-			return hidden(err)
+			return hidden(ctx, err)
 		}
 	}
 	for _, id := range snapshots {
 		if err := removeHeld(ctx, id, s.Sandboxes.DeleteSnapshot); err != nil {
-			return err
+			return shown(ctx, err)
 		}
 	}
 	for id := range images {
 		if err := removeHeld(ctx, id, s.Sandboxes.DeleteImage); err != nil {
-			return err
+			return shown(ctx, err)
 		}
 	}
 	return nil
@@ -459,6 +452,7 @@ func (s *Server) destroySandbox(ctx context.Context, app string) ([]string, erro
 	if s.Sandboxes == nil {
 		return []string{}, nil
 	}
+	ctx = s.withValues(ctx, app, nil)
 	boxes, err := s.sandboxesOf(ctx, app)
 	if err != nil {
 		return nil, fmt.Errorf("the sandboxes of %s could not be read, so nothing is removed: %w", app, err)
@@ -468,7 +462,7 @@ func (s *Server) destroySandbox(ctx context.Context, app string) ([]string, erro
 		return []string{}, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("the disk images of %s could not be read, so nothing is removed: %w", app, err)
+		return nil, fmt.Errorf("the disk images of %s could not be read, so nothing is removed: %w", app, shown(ctx, err))
 	}
 	ids, diskIDs, removed := map[string]bool{}, map[string]bool{}, []string{}
 	for _, b := range boxes {

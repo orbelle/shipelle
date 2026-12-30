@@ -142,7 +142,7 @@ func (r *Reader) Image(ctx context.Context, id string) (DiskImage, error) {
 func (r *Reader) Create(ctx context.Context, n New) (Sandbox, error) {
 	suspend := map[string]any{"enabled": false}
 	if n.SuspendAfter > 0 {
-		suspend = map[string]any{"enabled": true, "interval": int(n.SuspendAfter.Seconds())}
+		suspend = map[string]any{"enabled": true, "interval": int(n.SuspendAfter.Seconds()), "mode": "Memory"}
 	}
 	var out Sandbox
 	_, err := r.untimed().Do(ctx, http.MethodPost, r.path("sandboxes", ""), DeployAPIVersion, map[string]any{

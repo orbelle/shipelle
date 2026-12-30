@@ -4,7 +4,7 @@ This page is for the person or agent who installs shipelle in an Azure subscript
 
 Shipelle creates none of this itself and does not care which tool you use: Terraform, Bicep or the Azure CLI all work. Keep that code in your own repository. The values in angle brackets are yours, and none of them belongs in this one.
 
-Contents: [What you decide](#1-what-you-decide) · [Azure resources](#2-azure-resources) · [Rights](#3-the-servers-rights) · [Entra](#4-entra) · [Clerk](#5-clerk) · [DNS and certificate](#6-dns-and-certificate) · [Image](#7-the-image) · [Server](#8-the-server) · [First sign-in](#9-first-sign-in) · [Check](#10-check-the-install) · [Update](#11-update-and-go-back) · [Problems](#12-known-problems)
+Contents: [What you decide](#1-what-you-decide) · [Azure resources](#2-azure-resources) · [Rights](#3-the-servers-rights) · [Entra](#4-entra) · [Clerk](#5-clerk) · [DNS and certificate](#6-dns-and-certificate) · [Image](#7-the-image) · [Server](#8-the-server) · [First sign-in](#9-first-sign-in) · [Check](#10-check-the-install) · [Update](#11-update-and-go-back) · [Problems](#12-known-problems) · [Behind a firewall](#13-behind-a-firewall)
 
 ## 1. What you decide
 
@@ -19,6 +19,8 @@ One environment is one subscription (or at least one resource group), one Contai
 | `<region>` | `australiaeast` | One region. Check first that your subscription may create Postgres there |
 
 Make things in this order: resources, rights, Entra, Clerk, DNS, certificate, image, server, then bind `<domain>` to the server.
+
+If you need a web application firewall in front of the server and the apps, read [Behind a firewall](#13-behind-a-firewall) before you make anything: it needs another kind of Container Apps environment, and Azure cannot change the kind later. If you need none, follow the sections as they are.
 
 The installer needs rights that the server never gets: create the resources below, assign roles, create an Entra application and grant it consent, and write DNS. Shipelle's users need no Azure or Entra rights.
 
@@ -51,6 +53,7 @@ Leave out what you do not want. The server starts without it and refuses only th
 | `shipelle db`, and a dashboard cache that survives restarts | Postgres flexible server | Version 16 or later; 17 is what shipelle is tested on. Entra sign-in on, password sign-in off, private access through the delegated subnet, a private DNS zone linked to the network whose name ends in `.postgres.database.azure.com`, and the server's identity as an Entra administrator, by its principal (object) id. Shipelle makes the databases and roles, its own cache database included |
 | `shipelle storage` and `shipelle volumes` | Storage account, StorageV2 | Any redundancy. Reachable from the Container Apps environment and by whoever holds a bucket's key, shared key access on, public blob access off, TLS 1.2, and soft delete for blobs, containers and shares. Shared keys are needed because Azure Files mounts and bucket keys depend on them |
 | Private apps, which is the default access for an app | Entra application | See [Entra](#4-entra) |
+| An app's own domain, with `shipelle certs` | None to create | The role App certificates in [Rights](#3-the-servers-rights), and an environment that is reachable from the internet. Azure makes and renews the certificate |
 | `<app>.<domain>` addresses | Wildcard certificate on the Container Apps environment | See [DNS and certificate](#6-dns-and-certificate) |
 | Sandboxes shown beside the apps | Azure sandbox groups (`Microsoft.App/sandboxGroups`) | In the resource group of the environment. Shipelle shows the sandboxes in them |
 | Apps with `type = "sandbox"` | The first of those sandbox groups | The pull identity assigned to it as a user-assigned identity. Shipelle makes the disk images and sandboxes in it |
@@ -72,6 +75,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 | Registry token issuer (custom, below) | The registry | `shipelle auth docker`, deploy tokens, and removing images with `shipelle images prune` and `shipelle destroy` |
 | Storage Account Contributor | The storage account | Buckets and volumes |
 | Environment storage (custom, below) | The Container Apps environment | Mounting volumes |
+| App certificates (custom, below) | The Container Apps environment | `shipelle certs`: a certificate for an app's own domain |
 | Container Apps Jobs Operator | Each test job | `shipelle test` |
 | Managed Identity Operator | Each identity in `SHIPELLE_SERVER_APP_IDENTITIES` | Letting an app run as an identity you allow |
 | Sandbox reader (custom, below) | Each sandbox group in `SHIPELLE_SERVER_SANDBOX_GROUPS` | Showing its sandboxes |
@@ -80,7 +84,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 
 Assign to the **pull** identity: AcrPull on the registry, and nothing else.
 
-The custom roles exist so the server gets no broader built-in one. These two have only actions, with no data actions:
+The custom roles exist so the server gets no broader built-in one. These three have only actions, with no data actions:
 
 ```
 Registry token issuer
@@ -100,6 +104,12 @@ Environment storage
   Microsoft.App/managedEnvironments/storages/read
   Microsoft.App/managedEnvironments/storages/write
   Microsoft.App/managedEnvironments/storages/delete
+
+App certificates
+  Microsoft.App/managedEnvironments/read
+  Microsoft.App/managedEnvironments/managedCertificates/read
+  Microsoft.App/managedEnvironments/managedCertificates/write
+  Microsoft.App/managedEnvironments/managedCertificates/delete
 ```
 
 Sandbox reader has no actions and one data action:
@@ -337,6 +347,8 @@ To go back, release the tag of the version before, or, when your code updates th
 | `shipelle deploy` says the server names no registry pulled with an identity | The server app has no registry entry. See [The server](#8-the-server) |
 | A private app's sign-in fails with a consent message | Step 3 of [Entra](#4-entra) |
 | An app's address does not bind | The `*` TXT record is missing |
+| `shipelle certs add` says there is no access to `managedCertificates` | The server's identity lacks the role App certificates on the Container Apps environment. See [Rights](#3-the-servers-rights) |
+| `shipelle certs add` says Azure made no certificate | The app was stopped, or a CAA record of the domain does not allow `digicert.com`. Correct it and run the command again |
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
 | A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |
 | `shipelle apps` says a sandbox group could not be read | The server's identity lacks the role Sandbox reader on that group, or `SHIPELLE_SERVER_SANDBOX_GROUPS` gives the wrong region or name. See [Rights](#3-the-servers-rights) |
@@ -347,3 +359,116 @@ To go back, release the tag of the version before, or, when your code updates th
 | The deploy of a sandbox fails while its disk image is built | The first sandbox group does not carry the pull identity, or that identity lacks AcrPull on the registry |
 | The server logs `app.deploy.late` with an error | A deploy of a sandbox failed or the server stopped while Azure still worked on a request. The disk image or sandbox with the revision in the log may be left. The next deploy of the app that succeeds, or its destroy, removes it |
 | The dashboard is off | The log line `dashboard off` gives the reason, usually the client secret |
+
+## 13. Behind a firewall
+
+Optional. Without a web application firewall, skip this section: nothing in the others changes.
+
+Choose this before you make the Container Apps environment. Azure cannot change an internal environment to external or back, so changing your mind means a new environment. An external environment does not do: it also serves each app at its own `azurecontainerapps.io` address, around anything that stands in front of `<domain>`.
+
+The layout is an **internal** Container Apps environment with one Azure Application Gateway, tier `WAF_v2`, in front of it. Each environment has its own gateway. The gateway's public IP address is the only way in from the internet to the server and the apps.
+
+### What differs
+
+Follow the other sections, with these changes:
+
+| Section | Instead of | Do |
+|---|---|---|
+| [Azure resources](#2-azure-resources) | External load balancer | Make the environment internal: `--internal-only true` in the Azure CLI, `vnetConfiguration.internal` in a template. Its static IP address is then a private one in your network |
+| [DNS and certificate](#6-dns-and-certificate) | A records `@` and `*` with the environment's static IP address | A records `@` and `*` with the gateway's public IP address. The TXT records and Clerk's records stay as they are |
+| [DNS and certificate](#6-dns-and-certificate) | One reader of the certificate | Two: the environment keeps its certificate, and the gateway reads the same one from the same vault. It must cover both `<domain>` and `*.<domain>` |
+
+The server's ingress stays external, and so does that of the apps that are not `internal`: in an internal environment that means reachable from your network, where the gateway is. The server needs no new right or setting.
+
+Make the gateway after `<domain>` is bound to the server, because its health probe asks for that name. Point the A records at it last, before [First sign-in](#9-first-sign-in).
+
+### Resources and rights
+
+| Resource | Must have |
+|---|---|
+| Subnet for the gateway | In the same virtual network, with nothing but Application Gateways in it. Microsoft recommends /24 |
+| Public IP address | Standard, static |
+| Managed identity, gateway | User-assigned, attached to the gateway. Key Vault Secrets User on the certificate's vault, and nothing else |
+| Three WAF policies | See [Firewall policies](#firewall-policies) |
+| Application Gateway | Tier `WAF_v2`, in that subnet, with that address and identity. See [The gateway](#the-gateway) |
+
+Whoever creates the gateway needs `Microsoft.Network/virtualNetworks/subnets/join/action` on the subnet, which Network Contributor includes.
+
+If you put a network security group on the gateway's subnet, allow inbound 443 from your users, 65200-65535 from `GatewayManager` and everything from `AzureLoadBalancer`, and do not block outbound to the internet. If you put one on the apps subnet, allow inbound 443 and 31443 from the gateway's subnet, beside what Container Apps itself needs.
+
+### The gateway
+
+| Setting | Value |
+|---|---|
+| Certificate | The certificate's secret id in Key Vault, without a version. The gateway then takes a renewed one by itself, within about four hours |
+| Listeners | Two, multi-site, HTTPS on 443 with that certificate: `<domain>`, and `*.<domain>`. Give the rule of `<domain>` the smaller priority number |
+| Backend pool | The environment's static IP address. No private DNS zone is needed for it |
+| Backend protocol | HTTPS on 443, with the certificate checked. A certificate from a public authority needs no root certificate here |
+| Host name | Not overridden, and not picked from the backend. An app is bound as `<app>.<domain>` and sign-in returns there, so the name the client used must arrive |
+| Health probe | A custom one: HTTPS, host `<domain>`, path `/healthz`. The default probe asks for `127.0.0.1`, which no app answers |
+| Request timeout | 180 seconds. The default of 20 is too short for shipelle |
+| Response buffering | Off: `globalConfiguration.enableResponseBuffering=false`. The dashboard's server-sent events need it. The portal cannot set it, and it holds for the whole gateway |
+
+Both rules are path-based. Everything goes to the same pool, and these paths get settings of their own:
+
+| Listener | Path | Request timeout | Request body inspection |
+|---|---|---|---|
+| `<domain>` | `/v1/*` | 3600 seconds | Off |
+| `*.<domain>` | `/.auth/*` | 180 seconds | Off |
+| Both | Everything else | 180 seconds | On |
+
+- `/v1/*` is what the CLI calls. `shipelle exec` and `shipelle db connect` are WebSockets there, and the request timeout holds for WebSockets too. The bodies there carry secret values.
+- `/.auth/*` is the sign-in of private apps, where tokens are posted.
+- The rule for `/v1/*` cannot be narrower: the app's name is in the middle of a path such as `/v1/apps/<app>/secrets/<name>`, and a gateway takes `*` only at the end.
+
+### Firewall policies
+
+Every policy is enabled, in **Prevention** mode, with the OWASP managed rules: CRS 3.2 or later.
+
+| Policy | Attached to | Differs in |
+|---|---|---|
+| General | The gateway | Request body inspection on |
+| CLI | The path rule `/v1/*` | Request body inspection off, and the maximum request body limit not enforced, because a call to a service through shipelle may be up to 4 MiB |
+| Sign-in | The path rule `/.auth/*` | Request body inspection off |
+
+The policy of a path replaces the general one there, so set the mode and the rules in each.
+
+With body inspection off, the firewall still checks the address, headers and cookies. When a rule matches, it logs what matched in clear text. Before you send the firewall's log anywhere, add log scrubbing rules to each policy for the request header `Authorization` and for the cookies.
+
+When a call that should work is answered with 403 by the gateway, find its rule in the firewall's log, and exclude that field from that rule or turn that rule off, in that one policy. Leave the policy in Prevention mode. The CLI uses `PUT` and `DELETE`; if rule 911100 refuses them, turn it off in the CLI policy.
+
+### What does not work through it
+
+| What | Why, and what to do |
+|---|---|
+| gRPC to an app from outside | The gateway always speaks HTTP/1.1 to the environment. Between apps of the environment gRPC still works, on an extra port |
+| Server-sent events while response buffering is on | They arrive late or not at all. With buffering off, as above, they work, for the dashboard and for apps |
+| A stream or WebSocket of an app that is silent for longer than the request timeout | The gateway ends it. Let the app send something more often than every 180 seconds; the dashboard does so every 25 |
+| A request that takes longer than 180 seconds to answer | The gateway answers 504. A longer timeout helps little, because Container Apps ends a request after 240 seconds |
+| A request body above 128 KB to an app | The firewall refuses it by default. Raise the limit in the general policy, to at most 2 MB, or do not enforce it. Files sent as `multipart/form-data` have a limit of their own, 100 MB by default |
+| Inspection of what goes over a WebSocket | The firewall sees only the request that opens it |
+
+Azure Front Door Premium is not an alternative: it does not support server-sent events, which the dashboard needs, and it closes a WebSocket that is idle for five minutes.
+
+### Check the firewall
+
+Do these from outside your network, before and beside [Check the install](#10-check-the-install). `<environment>` is the Container Apps environment.
+
+| Check | Must give |
+|---|---|
+| `az containerapp env show -n <environment> -g <resource-group> --query "properties.[vnetConfiguration.internal, staticIp]"` | `true`, and a private address |
+| `az role assignment list --assignee <gateway identity's principal id> --all --query "[].[roleDefinitionName, scope]"` | Key Vault Secrets User on the certificate's vault, and nothing else |
+| `az network application-gateway show -n <gateway> -g <resource-group> --query "[sku.tier, globalConfiguration.enableResponseBuffering]"` | `WAF_v2` and `false` |
+| The same with `--query "sslCertificates[].keyVaultSecretId"` | The certificate's secret id, without a version |
+| The same with `--query "backendHttpSettingsCollection[].[protocol, requestTimeout, hostName, pickHostNameFromBackendAddress]"` | `Https` everywhere, 180 and 3600, no host name, and not `true` |
+| `az network application-gateway waf-policy show -n <policy> -g <resource-group> --query "[policySettings, managedRules.managedRuleSets]"`, for each policy | `Enabled`, `Prevention`, the rule set, and `requestBodyCheck` as in the table above |
+| `az network application-gateway show-backend-health -n <gateway> -g <resource-group>` | `Healthy` for every server |
+| `dig +short <domain>` and `dig +short hello.<domain>` | The gateway's public IP address, both times |
+| `curl https://<domain>/healthz` | `"env":"<env>"`, with no complaint about the certificate |
+| `curl https://hello.<domain>/`, once the example app `hello` is deployed as `public` | The app, with no complaint about the certificate |
+| `curl -s -o /dev/null -w '%{http_code}\n' -G --data-urlencode 'q=<script>alert(1)</script>' https://<domain>/healthz`, then the same for `https://hello.<domain>/` | `403`: the firewall blocks |
+| `curl --max-time 20 https://<server-app>.<the environment's default domain>/healthz` | No connection: there is no way around the gateway |
+| `printf x \| shipelle secrets set hello CHECK`, then `shipelle secrets unset hello CHECK` | Both work: the rules let the CLI's `PUT` and `DELETE` through |
+| `shipelle exec hello -- /bin/sh`, left alone for four minutes, then a command in it | The session is still there |
+| The dashboard, left open while you run `shipelle stop hello`, then `shipelle start hello` | Both changes show without a reload |
+| A private app, opened in a browser | The sign-in returns to `https://<app>.<domain>` |

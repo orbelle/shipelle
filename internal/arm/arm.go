@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,6 +20,11 @@ import (
 )
 
 const Endpoint = "https://management.azure.com"
+
+const (
+	maxRefusal     = 64 * 1024
+	maxRefusalText = 512
+)
 
 var ErrNotFound = errors.New("not found")
 
@@ -41,6 +48,15 @@ func (c Client) Do(ctx context.Context, method, rel, apiVersion string, body, ou
 		return 0, err
 	}
 	return c.request(ctx, method, c.BaseURL+p+"?api-version="+url.QueryEscape(apiVersion), p, body, out)
+}
+
+func (c Client) Query(ctx context.Context, method, rel, apiVersion string, query url.Values, out any) error {
+	p, err := c.Scope.Path(rel)
+	if err != nil {
+		return err
+	}
+	_, err = c.request(ctx, method, c.BaseURL+p+"?api-version="+url.QueryEscape(apiVersion)+"&"+query.Encode(), p, nil, out)
+	return err
 }
 
 type listPage struct {
@@ -291,8 +307,8 @@ func (c Client) send(ctx context.Context, method, target, p string, body, out an
 	case http.StatusNotFound:
 		return resp.StatusCode, resp.Header, fmt.Errorf("%s %w", p, ErrNotFound)
 	}
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-	se := &StatusError{Method: method, Path: p, Status: resp.StatusCode, StatusText: resp.Status, Body: strings.TrimSpace(string(raw))}
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxRefusal))
+	se := &StatusError{Method: method, Path: p, Status: resp.StatusCode, StatusText: resp.Status, Body: strings.TrimSpace(string(raw[:min(len(raw), maxRefusalText)]))}
 	var armErr struct {
 		Error struct {
 			Code string `json:"code"`
@@ -300,6 +316,12 @@ func (c Client) send(ctx context.Context, method, target, p string, body, out an
 	}
 	if json.Unmarshal(raw, &armErr) == nil {
 		se.Code = armErr.Error.Code
+	}
+	var invalid struct {
+		Errors map[string]json.RawMessage `json:"errors"`
+	}
+	if json.Unmarshal(raw, &invalid) == nil {
+		se.Fields = slices.Sorted(maps.Keys(invalid.Errors))
 	}
 	return resp.StatusCode, resp.Header, se
 }
@@ -310,6 +332,7 @@ type StatusError struct {
 	Status     int
 	StatusText string
 	Code       string
+	Fields     []string
 	Body       string
 }
 

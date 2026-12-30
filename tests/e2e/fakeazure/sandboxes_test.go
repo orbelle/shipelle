@@ -135,6 +135,29 @@ func TestADeployedSandboxLivesUntilItIsRemoved(t *testing.T) {
 	must(r.DeleteImage(ctx, disk.ID))
 }
 
+func TestASuspendNeedsAMode(t *testing.T) {
+	r, ctx := sandboxReader(t), context.Background()
+	disk, err := r.BuildImage(ctx, "exampleregistry.azurecr.io/apps/e2e-box@"+imageDigest("apps/e2e-box", "v1"), pullIdentity, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := r.Image(ctx, disk.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := r.Create(ctx, sandboxes.New{DiskImage: disk.ID, SuspendAfter: 2 * time.Hour}); err != nil {
+		t.Errorf("shipelle's own request: %v", err)
+	}
+	req := httptest.NewRequest("POST", sandboxGroupPath+"sandboxes?api-version="+sandboxDeployAPIVersion, strings.NewReader(`{"lifecycle":{"autoSuspendPolicy":{"enabled":true,"interval":300}}}`))
+	req.Header.Set("Authorization", "Bearer mi:mi-client:https://management.azuredevcompute.io")
+	w := httptest.NewRecorder()
+	newSandboxFake().serve(w, req)
+	if want := `{"errors":{"AutoSuspendPolicy.Mode":["Mode is required when auto-suspend is enabled."]}}`; w.Code != 400 || strings.TrimSpace(w.Body.String()) != want {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
 func TestTheEndToEndRunCoversTheLifeOfASandbox(t *testing.T) {
 	run, err := os.ReadFile("../run.sh")
 	if err != nil || !strings.Contains(string(run), "\n. \"$here/sandbox.sh\"\n") {

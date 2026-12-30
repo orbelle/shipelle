@@ -275,6 +275,40 @@ func (c Client) SyncDomains(ctx context.Context) (DomainsSyncResult, error) {
 	return out, err
 }
 
+type CertRecord struct {
+	Type  string `json:"type"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+type CertResult struct {
+	Env      string       `json:"env"`
+	App      string       `json:"app"`
+	Domain   string       `json:"domain"`
+	State    string       `json:"state"`
+	Reason   string       `json:"reason,omitempty"`
+	Records  []CertRecord `json:"records,omitempty"`
+	Callback string       `json:"callback,omitempty"`
+}
+
+func (c Client) AddCert(ctx context.Context, app, domain string) (CertResult, error) {
+	return c.cert(ctx, http.MethodPost, app, domain)
+}
+
+func (c Client) RemoveCert(ctx context.Context, app, domain string) (CertResult, error) {
+	return c.cert(ctx, http.MethodDelete, app, domain)
+}
+
+func (c Client) cert(ctx context.Context, method, app, domain string) (CertResult, error) {
+	var out CertResult
+	p, err := appPath(app, "certs/"+url.PathEscape(domain))
+	if err != nil {
+		return out, err
+	}
+	err = c.call(ctx, method, p, nil, &out)
+	return out, err
+}
+
 type GlobalDeployResult struct {
 	Env    string            `json:"env"`
 	Apps   []GlobalDeployApp `json:"apps"`
