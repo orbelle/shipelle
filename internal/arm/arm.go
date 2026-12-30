@@ -121,8 +121,9 @@ func (c Client) inScope(link string) error {
 }
 
 var (
-	azureLocation = regexp.MustCompile(`^[a-z0-9]+$`)
-	operationID   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	azureLocation  = regexp.MustCompile(`^[a-z0-9]+$`)
+	operationKinds = []string{"containerappoperationstatuses", "containerappoperationresults", "containerappsjoboperationstatuses", "containerappsjoboperationresults"}
+	operationID    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
 func (c Client) operationInScope(link string) error {
@@ -142,7 +143,7 @@ func (c Client) operationInScope(link string) error {
 	parts := strings.Split(rest, "/")
 	if ok && u.Scheme == base.Scheme && u.Host == base.Host && u.User == nil && u.Fragment == "" && len(parts) == 3 &&
 		azureLocation.MatchString(parts[0]) &&
-		(parts[1] == "containerappoperationstatuses" || parts[1] == "containerappoperationresults") &&
+		slices.Contains(operationKinds, parts[1]) &&
 		operationID.MatchString(parts[2]) {
 		return nil
 	}

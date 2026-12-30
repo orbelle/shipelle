@@ -68,6 +68,7 @@ var routeRules = []routeRule{
 	{pattern: "POST /v1/data/{dataset}/detach", refuses: []routeCall{{"/v1/data/users/detach", `{"app":"theirs"}`}}},
 	{pattern: "GET /v1/apps/{app}", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/logs", leavesApp: reads},
+	{pattern: "GET /v1/apps/{app}/runs", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/releases", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/secrets", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/secrets-export", leavesApp: reads},

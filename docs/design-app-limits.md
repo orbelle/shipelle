@@ -100,6 +100,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `GET /v1/apps` | `internal/server/read.go` | See every app and sandbox. Outside, a row is [reduced](#what-the-list-shows) |
 | `GET /v1/apps/{app}` | `internal/server/read.go` | Inside. The status shows the image, the identity, the ports and the revisions, which a row outside does not |
 | `GET /v1/apps/{app}/logs` | `internal/server/read.go` | Inside |
+| `GET /v1/apps/{app}/runs` | `internal/server/runs.go` | Inside. It shows the schedules of the app, and the result and output of their runs |
 | `GET /v1/apps/{app}/releases` | `internal/server/releases.go` | Inside |
 | `POST /v1/apps/{app}/create` | `internal/server/registry.go` | Inside, also for a name that does not exist yet |
 | `POST /v1/apps/{app}/deploy` | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml) |
@@ -108,7 +109,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `POST /v1/apps/{app}/restart` | `internal/server/operate.go` | Inside. A deployer may restart the server's own app today; a limited one may not |
 | `POST /v1/apps/{app}/stop` | `internal/server/operate.go` | Inside |
 | `POST /v1/apps/{app}/start` | `internal/server/operate.go` | Inside |
-| `DELETE /v1/apps/{app}` | `internal/server/operate.go` | Inside. It removes only what carries the app's name: secrets, tokens, scope map, volumes, sandboxes, the Redis user, the certificates that shipelle made for its domains, and the repository. The repository [stays when others need it](#destroying-an-app-whose-images-others-use) |
+| `DELETE /v1/apps/{app}` | `internal/server/operate.go` | Inside. It removes only what carries the app's name: secrets, tokens, scope map, volumes, sandboxes, the Redis user, the certificates that shipelle made for its domains, the jobs of its schedules, and the repository. The repository [stays when others need it](#destroying-an-app-whose-images-others-use) |
 | `GET /v1/apps/{app}/exec` | `internal/server/exec.go` | Inside, once the app is [kept from the pull identity](#ways-from-an-app-inside-to-one-outside) |
 | `POST /v1/apps/{app}/exec` | `internal/server/sandboxoperate.go` | Inside |
 | `POST /v1/apps/{app}/images/prune` | `internal/server/images.go` | Inside. It reads and removes only in `apps/<app>`, and keeps each image that any app runs, as today. Refused when `apps/<app>` is a [shared image](#shared-images) |

@@ -66,6 +66,10 @@ func TestSlowAzureStillGetsItsAnswer(t *testing.T) {
 			e, fa := newOperateAPI(t)
 			return e, fa.srv
 		}},
+		{"redis attach", "/v1/apps/web/redis", "", `"keyPrefix":"web:"`, func(t *testing.T) (*apiEnv, *httptest.Server) {
+			e, az, _ := newRedisAPI(t)
+			return e, az.Server
+		}},
 		{"release", "/v1/release", `{"tag":"v0.1.40"}`, `"tag":"v0.1.40"`, func(t *testing.T) (*apiEnv, *httptest.Server) {
 			e, fa := newReleaseAPI(t, newFakeACR(t, "shipelle:v0.1.40"))
 			return e, fa.srv

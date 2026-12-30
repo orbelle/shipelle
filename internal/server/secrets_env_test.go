@@ -38,7 +38,7 @@ func TestSecretsDeployRollsRevisionWithEnv(t *testing.T) {
 	if strings.Contains(string(raw), "value-") || strings.Contains(string(raw), "postgres://p") || strings.Contains(body, "postgres://p") || strings.Contains(strings.Join(fa.bodies, ""), "value-other") {
 		t.Fatalf("a value reaches the template or the response, or another app's secret was written: %s", raw)
 	}
-	if got := strings.Join(fa.calls, ","); got != "GET web,PATCH web" {
+	if got := strings.Join(fa.calls, ","); got != "GET web,PATCH web,GET /subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/jobs" {
 		t.Fatalf("calls: %s", got)
 	}
 	logs := e.logs.String()

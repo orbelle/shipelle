@@ -188,6 +188,10 @@ func (s *Server) rollSecrets(ctx context.Context, app string) (rolled, error) {
 	if err != nil {
 		return rolled{}, err
 	}
+	volumes, _ := template["volumes"].([]map[string]any)
+	if err := s.followApp(ctx, app, def.Tags, containers, volumes, set.Config); err != nil {
+		return rolled{}, err
+	}
 	return rolled{set: set, revision: app + "--" + suffix, status: status}, nil
 }
 
