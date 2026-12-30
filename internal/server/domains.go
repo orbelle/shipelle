@@ -104,11 +104,11 @@ const (
 	callbackNoRegistration = "no registration"
 )
 
-func (s *Server) syncCallback(ctx context.Context, app, envID string, ad appDomain) (string, error) {
+func (s *Server) syncCallback(ctx context.Context, app, envID string, ad appDomain, hosts []string) (string, error) {
 	if !s.Entra.configured() {
 		return callbackNoRegistration, nil
 	}
-	changed, err := s.setCallback(ctx, app, envID, ad)
+	changed, err := s.setCallback(ctx, app, envID, ad, hosts)
 	if err != nil {
 		return "", err
 	}
@@ -182,7 +182,7 @@ func (s *Server) syncDomains(w http.ResponseWriter, r *http.Request, caller Call
 			res["state"] = "bound"
 		}
 		if a.Tags[accessTag] == appconfig.Private {
-			cb, err := s.syncCallback(r.Context(), a.Name, cmp.Or(a.Properties.EnvironmentID, a.Properties.ManagedEnvironmentID), ad)
+			cb, err := s.syncCallback(r.Context(), a.Name, cmp.Or(a.Properties.EnvironmentID, a.Properties.ManagedEnvironmentID), ad, addedHosts(in.CustomDomains))
 			if err != nil {
 				failed++
 				s.Log.Error("domains.sync", "caller", caller.Name, "app", a.Name, "error", err.Error())

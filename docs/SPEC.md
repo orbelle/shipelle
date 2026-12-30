@@ -104,7 +104,9 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - Stop keeps the sandbox, and it stays listed as stopped. Destroy leaves nothing of it: the sandbox, its snapshots and the disk images made for it are removed.
 - exec runs one command in a sandbox. It opens no shell there, and shipelle logs does not show what the program printed: Azure gives both only over connections whose messages it does not document. The commands say so.
 - scale, restart and every other command for something that a sandbox does not have are refused with the reason, and nothing is changed.
-- An app may have its own domain, a list of its releases, a return to an earlier one, scheduled jobs, and scaling by requests. These are in fly.io and not yet in Shipelle.
+- shipelle certs add gives an app a domain of its own, as fly certs does. The environment makes and renews its certificate, and the domain stays when the app is deployed again. While the DNS records are missing, the command prints them and changes nothing: shipelle makes no DNS record. On a private app, sign-in works at that domain.
+- shipelle certs remove takes the domain off again, with the certificate that shipelle made and the sign-in address, and nothing else. shipelle destroy does the same for the domains of the app.
+- An app may have a list of its releases, a return to an earlier one, scheduled jobs, and scaling by requests. These are in fly.io and not yet in Shipelle.
 
 ## Access
 

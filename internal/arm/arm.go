@@ -43,6 +43,15 @@ func (c Client) Do(ctx context.Context, method, rel, apiVersion string, body, ou
 	return c.request(ctx, method, c.BaseURL+p+"?api-version="+url.QueryEscape(apiVersion), p, body, out)
 }
 
+func (c Client) Query(ctx context.Context, method, rel, apiVersion string, query url.Values, out any) error {
+	p, err := c.Scope.Path(rel)
+	if err != nil {
+		return err
+	}
+	_, err = c.request(ctx, method, c.BaseURL+p+"?api-version="+url.QueryEscape(apiVersion)+"&"+query.Encode(), p, nil, out)
+	return err
+}
+
 type listPage struct {
 	Value    []json.RawMessage
 	NextLink string

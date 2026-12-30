@@ -1,6 +1,6 @@
 Who can reach an app is set by `access` in `deploy/app.toml`, applied by `shipelle deploy`. An app is **private** unless the file says otherwise:
 
-- `access = "private"` (the default, also when `access` is not set): reachable from the internet at the URL `shipelle status <app>` shows, but only after Microsoft Entra sign-in to the operator's tenant. An anonymous request is redirected to sign-in. The shipelle server sets this up at deploy, with no manual Entra change. Where apps have a name under the operator's own domain, sign-in works only on that name, not on Azure's default address.
+- `access = "private"` (the default, also when `access` is not set): reachable from the internet at the URL `shipelle status <app>` shows, but only after Microsoft Entra sign-in to the operator's tenant. An anonymous request is redirected to sign-in. The shipelle server sets this up at deploy, with no manual Entra change. Where apps have a name under the operator's own domain, sign-in works on that name and on each domain that `shipelle certs add` gave the app, not on Azure's default address.
 - `access = "public"`: reachable from the internet by anyone, with no sign-in.
 - `access = "internal"`: reachable only by other apps inside the environment.
 
