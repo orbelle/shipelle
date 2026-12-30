@@ -126,6 +126,7 @@ func TestACanaryThatIsTakenBackNamesTheNewerOneThatHasTraffic(t *testing.T) {
 	for undone, want := range map[string][2]string{
 		`{"serving":"hello--d1","deactivated":true,"newer":"hello--d3","newerShare":10}`:  {"hello--d1", "a newer change, revision hello--d3, has 10% of the traffic, which is left as it is: revision hello--d1 serves the rest; hello--d2 is deactivated"},
 		`{"serving":"hello--d3","deactivated":true,"newer":"hello--d3","newerShare":100}`: {"hello--d3", "a newer change, revision hello--d3, took its place and the traffic is left as it is: revision hello--d3 serves; hello--d2 is deactivated"},
+		`{"serving":"hello--d1","newer":"hello--d3","newerShare":0}`:                      {"hello--d1", "a newer change, revision hello--d3, took its place and the traffic is left as it is: revision hello--d1 serves"},
 	} {
 		code, _, errOut := runDeploy((&fakeCanary{fails: time.Minute, undone: undone}).deps(t), canaryArgs...)
 		if code != 1 || !strings.Contains(errOut, want[1]) || strings.Contains(errOut, "rolled back") || strings.Contains(errOut, "all traffic") {

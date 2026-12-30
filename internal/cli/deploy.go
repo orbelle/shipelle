@@ -109,7 +109,7 @@ func rollBack(ctx context.Context, c client.Client, app, label string, res clien
 		deactivated = "; " + res.Revision + " is deactivated"
 	}
 	switch {
-	case err == nil && rb.Newer != "" && rb.Newer != rb.Serving:
+	case err == nil && rb.Newer != "" && rb.Newer != rb.Serving && rb.NewerShare > 0:
 		return servingRevision{revision: rb.Serving, newer: rb.Newer, message: fmt.Sprintf("a newer change, revision %s, has %d%% of the traffic, which is left as it is: revision %s serves the rest%s", rb.Newer, rb.NewerShare, rb.Serving, deactivated)}, false
 	case err == nil && rb.Newer != "":
 		return servingRevision{revision: rb.Serving, newer: rb.Newer, message: "a newer change, revision " + rb.Newer + ", took its place and the traffic is left as it is: revision " + rb.Serving + " serves" + deactivated}, false
