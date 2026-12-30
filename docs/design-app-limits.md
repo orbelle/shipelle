@@ -1,6 +1,6 @@
 # Design: limiting a person or an agent to named apps
 
-**Only stories 1 to 6 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and a limited deployer runs them, by command and in the dashboard: everything that deploys no code and opens no shell. It sees the reduced list, and reads the apps inside as its level allows. While an entry is limited, every deploy keeps the pull identity from the code of the app and runs the image by digest. The registry sign-in writes only the images of the apps inside, and reads the shared images. Deploy, canary, rollback, exec, app tokens, databases, services and proxy are refused, also inside, until the later stories. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
+**Only stories 1 to 7 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and a limited deployer runs them: it creates and operates them, by command and in the dashboard, and by command it also deploys them, puts a release or a revision back, and runs commands in them. The rules for `deploy/app.toml` hold for such a deploy. It sees the reduced list, and reads the apps inside as its level allows. While an entry is limited, every deploy keeps the pull identity from the code of the app and runs the image by digest. The registry sign-in writes only the images of the apps inside, and reads the shared images. App tokens, databases, services and proxy are refused, also inside, until the later stories. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
 
 It was written from the code of v0.8.1 and of `shipelle certs` and `shipelle redis`, which came after that version. What the code or Azure's documents did not settle is in [Not verified](#not-verified), and what only the owner can settle is in [Decisions for the owner](#decisions-for-the-owner).
 
@@ -233,7 +233,7 @@ A deploy by a limited entry, or with a token that one made, is refused with 403 
 | Setting | Rule |
 |---|---|
 | `name` | The app in the path, as today, and that is inside |
-| `image` | `apps/<app>` of this app, or a [shared image](#the-registry-sign-in). Today any repository of the registry is accepted, the images of other apps included |
+| `image` | `apps/<app>` of this app, or a [shared image](#the-registry-sign-in), in the registry of the environment. Without a limit any repository of the registry is accepted, the images of other apps included. With `shipelle deploy --image` and for a release that is put back, the rule is for the image that would run, not for the one in the file. A call that goes on with a deploy, a canary or a release under way is judged by the image that it was started with, whoever started it |
 | `identities` | Only names that the app already has. Someone without a limit deploys a new one once, and the app keeps it, as today |
 | `secrets`, `mounts` | No new rule. The server looks only for secrets and volumes of the app itself |
 | `publish` | Allowed. It opens the app to others and gives it nothing |

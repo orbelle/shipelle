@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -140,40 +141,46 @@ type target struct {
 }
 
 var limitedRoutes = map[string]bool{
-	"GET /v1/apps":                           true,
-	"GET /v1/apps/{app}":                     true,
-	"GET /v1/apps/{app}/logs":                true,
-	"GET /v1/apps/{app}/runs":                true,
-	"GET /v1/apps/{app}/releases":            true,
-	"POST /v1/apps/{app}/create":             true,
-	"POST /v1/apps/{app}/scale":              true,
-	"POST /v1/apps/{app}/restart":            true,
-	"POST /v1/apps/{app}/stop":               true,
-	"POST /v1/apps/{app}/start":              true,
-	"DELETE /v1/apps/{app}":                  true,
-	"POST /v1/apps/{app}/images/prune":       true,
-	"POST /v1/apps/{app}/certs/{domain}":     true,
-	"DELETE /v1/apps/{app}/certs/{domain}":   true,
-	"GET /v1/apps/{app}/secrets":             true,
-	"GET /v1/apps/{app}/secrets-export":      true,
-	"GET /v1/apps/{app}/secrets-access":      true,
-	"PUT /v1/apps/{app}/secrets-access":      true,
-	"GET /v1/apps/{app}/secrets/{name}":      true,
-	"PUT /v1/apps/{app}/secrets/{name}":      true,
-	"DELETE /v1/apps/{app}/secrets/{name}":   true,
-	"POST /v1/apps/{app}/secrets/sync":       true,
-	"POST /v1/apps/{app}/secrets/deploy":     true,
-	"GET /v1/secrets":                        true,
-	"GET /v1/secrets-access":                 true,
-	"GET /v1/apps/{app}/volumes":             true,
-	"POST /v1/apps/{app}/volumes":            true,
-	"DELETE /v1/apps/{app}/volumes/{volume}": true,
-	"GET /v1/storage":                        true,
-	"POST /v1/storage/{bucket}":              true,
-	"DELETE /v1/storage/{bucket}":            true,
-	"POST /v1/apps/{app}/redis":              true,
-	"DELETE /v1/apps/{app}/redis":            true,
-	"POST /v1/registry/token":                true,
+	"GET /v1/apps":                                    true,
+	"GET /v1/apps/{app}":                              true,
+	"GET /v1/apps/{app}/logs":                         true,
+	"GET /v1/apps/{app}/runs":                         true,
+	"GET /v1/apps/{app}/releases":                     true,
+	"POST /v1/apps/{app}/create":                      true,
+	"POST /v1/apps/{app}/scale":                       true,
+	"POST /v1/apps/{app}/restart":                     true,
+	"POST /v1/apps/{app}/stop":                        true,
+	"POST /v1/apps/{app}/start":                       true,
+	"DELETE /v1/apps/{app}":                           true,
+	"POST /v1/apps/{app}/images/prune":                true,
+	"POST /v1/apps/{app}/certs/{domain}":              true,
+	"DELETE /v1/apps/{app}/certs/{domain}":            true,
+	"GET /v1/apps/{app}/secrets":                      true,
+	"GET /v1/apps/{app}/secrets-export":               true,
+	"GET /v1/apps/{app}/secrets-access":               true,
+	"PUT /v1/apps/{app}/secrets-access":               true,
+	"GET /v1/apps/{app}/secrets/{name}":               true,
+	"PUT /v1/apps/{app}/secrets/{name}":               true,
+	"DELETE /v1/apps/{app}/secrets/{name}":            true,
+	"POST /v1/apps/{app}/secrets/sync":                true,
+	"POST /v1/apps/{app}/secrets/deploy":              true,
+	"GET /v1/secrets":                                 true,
+	"GET /v1/secrets-access":                          true,
+	"GET /v1/apps/{app}/volumes":                      true,
+	"POST /v1/apps/{app}/volumes":                     true,
+	"DELETE /v1/apps/{app}/volumes/{volume}":          true,
+	"GET /v1/storage":                                 true,
+	"POST /v1/storage/{bucket}":                       true,
+	"DELETE /v1/storage/{bucket}":                     true,
+	"POST /v1/apps/{app}/redis":                       true,
+	"DELETE /v1/apps/{app}/redis":                     true,
+	"POST /v1/registry/token":                         true,
+	"POST /v1/apps/{app}/deploy":                      true,
+	"POST /v1/apps/{app}/canary":                      true,
+	"POST /v1/apps/{app}/rollback":                    true,
+	"POST /v1/apps/{app}/releases/{version}/rollback": true,
+	"GET /v1/apps/{app}/exec":                         true,
+	"POST /v1/apps/{app}/exec":                        true,
 }
 
 func (s *Server) limitOf(who string) []string {
@@ -199,6 +206,52 @@ func (s *Server) withinLimit(who string, t target) error {
 
 func (s *Server) limitRefusal(who, why string) error {
 	return &AuthError{Status: http.StatusForbidden, Reason: who + " is limited to the apps " + strings.Join(s.limitOf(who), ", ") + " in env " + s.Env + " by " + PeopleSetting + ", and " + why}
+}
+
+func (s *Server) imageWithinLimit(caller Caller, app, registry, repo string) error {
+	own := AppsRepoPrefix + app
+	if caller.Apps == nil || sameRegistry(registry, s.Registry.Server) && (repo == own || slices.Contains(s.Registry.Shared, repo)) {
+		return nil
+	}
+	return s.limitRefusal(caller.Name, "image is "+registry+"/"+repo+", which is neither "+own+" of "+s.Registry.Server+" nor a shared image of "+SharedImagesSetting+"; nothing is changed")
+}
+
+func (s *Server) newestWithinLimit(caller Caller, app string, live deployedApp) error {
+	for _, c := range live.Properties.Template.Containers {
+		registry, repo, _ := storedRelease{Image: c.Image}.source()
+		if err := s.imageWithinLimit(caller, app, registry, repo); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) startedWithinLimit(ctx context.Context, caller Caller, app, revision string) error {
+	if caller.Apps == nil {
+		return nil
+	}
+	var stored []storedRelease
+	if _, err := s.readSetting(ctx, releasesKey(app), &stored); err != nil {
+		return err
+	}
+	i := slices.IndexFunc(stored, func(r storedRelease) bool { return r.Revision == revision })
+	if i < 0 {
+		return s.limitRefusal(caller.Name, "the server has no record of the image of "+revision+", so it does not go on with it: run shipelle deploy again; nothing is changed")
+	}
+	registry, repo, _ := stored[i].source()
+	return s.imageWithinLimit(caller, app, registry, repo)
+}
+
+func (s *Server) identitiesWithinLimit(caller Caller, app string, named []string, existing deployedApp) error {
+	if caller.Apps == nil {
+		return nil
+	}
+	for _, id := range named {
+		if !existing.hasIdentity(id) {
+			return s.limitRefusal(caller.Name, "identities names "+identityName(id)+", which "+app+" does not have yet: someone without a limit deploys it with that identity once, and the app keeps it; nothing is changed")
+		}
+	}
+	return nil
 }
 
 func (s *Server) allow(email string, need Level, t target) error {
