@@ -363,13 +363,17 @@ func TestDeployDefaults(t *testing.T) {
 
 func TestDeployScaleRule(t *testing.T) {
 	const requests = `{"http":{"metadata":{"concurrentRequests":"50"}},"name":"shipelle-requests"}`
+	const byHand = `{"http":{"metadata":{"concurrentRequests":"7"}},"name":"by-hand"}`
+	const queue = `{"custom":{"auth":[{"secretRef":"queue","triggerParameter":"connection"}],"metadata":{"queueLength":"5"},"type":"azure-servicebus"},"name":"queue"}`
 	limited := strings.Replace(helloTOML, "max = 2", "max = 2\nconcurrency = 50", 1)
 	for name, c := range map[string]struct{ toml, rules, want string }{
 		"a new app with a limit":       {limited, "", `{"maxReplicas":2,"minReplicas":0,"rules":[` + requests + `]}`},
 		"a new app without":            {helloTOML, "", `{"maxReplicas":2,"minReplicas":0}`},
 		"a changed limit":              {limited, `[{"name":"shipelle-requests","http":{"metadata":{"concurrentRequests":"10"}}}]`, `{"maxReplicas":2,"minReplicas":0,"rules":[` + requests + `]}`},
 		"a limit taken out":            {helloTOML, "[" + requests + "]", `{"maxReplicas":2,"minReplicas":0,"rules":[]}`},
-		"a rule shipelle did not make": {helloTOML, `[{"name":"by-hand","http":{"metadata":{"concurrentRequests":"7"}}}]`, `{"maxReplicas":2,"minReplicas":0}`},
+		"a rule shipelle did not make": {helloTOML, "[" + byHand + "]", `{"maxReplicas":2,"minReplicas":0}`},
+		"a limit beside other rules":   {limited, "[" + byHand + "," + queue + "]", `{"maxReplicas":2,"minReplicas":0,"rules":[` + byHand + "," + queue + "," + requests + `]}`},
+		"a limit taken out beside one": {helloTOML, "[" + requests + "," + queue + "]", `{"maxReplicas":2,"minReplicas":0,"rules":[` + queue + `]}`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e, az := newDeployAPI(t, "shipelle")

@@ -53,7 +53,9 @@ func TestStatusAndListReadProvisioning(t *testing.T) {
 
 func TestStatusReadsConcurrency(t *testing.T) {
 	for scale, want := range map[string]int{
-		`{"rules":[{"name":"queue","custom":{"type":"cpu"}},{"name":"shipelle-requests","http":{"metadata":{"concurrentRequests":"50"}}}]}`: 50,
+		`{"rules":[{"name":"queue","custom":{"type":"cpu"}},{"name":"shipelle-requests","http":{"metadata":{"concurrentRequests":"50"}}}]}`:                          50,
+		`{"rules":[{"name":"by-hand","http":{"metadata":{"concurrentRequests":"7"}}},{"name":"shipelle-requests","http":{"metadata":{"concurrentRequests":"50"}}}]}`: 50,
+		`{"rules":[{"name":"by-hand","http":{"metadata":{"concurrentRequests":"7"}}}]}`:                                                                              0,
 		`{"minReplicas":0,"rules":null}`: 0,
 	} {
 		s, c := dev(t)

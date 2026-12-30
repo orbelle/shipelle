@@ -90,7 +90,7 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 ## Apps
 
 - shipelle deploy creates or updates the app, waits for the new revision to be healthy, and otherwise puts the last healthy revision back and says so.
-- An app has secrets, databases, volumes, object storage, extra internal ports, a release command and scaling, each through the CLI, with no infrastructure change.
+- An app has secrets, databases, volumes, object storage, extra internal ports, a release command and scaling, also by the requests that one replica takes at once, each through the CLI, with no infrastructure change.
 - shipelle images prune removes old images of an app from the registry. It keeps the newest, as many as asked, every image that an app of the environment runs and every image named to be kept, and with --dry-run it only shows what it would remove. The server removes them; the sign-in that pushes images cannot delete.
 - An app may run as an identity the operator has allowed by name.
 - When the operator names the environment's Azure sandbox groups, shipelle apps and the dashboard show their sandboxes. One list has every app, with its type, container or sandbox. Sandboxes that shipelle did not deploy are in a table of their own. A group that cannot be read is named with the reason. Shipelle changes no sandbox that it did not deploy.
@@ -107,7 +107,7 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - scale, restart and every other command for something that a sandbox does not have are refused with the reason, and nothing is changed.
 - shipelle certs add gives an app a domain of its own, as fly certs does. The environment makes and renews its certificate, and the domain stays when the app is deployed again. While the DNS records are missing, the command prints them and changes nothing: shipelle makes no DNS record. On a private app, sign-in works at that domain.
 - shipelle certs remove takes the domain off again, with the certificate that shipelle made and the sign-in address, and nothing else. shipelle destroy does the same for the domains of the app.
-- An app may have a list of its releases, a return to an earlier one, scheduled jobs, and scaling by requests. These are in fly.io and not yet in Shipelle.
+- An app may have a list of its releases, a return to an earlier one, and scheduled jobs. These are in fly.io and not yet in Shipelle.
 
 ## Access
 

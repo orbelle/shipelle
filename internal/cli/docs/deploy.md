@@ -126,8 +126,8 @@ concurrency = 50
 ```
 
 - When the replicas have more requests at once than that, Azure adds another, up to `max`. It is the target Azure scales by, not a cap: no request is refused for it. With `max` 1 it changes nothing.
-- `shipelle deploy` writes it to the app's scale rule in Azure, in place of any other rule there. `shipelle config` and `shipelle status <app>` show it as `requests`; `--json` has it as `concurrency`. `shipelle scale` keeps it.
-- It is a whole number of at least 1; `shipelle config` and `shipelle deploy` refuse any other. Without it, Azure's own limit applies, and a deploy after you take it out of the file goes back to that.
+- `shipelle deploy` writes it to the app's scale rule `shipelle-requests` in Azure, and leaves any other rule there as it is. `shipelle config` and `shipelle status <app>` show it as `requests`; `--json` has it as `concurrency`. `shipelle scale` keeps it.
+- It is a whole number of at least 1; `shipelle config` and `shipelle deploy` refuse any other. Without it, `shipelle deploy` sets no such rule, and a deploy after you take it out of the file removes the one it made. An app with no scale rule at all has Azure's own limit.
 - `[env.<name>.scale]` overrides it for one environment.
 
 ## One file, several environments

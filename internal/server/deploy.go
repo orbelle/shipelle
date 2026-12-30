@@ -22,7 +22,6 @@ const (
 	maxDeployBody = 64 * 1024
 	DeployedBy    = apps.ManagedBy
 	defaultCPU    = 0.5
-	requestsRule  = "shipelle-requests"
 )
 
 var imageTag = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
@@ -61,9 +60,7 @@ type deployedApp struct {
 		} `json:"configuration"`
 		Template struct {
 			Scale struct {
-				Rules []struct {
-					Name string `json:"name"`
-				} `json:"rules"`
+				Rules []map[string]any `json:"rules"`
 			} `json:"scale"`
 		} `json:"template"`
 	} `json:"properties"`
@@ -145,17 +142,23 @@ func replicas(cfg appconfig.Config) (int, int) {
 func scaleFor(cfg appconfig.Config, existing deployedApp) map[string]any {
 	min, max := replicas(cfg)
 	scale := map[string]any{"minReplicas": min, "maxReplicas": max}
-	if cfg.Scale != nil && cfg.Scale.Concurrency > 0 {
-		scale["rules"] = []any{map[string]any{
-			"name": requestsRule,
-			"http": map[string]any{"metadata": map[string]string{"concurrentRequests": strconv.Itoa(cfg.Scale.Concurrency)}},
-		}}
-		return scale
-	}
-	for _, r := range existing.Properties.Template.Scale.Rules {
-		if r.Name == requestsRule {
-			scale["rules"] = []any{}
+	current := existing.Properties.Template.Scale.Rules
+	rules := []map[string]any{}
+	for _, r := range current {
+		if r["name"] != apps.RequestsRule {
+			rules = append(rules, r)
 		}
+	}
+	changed := len(rules) < len(current)
+	if cfg.Scale != nil && cfg.Scale.Concurrency > 0 {
+		changed = true
+		rules = append(rules, map[string]any{
+			"name": apps.RequestsRule,
+			"http": map[string]any{"metadata": map[string]string{"concurrentRequests": strconv.Itoa(cfg.Scale.Concurrency)}},
+		})
+	}
+	if changed {
+		scale["rules"] = rules
 	}
 	return scale
 }

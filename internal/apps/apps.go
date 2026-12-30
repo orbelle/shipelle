@@ -156,6 +156,7 @@ type containerApp struct {
 			} `json:"containers"`
 			Scale struct {
 				Rules []struct {
+					Name string `json:"name"`
 					HTTP struct {
 						Metadata struct {
 							ConcurrentRequests string `json:"concurrentRequests"`
@@ -174,6 +175,7 @@ const (
 	ByTerraformTag = "managed by Terraform, tag ManagedBy=terraform"
 	ByAnotherOwner = "not made by shipelle, no tag ManagedBy=shipelle"
 	ManagedBy      = "shipelle"
+	RequestsRule   = "shipelle-requests"
 )
 
 func SelfProtection(name, self string) string {
@@ -242,7 +244,8 @@ func (a containerApp) image() string {
 
 func (a containerApp) concurrency() int {
 	for _, r := range a.Properties.Template.Scale.Rules {
-		if n, err := strconv.Atoi(r.HTTP.Metadata.ConcurrentRequests); err == nil {
+		if r.Name == RequestsRule {
+			n, _ := strconv.Atoi(r.HTTP.Metadata.ConcurrentRequests)
 			return n
 		}
 	}
