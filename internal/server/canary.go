@@ -46,6 +46,10 @@ func (s *Server) shareTraffic(w http.ResponseWriter, r *http.Request, caller Cal
 		fail(w, http.StatusConflict, "revision "+revision+" is not the newest of "+app+", so it does not take a share of the traffic: a newer change took its place")
 		return
 	}
+	if err := s.newestWithinLimit(caller, app, live); err != nil {
+		s.armFail(w, "app.canary", app, caller, err)
+		return
+	}
 	earlier := live.pinnedBeside(revision)
 	if earlier == "" || earlier == revision {
 		fail(w, http.StatusConflict, "no earlier revision of "+app+" has the traffic, so there is none to share with "+revision)

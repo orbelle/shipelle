@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"slices"
@@ -213,6 +214,32 @@ func (s *Server) imageWithinLimit(caller Caller, app, registry, repo string) err
 		return nil
 	}
 	return s.limitRefusal(caller.Name, "image is "+registry+"/"+repo+", which is neither "+own+" of "+s.Registry.Server+" nor a shared image of "+SharedImagesSetting+"; nothing is changed")
+}
+
+func (s *Server) newestWithinLimit(caller Caller, app string, live deployedApp) error {
+	for _, c := range live.Properties.Template.Containers {
+		registry, repo, _ := storedRelease{Image: c.Image}.source()
+		if err := s.imageWithinLimit(caller, app, registry, repo); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Server) startedWithinLimit(ctx context.Context, caller Caller, app, revision string) error {
+	if caller.Apps == nil {
+		return nil
+	}
+	var stored []storedRelease
+	if _, err := s.readSetting(ctx, releasesKey(app), &stored); err != nil {
+		return err
+	}
+	i := slices.IndexFunc(stored, func(r storedRelease) bool { return r.Revision == revision })
+	if i < 0 {
+		return s.limitRefusal(caller.Name, "the server has no record of the image of "+revision+", so it does not go on with it: run shipelle deploy again; nothing is changed")
+	}
+	registry, repo, _ := stored[i].source()
+	return s.imageWithinLimit(caller, app, registry, repo)
 }
 
 func (s *Server) identitiesWithinLimit(caller Caller, app string, named []string, existing deployedApp) error {

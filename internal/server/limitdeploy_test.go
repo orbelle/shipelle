@@ -194,6 +194,78 @@ func TestALimitedDeployerRunsASandbox(t *testing.T) {
 	}
 }
 
+func TestALimitedDeployerDoesNotGoOnWithASandboxOfAForeignImage(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []string{"diskimages", "sandboxes"} {
+		h := holding(t, kind, false, limitedDeployer(t), func(s *Server) { s.waits.sandboxStep = shortStep })
+		h.s.Images = newFakeACR(t, "apps/hello:v1", "apps/payments:v1").check()
+		own := runningImage(sandboxTOML, "apps/hello")
+		code, raw := h.call(t, "POST", "/v1/apps/hello/deploy", h.is.person("ann@example.com"), stepBody(runningImage(sandboxTOML, "apps/payments"), "", 600))
+		revision, _ := decode(t, raw)["revision"].(string)
+		if code != 200 || revision == "" {
+			t.Fatalf("%s: %d %s", kind, code, raw)
+		}
+		eventually(t, "Azure has the request", func() bool { return h.posts(kind) == 1 })
+		left, writes := h.f.left(), len(h.f.writes())
+		before, _ := h.fv.value(releasesKey("hello"))
+		refused := func(name, want string, call func() (int, map[string]any, string)) {
+			t.Helper()
+			if code, _, raw := call(); code != http.StatusForbidden || !strings.Contains(raw, limitedToHello+want) || h.f.left() != left || len(h.f.writes()) != writes {
+				t.Errorf("%s, %s: %d %s %v", kind, name, code, raw, h.f.writes())
+			}
+		}
+		goOn := func() (int, map[string]any, string) { return deployHello(t, h.apiEnv, stepBody(own, revision, 600)) }
+		refused("deploy", "image is "+pullRegistry+"/apps/payments", goOn)
+		refused("release", "image is "+pullRegistry+"/apps/payments", func() (int, map[string]any, string) { return putBack(t, h.apiEnv, 1, revision) })
+		if after, _ := h.fv.value(releasesKey("hello")); after != before {
+			t.Errorf("%s: the releases changed: %s", kind, after)
+		}
+		h.s.dropReleases(t.Context(), "hello")
+		refused("no record", "the server has no record of the image of "+revision, goOn)
+		h.release()
+	}
+}
+
+func TestALimitedDeployerGoesOnWithTheirOwnSandbox(t *testing.T) {
+	t.Parallel()
+	h := holding(t, "diskimages", false, limitedDeployer(t), func(s *Server) { s.waits.sandboxStep = shortStep })
+	config := runningImage(sandboxTOML, "apps/hello")
+	code, res, raw := deployHello(t, h.apiEnv, stepBody(config, "", 600))
+	revision, _ := res["revision"].(string)
+	if code != 200 || res["state"] != "building" {
+		t.Fatalf("%d %s", code, raw)
+	}
+	h.release()
+	h.s.waits.sandboxStep = time.Minute
+	if code, res, raw = deployHello(t, h.apiEnv, stepBody(config, revision, 600)); code != 200 || res["state"] != "done" || res["revision"] != revision {
+		t.Errorf("%d %s", code, raw)
+	}
+}
+
+func TestALimitedDeployerGivesNoTrafficToAForeignImage(t *testing.T) {
+	t.Parallel()
+	e, az, _ := newLimitedReleases(t)
+	az.Merge = true
+	own := runningImage(helloTOML, "apps/hello")
+	first := asAnn(t, e, deployBody(own, "v1"))
+	const made = "hello--made"
+	for image, want := range map[string]int{"apps/payments:v1": http.StatusForbidden, "apps/hello:v2": http.StatusOK} {
+		for name, call := range map[string]func() (int, map[string]any, string){
+			"share":   func() (int, map[string]any, string) { return callCanary(t, e, own, made, 10) },
+			"canary":  func() (int, map[string]any, string) { return callCanary(t, e, own, made, 0) },
+			"release": func() (int, map[string]any, string) { return putBack(t, e, 1, made) },
+		} {
+			live := liveCanary(made, `{"revisionName":"`+first+`","weight":100}`)
+			az.ARM[appsPath+"hello"] = strings.Replace(live, `"configuration":`, `"template":{"containers":[{"name":"hello","image":"`+pullRegistry+"/"+image+"@"+newDigest+`"}]},"configuration":`, 1)
+			writes := len(az.Writes())
+			code, _, raw := call()
+			if code != want || want == http.StatusForbidden && (!strings.Contains(raw, limitedToHello+"image is "+pullRegistry+"/apps/payments") || len(az.Writes()) != writes) {
+				t.Errorf("%s of %s: %d %s", name, image, code, raw)
+			}
+		}
+	}
+}
+
 func TestALimitedDeployerOpensAShellOnlyInAnAppKeptFromThePullIdentity(t *testing.T) {
 	t.Parallel()
 	e := newExecAPI(t)

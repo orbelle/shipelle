@@ -135,6 +135,10 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 			fail(w, http.StatusConflict, "no deploy "+revision+" of "+app+" is under way: run shipelle deploy again")
 			return
 		}
+		if err := s.startedWithinLimit(ctx, caller, app, revision); err != nil {
+			s.armFail(w, "app.deploy", app, caller, err)
+			return
+		}
 	}
 	for _, b := range boxes {
 		switch rev := b.Labels[sandboxes.RevisionLabel]; {

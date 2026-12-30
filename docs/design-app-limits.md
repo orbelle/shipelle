@@ -233,7 +233,7 @@ A deploy by a limited entry, or with a token that one made, is refused with 403 
 | Setting | Rule |
 |---|---|
 | `name` | The app in the path, as today, and that is inside |
-| `image` | `apps/<app>` of this app, or a [shared image](#the-registry-sign-in), in the registry of the environment. Without a limit any repository of the registry is accepted, the images of other apps included. With `shipelle deploy --image` and for a release that is put back, the rule is for the image that would run, not for the one in the file |
+| `image` | `apps/<app>` of this app, or a [shared image](#the-registry-sign-in), in the registry of the environment. Without a limit any repository of the registry is accepted, the images of other apps included. With `shipelle deploy --image` and for a release that is put back, the rule is for the image that would run, not for the one in the file. A call that goes on with a deploy, a canary or a release under way is judged by the image that it was started with, whoever started it |
 | `identities` | Only names that the app already has. Someone without a limit deploys a new one once, and the app keeps it, as today |
 | `secrets`, `mounts` | No new rule. The server looks only for secrets and volumes of the app itself |
 | `publish` | Allowed. It opens the app to others and gives it nothing |
