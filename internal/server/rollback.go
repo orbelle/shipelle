@@ -59,11 +59,17 @@ func lastHealthy(revs []revisionRow, failed string) (revisionRow, bool) {
 func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackResult, error) {
 	var out rollbackResult
 	var revs []revisionRow
+	templates := map[string]dbApp{}
 	err := s.ARM.List(ctx, appPath(app)+"/revisions", appsAPI, func(raw json.RawMessage) error {
 		var r revisionRow
 		if err := json.Unmarshal(raw, &r); err != nil {
 			return err
 		}
+		var full dbApp
+		if err := json.Unmarshal(raw, &full); err != nil {
+			return err
+		}
+		templates[r.Name] = full
 		revs = append(revs, r)
 		return nil
 	})
@@ -82,6 +88,7 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 		out.Activated = true
 	}
 	var current struct {
+		Tags       map[string]string `json:"tags"`
 		Properties struct {
 			Configuration map[string]any `json:"configuration"`
 		} `json:"properties"`
@@ -114,7 +121,8 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 			out.Deactivated = true
 		}
 	}
-	return out, nil
+	served := templates[good.Name].Properties.Template
+	return out, s.followApp(ctx, app, current.Tags, served.Containers, served.Volumes, nil)
 }
 
 func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller) {

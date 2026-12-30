@@ -251,13 +251,14 @@ func (s *Server) power(action string) func(http.ResponseWriter, *http.Request, C
 }
 
 type destroyResult struct {
-	Status  int
-	Gone    bool
-	Secrets []string
-	Repo    string
-	Tokens  []string
-	Volumes []string
-	Sandbox []string
+	Status    int
+	Gone      bool
+	Secrets   []string
+	Repo      string
+	Tokens    []string
+	Volumes   []string
+	Sandbox   []string
+	Schedules []string
 }
 
 type confirmError struct {
@@ -311,6 +312,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 			s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "sign-in callback removal", "error", err.Error())
 		}
 	}
+	schedules, jerr := s.dropSchedules(ctx, app, existing.Tags)
 	certProblems := s.dropAppCerts(ctx, app, existing)
 	removed, left, serr := s.dropAppSecrets(ctx, app)
 	repo, rerr := s.removeRepository(ctx, caller, app)
@@ -321,14 +323,18 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		beforeVolumes()
 	}
 	vols, volsLeft, verr := s.dropAppVolumes(ctx, app)
-	if absent && len(boxes) == 0 && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && rerr == nil && len(revoked) == 0 && terr == nil && merr == nil && len(vols) == 0 && verr == nil {
+	if absent && len(boxes) == 0 && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && rerr == nil && len(revoked) == 0 && terr == nil && merr == nil && len(vols) == 0 && verr == nil && len(schedules) == 0 && jerr == nil {
 		return destroyResult{}, arm.ErrNotFound
 	}
-	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes)
-	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols}
+	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes, "schedulesRemoved", schedules)
+	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols, Schedules: schedules}
 	var problems []string
 	for _, p := range certProblems {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "certificate removal", "error", p)
+	}
+	if jerr != nil {
+		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "schedule removal", "error", jerr.Error())
+		problems = append(problems, "its schedules are not all removed ("+jerr.Error()+")")
 	}
 	if serr != nil {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "secrets removal", "secretsLeft", left, "error", serr.Error())
@@ -387,7 +393,7 @@ func (s *Server) destroy(w http.ResponseWriter, r *http.Request, caller Caller) 
 	if res.Gone {
 		st = "gone"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"app": app, "destroyed": true, "state": st, "secretsRemoved": res.Secrets, "repositoryRemoved": res.Repo, "tokensRevoked": res.Tokens, "volumesRemoved": res.Volumes, "sandboxRemoved": res.Sandbox})
+	writeJSON(w, http.StatusOK, map[string]any{"app": app, "destroyed": true, "state": st, "secretsRemoved": res.Secrets, "repositoryRemoved": res.Repo, "tokensRevoked": res.Tokens, "volumesRemoved": res.Volumes, "sandboxRemoved": res.Sandbox, "schedulesRemoved": res.Schedules})
 }
 
 func (s *Server) dropAppSecrets(ctx context.Context, app string) (removed, left []string, err error) {

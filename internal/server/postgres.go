@@ -329,6 +329,9 @@ func (s *Server) rollApp(ctx context.Context, app string, a dbApp, tags map[stri
 		template["volumes"] = a.Properties.Template.Volumes
 	}
 	status, err := s.ARM.Do(ctx, http.MethodPatch, appPath(app), appsAPI, map[string]any{"tags": tags, "properties": map[string]any{"template": template}}, nil)
+	if err == nil {
+		err = s.followApp(ctx, app, tags, a.Properties.Template.Containers, a.Properties.Template.Volumes, nil)
+	}
 	return app + "--" + suffix, status, err
 }
 
@@ -362,7 +365,8 @@ func (s *Server) attachDatabase(w http.ResponseWriter, r *http.Request, caller C
 		s.pgFail(w, "db.attach", db, app, caller, err)
 		return
 	}
-	if err := admin.Grant(r.Context(), db, pgadmin.Principal{Name: app, ObjectID: a.Identity.PrincipalID, Type: pgadmin.Service}, role); err != nil {
+	p := pgadmin.Principal{Name: app, ObjectID: a.Identity.PrincipalID, Type: pgadmin.Service}
+	if err := s.grantWithSchedules(r.Context(), admin, db, p, role); err != nil {
 		s.pgFail(w, "db.attach", db, app, caller, err)
 		return
 	}
@@ -396,7 +400,7 @@ func (s *Server) detachDatabase(w http.ResponseWriter, r *http.Request, caller C
 		s.pgFail(w, "db.detach", db, app, caller, err)
 		return
 	}
-	revoked, err := admin.Revoke(r.Context(), db, app)
+	revoked, err := s.revokeWithSchedules(r.Context(), admin, db, app)
 	if err != nil {
 		s.pgFail(w, "db.detach", db, app, caller, err)
 		return

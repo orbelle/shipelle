@@ -58,6 +58,7 @@ func commands() []command {
 		{name: "tokens", topic: "auth", subs: []string{"create", "list", "revoke"}, summary: "Create, list or revoke an app's deploy or secrets tokens, for a pipeline's SHIPELLE_API_TOKEN (as fly tokens create deploy)", run: tokensCmd},
 		{name: "status", topic: "apps", summary: "Show one app's revisions, traffic, health and URL", run: showStatus},
 		{name: "logs", topic: "apps", summary: "Show an app's recent logs; --follow keeps polling", run: showLogs},
+		{name: "runs", topic: "apps", summary: "Show the runs of an app's scheduled commands: when each ran, its result and its output", run: showRuns},
 		{name: "db", topic: "deploy", subs: []string{"list", "create", "attach", "detach", "users", "connect"}, summary: "Create, list, attach or detach the environment's Postgres databases, manage who uses them (db users) and open psql on one as yourself (db connect), as fly mpg (Entra sign-in, no passwords)", run: db},
 		{name: "storage", topic: "storage", subs: []string{"create", "list", "destroy"}, summary: "Create, list or destroy a persistent object storage bucket, its access set on an app as secrets (as fly storage; the Azure Blob API)", run: storageCmd},
 		{name: "data", topic: "data", subs: []string{"list", "describe", "attach", "detach"}, summary: "List and describe the data service's data sets, and attach or detach one to an app (DATA_URL, read with the app's managed identity, no key)", run: dataCmd},

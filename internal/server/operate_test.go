@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -185,7 +186,7 @@ func TestOperate(t *testing.T) {
 			t.Fatalf("destroy without confirm %q: %d", b, code)
 		}
 	}
-	if code, _ := e.call(t, "DELETE", "/v1/apps/web", tok, `{"confirm":"web"}`); code != 200 || fa.calls[len(fa.calls)-1] != "DELETE /providers/Microsoft.App/containerApps/web" {
+	if code, _ := e.call(t, "DELETE", "/v1/apps/web", tok, `{"confirm":"web"}`); code != 200 || !slices.Contains(fa.calls, "DELETE /providers/Microsoft.App/containerApps/web") {
 		t.Fatalf("destroy: %d", code)
 	}
 	for _, p := range [][2]string{{"POST", "/v1/apps/web/restart"}, {"POST", "/v1/apps/web/stop"}, {"DELETE", "/v1/apps/web"}} {
@@ -241,7 +242,7 @@ func TestDestroyRefusesSelf(t *testing.T) {
 	if !strings.Contains(e.logs.String(), `"msg":"app.destroy refused"`) {
 		t.Fatalf("no refusal log:\n%s", e.logs.String())
 	}
-	if code, _ := e.call(t, "DELETE", "/v1/apps/other", tok, `{"confirm":"other"}`); code != 200 || fa.calls[len(fa.calls)-1] != "DELETE /providers/Microsoft.App/containerApps/other" {
+	if code, _ := e.call(t, "DELETE", "/v1/apps/other", tok, `{"confirm":"other"}`); code != 200 || !slices.Contains(fa.calls, "DELETE /providers/Microsoft.App/containerApps/other") {
 		t.Fatalf("destroy other: %d", code)
 	}
 }

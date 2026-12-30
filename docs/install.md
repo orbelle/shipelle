@@ -57,6 +57,7 @@ Leave out what you do not want. The server starts without it and refuses only th
 | `<app>.<domain>` addresses | Wildcard certificate on the Container Apps environment | See [DNS and certificate](#6-dns-and-certificate) |
 | Sandboxes shown beside the apps | Azure sandbox groups (`Microsoft.App/sandboxGroups`) | In the resource group of the environment. Shipelle shows the sandboxes in them |
 | Apps with `type = "sandbox"` | The first of those sandbox groups | The pull identity assigned to it as a user-assigned identity. Shipelle makes the disk images and sandboxes in it |
+| Commands on a schedule, with `[[schedules]]` in `deploy/app.toml` | None to create | The role Scheduled jobs in [Rights](#3-the-servers-rights). Shipelle makes the jobs |
 | `shipelle test` | Two manually started Container Apps jobs | See [The test jobs](#the-test-jobs) |
 
 Shipelle does not use Redis, a deploy pipeline, a Front Door or a secret store of any other kind. Do not create them for shipelle.
@@ -76,6 +77,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 | Storage Account Contributor | The storage account | Buckets and volumes |
 | Environment storage (custom, below) | The Container Apps environment | Mounting volumes |
 | App certificates (custom, below) | The Container Apps environment | `shipelle certs`: a certificate for an app's own domain |
+| Scheduled jobs (custom, below) | Resource group | Only for apps with `[[schedules]]`: making, changing and removing the Azure jobs that run their commands |
 | Container Apps Jobs Operator | Each test job | `shipelle test` |
 | Managed Identity Operator | Each identity in `SHIPELLE_SERVER_APP_IDENTITIES` | Letting an app run as an identity you allow |
 | Sandbox reader (custom, below) | Each sandbox group in `SHIPELLE_SERVER_SANDBOX_GROUPS` | Showing its sandboxes |
@@ -84,7 +86,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 
 Assign to the **pull** identity: AcrPull on the registry, and nothing else.
 
-The custom roles exist so the server gets no broader built-in one. These three have only actions, with no data actions:
+The custom roles exist so the server gets no broader built-in one. These four have only actions, with no data actions:
 
 ```
 Registry token issuer
@@ -110,7 +112,16 @@ App certificates
   Microsoft.App/managedEnvironments/managedCertificates/read
   Microsoft.App/managedEnvironments/managedCertificates/write
   Microsoft.App/managedEnvironments/managedCertificates/delete
+
+Scheduled jobs
+  Microsoft.App/jobs/read
+  Microsoft.App/jobs/write
+  Microsoft.App/jobs/delete
 ```
+
+Scheduled jobs is assigned on the resource group because the jobs do not exist before the first deploy, and Azure has no narrower scope that covers a job to come. Container Apps Contributor does not cover jobs. The built-in role Container Apps Jobs Contributor works in its place, but it also permits starting jobs and listing their secrets. The server changes only jobs that it made.
+
+A scheduled command runs as an identity of its own, which Azure makes with its job. Shipelle gives that identity the databases, data sets and services of the app. An Azure role that you assign by hand to the app's own identity does not reach it. When a scheduled command needs such a role, assign the role to a user-assigned identity, list that in `SHIPELLE_SERVER_APP_IDENTITIES`, and let the app name it in `identities` in its `deploy/app.toml`: the app and its scheduled commands then both carry it.
 
 Sandbox reader has no actions and one data action:
 
@@ -349,6 +360,7 @@ To go back, release the tag of the version before, or, when your code updates th
 | An app's address does not bind | The `*` TXT record is missing |
 | `shipelle certs add` says there is no access to `managedCertificates` | The server's identity lacks the role App certificates on the Container Apps environment. See [Rights](#3-the-servers-rights) |
 | `shipelle certs add` says Azure made no certificate | The app was stopped, or a CAA record of the domain does not allow `digicert.com`. Correct it and run the command again |
+| `shipelle deploy` says that the app is deployed but its schedules are not in line, with no access to `jobs` | The server's identity lacks the role Scheduled jobs on the resource group. Assign it and deploy again. See [Rights](#3-the-servers-rights) |
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
 | A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |
 | `shipelle apps` says a sandbox group could not be read | The server's identity lacks the role Sandbox reader on that group, or `SHIPELLE_SERVER_SANDBOX_GROUPS` gives the wrong region or name. See [Rights](#3-the-servers-rights) |

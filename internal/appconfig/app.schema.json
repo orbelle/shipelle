@@ -77,6 +77,9 @@
     "identities": {
       "$ref": "#/$defs/identities"
     },
+    "schedules": {
+      "$ref": "#/$defs/schedules"
+    },
     "env": {
       "type": "object",
       "description": "Overrides per environment name, applied over the base.",
@@ -290,6 +293,41 @@
         "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{2,127}$"
       }
     },
+    "schedules": {
+      "type": "array",
+      "description": "Commands that run on a schedule, each as an Azure job in the app's image, with the app's vars, secrets, mounts, cpu, memory and attached database variables, and with the same access as the app through shipelle. Every shipelle deploy brings the jobs in line with this list: a schedule taken out of it is removed. shipelle runs <app> shows the runs.",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "schedule",
+          "command"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The schedule's name, such as nightly.",
+            "pattern": "^[a-z][a-z0-9]{0,14}$"
+          },
+          "schedule": {
+            "type": "string",
+            "description": "When the command runs, in UTC, as the five numeric fields of cron: minute, hour, day of the month, month and day of the week (0 is Sunday). 0 2 * * * is every day at 02:00, */15 * * * * every 15 minutes, 0 8 * * 1-5 at 08:00 on weekdays."
+          },
+          "command": {
+            "type": "array",
+            "description": "The command, as an argv (the image needs no shell). A non-zero exit is a failed run. A run is not tried again, and Azure ends it after an hour.",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
     "override": {
       "type": "object",
       "additionalProperties": false,
@@ -353,6 +391,9 @@
         },
         "identities": {
           "$ref": "#/$defs/identities"
+        },
+        "schedules": {
+          "$ref": "#/$defs/schedules"
         }
       }
     }

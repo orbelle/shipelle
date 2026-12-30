@@ -454,6 +454,10 @@ func (s *Server) attachData(w http.ResponseWriter, r *http.Request, caller Calle
 	current := parseDataSets(a.Tags[dataSetsTag])
 	for _, c := range current {
 		if c.Dataset == name && c.Role == role && a.Tags[dataURLTag] == base && a.Tags[dataAudienceTag] == s.Data.Audience {
+			if err := s.followApp(r.Context(), app, a.Tags, a.Properties.Template.Containers, a.Properties.Template.Volumes, nil); err != nil {
+				s.armFail(w, "data.attach", app, caller, err)
+				return
+			}
 			writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "dataset": name, "app": app, "role": role, "url": base, "vars": dataVarNames, "attached": false, "datasets": current})
 			return
 		}

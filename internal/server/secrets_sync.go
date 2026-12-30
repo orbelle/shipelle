@@ -227,6 +227,9 @@ func (s *Server) syncSecrets(w http.ResponseWriter, r *http.Request, caller Call
 	withInits(template, def.Properties.Template.InitContainers, cs)
 	props := map[string]any{"configuration": config, "template": template}
 	status, err := s.ARM.Do(r.Context(), http.MethodPatch, appPath(app), appsAPI, map[string]any{"properties": props}, nil)
+	if err == nil {
+		err = s.followApp(r.Context(), app, def.Tags, cs, vs, set.Config)
+	}
 	if err != nil {
 		s.armFail(w, "secrets.sync", app, caller, err)
 		return

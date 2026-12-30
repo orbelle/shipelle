@@ -1,6 +1,6 @@
 # shipelle
 
-shipelle gives developers the fly.io experience on Azure Container Apps, without needing to know Azure. A developer pushes an image and runs `shipelle deploy`; shipelle creates or updates the container app, waits for the new revision to be healthy and rolls back if it is not. Apps get secrets, databases, volumes, object storage, logs, exec and scaling through the same CLI, and a dashboard shows them in a browser.
+shipelle gives developers the fly.io experience on Azure Container Apps, without needing to know Azure. A developer pushes an image and runs `shipelle deploy`; shipelle creates or updates the container app, waits for the new revision to be healthy and rolls back if it is not. Apps get secrets, databases, volumes, object storage, logs, exec, scaling and commands on a schedule through the same CLI, and a dashboard shows them in a browser.
 
 It has two parts:
 

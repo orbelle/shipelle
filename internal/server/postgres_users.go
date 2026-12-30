@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -37,6 +38,9 @@ type dbUser struct {
 func kindOf(who string) string {
 	if strings.Contains(who, "@") {
 		return "person"
+	}
+	if strings.Contains(who, ".") {
+		return "schedule"
 	}
 	return "app"
 }
@@ -158,7 +162,8 @@ func (s *Server) listDatabaseUsers(w http.ResponseWriter, r *http.Request, calle
 	}
 	users := []dbUser{}
 	for _, m := range members {
-		users = append(users, dbUser{Name: m.Name, Role: m.Role, Kind: kindOf(m.Name), Attached: attached[m.Name]})
+		app, _, _ := strings.Cut(m.Name, ".")
+		users = append(users, dbUser{Name: m.Name, Role: m.Role, Kind: kindOf(m.Name), Attached: kindOf(m.Name) != "person" && attached[app]})
 	}
 	s.Log.Info("db.users.list", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "database", db, "users", len(users))
 	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "database": db, "users": users})
@@ -220,7 +225,13 @@ func (s *Server) grantUser(w http.ResponseWriter, r *http.Request, caller Caller
 		fail(w, http.StatusNotFound, who+" has no role on database "+db+": shipelle db users add "+db+" "+who+" --role "+role)
 		return
 	}
-	if err := admin.Grant(r.Context(), db, p, role); err != nil {
+	give := admin.Grant
+	if p.Type == pgadmin.Service {
+		give = func(ctx context.Context, db string, p pgadmin.Principal, role string) error {
+			return s.grantWithSchedules(ctx, admin, db, p, role)
+		}
+	}
+	if err := give(r.Context(), db, p, role); err != nil {
 		s.pgFail(w, action, db, who, caller, err)
 		return
 	}
@@ -246,7 +257,7 @@ func (s *Server) removeDatabaseUser(w http.ResponseWriter, r *http.Request, call
 		fail(w, http.StatusNotFound, who+" has no role on database "+db)
 		return
 	}
-	if _, err := admin.Revoke(r.Context(), db, who); err != nil {
+	if _, err := s.revokeWithSchedules(r.Context(), admin, db, who); err != nil {
 		s.pgFail(w, "db.users.remove", db, who, caller, err)
 		return
 	}
