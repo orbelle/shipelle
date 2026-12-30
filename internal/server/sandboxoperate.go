@@ -43,7 +43,7 @@ func (s *Server) sandboxRefused(ctx context.Context, verb, app string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, sandboxCheckLimit)
 	defer cancel()
-	s.listSandboxes(ctx)
+	s.listSandboxes(s.withValues(ctx, app, nil))
 	boxes, _ := s.Sandboxes.Known(app)
 	if len(boxes) == 0 {
 		return nil
@@ -93,6 +93,7 @@ func (s *Server) sandboxStatus(ctx context.Context, app string, missing error) (
 	if s.Sandboxes == nil || !strings.Contains(missing.Error(), "not found in env") {
 		return nil, nil
 	}
+	ctx = s.withValues(ctx, app, nil)
 	boxes, err := s.sandboxesOf(ctx, app)
 	if err != nil {
 		return nil, fmt.Errorf("env %s has no container app %s, and sandbox group %s could not be read: %w", s.Env, app, s.Sandboxes.Home().Name, err)
@@ -103,7 +104,7 @@ func (s *Server) sandboxStatus(ctx context.Context, app string, missing error) (
 	box := currentSandbox(boxes)
 	images, err := s.Sandboxes.ImagesOf(ctx, app)
 	if err != nil {
-		return nil, fmt.Errorf("the image of %s could not be read: %w", app, err)
+		return nil, fmt.Errorf("the image of %s could not be read: %w", app, shown(ctx, err))
 	}
 	out := &sandboxStatus{Name: app, Type: appconfig.TypeSandbox, Revision: box.Labels[sandboxes.RevisionLabel], Sandbox: box}
 	for _, d := range images {
@@ -140,6 +141,7 @@ func (s *Server) powerSandbox(ctx context.Context, caller Caller, app, action st
 			return 0, &protectedError{msg: "cannot " + action + " " + app + " while its sandbox " + b.ID + " is being created: try again when its deploy has ended"}
 		}
 	}
+	ctx = s.withValues(ctx, app, nil)
 	send, want := s.Sandboxes.Stop, "Stopped"
 	if action == "start" {
 		send, want = s.Sandboxes.Resume, "Running"
@@ -156,14 +158,14 @@ func (s *Server) powerSandbox(ctx context.Context, caller Caller, app, action st
 		if action == "start" || !strings.EqualFold(b.State, "Stopping") {
 			err := send(ctx, b.ID)
 			if err != nil && ctx.Err() == nil {
-				return 0, hidden(err)
+				return 0, hidden(ctx, err)
 			}
 			s.audit("app."+action, caller, app, sandboxAttrs(b)...)
 		}
 		err := waitUntil(until, func() (bool, string, error) {
 			state, err := s.Sandboxes.State(ctx, b.ID)
 			if err != nil {
-				return false, hidden(err).Error(), nil
+				return false, hidden(ctx, err).Error(), nil
 			}
 			if action == "stop" && strings.EqualFold(state, "StopFailed") {
 				return false, "", fmt.Errorf("Azure failed to stop sandbox %s of %s", b.ID, app)
@@ -220,7 +222,7 @@ func (s *Server) execSandbox(w http.ResponseWriter, r *http.Request, caller Call
 		err = fmt.Errorf("the command did not end within %s, the longest that shipelle waits for one in a sandbox, and it may still run", sandboxExecLimit)
 	case err != nil:
 		reason = "error"
-		err = hidden(err)
+		err = hidden(s.withValues(ctx, app, nil), err)
 	}
 	s.audit("exec.end", caller, app, append(attrs, "seconds", int(time.Since(start).Seconds()), "ended_by", reason)...)
 	if err != nil {
