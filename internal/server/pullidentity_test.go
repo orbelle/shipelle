@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -316,27 +315,23 @@ func TestOnlyAnAppKeptFromThePullIdentityIsOpenToALimitedPushOrShell(t *testing.
 		"made by Terraform, kept": {keptApp("web", `"ManagedBy":"terraform"`, keptSetting), "", "stays out"},
 	} {
 		e, az, _ := newLimitedDeploy(t, limitedDev(t, "web"))
-		if c.app != "" {
-			az.ARM[appsPath+"web"] = c.app
-		}
+		az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[` + c.app + `]}`
 		az.ARM[jobsList] = `{"value":[` + c.job + `]}`
-		err := e.s.openToLimited(context.Background(), "web")
-		var refused *AuthError
+		open, leftOut, err := e.s.openToLimited(context.Background(), "web")
 		switch {
-		case c.want == "" && err != nil:
+		case err != nil:
 			t.Errorf("%s: %v", name, err)
-		case c.want != "" && (!errors.As(err, &refused) || refused.Status != 403 || !strings.Contains(err.Error(), c.want)):
-			t.Errorf("%s: %v", name, err)
+		case c.want == "" && (len(open) != 1 || len(leftOut) != 0):
+			t.Errorf("%s: left out %v", name, leftOut)
+		case c.want != "" && (len(open) != 0 || len(leftOut) != 1 || leftOut[0].App != "web" || !strings.Contains(leftOut[0].Reason, c.want)):
+			t.Errorf("%s: open %v, left out %v", name, open, leftOut)
 		}
 	}
 	e, az, _ := newLimitedDeploy(t, limitedDev(t, "web"))
-	az.Fail["GET "+appsPath+"web"] = 500
-	if e.s.openToLimited(context.Background(), "web") == nil {
-		t.Error("an app that cannot be read is open")
-	}
-	az.Fail = map[string]int{"GET " + jobsList: 500}
-	az.ARM[appsPath+"web"] = keptApp("web", ours, keptSetting)
-	if e.s.openToLimited(context.Background(), "web") == nil {
-		t.Error("an app whose schedules cannot be read is open")
+	for _, list := range []string{strings.TrimSuffix(appsPath, "/"), jobsList} {
+		az.Fail = map[string]int{"GET " + list: 500}
+		if open, _, err := e.s.openToLimited(context.Background(), "web"); err == nil || len(open) != 0 {
+			t.Errorf("an app is open while %s cannot be read", list)
+		}
 	}
 }

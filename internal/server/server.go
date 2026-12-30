@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orbelle/shipelle/internal/arm"
@@ -59,6 +60,7 @@ type Server struct {
 	SandboxLimits SandboxLimits
 	posts         *openPosts
 	waits         *waits
+	signIns       *sync.RWMutex
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -88,6 +90,9 @@ func checkNames(app, name string) string {
 func (s *Server) Handler() http.Handler {
 	if s.posts == nil {
 		s.posts = &openPosts{all: map[postKey]*openPost{}}
+	}
+	if s.signIns == nil {
+		s.signIns = &sync.RWMutex{}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

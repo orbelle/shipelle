@@ -429,6 +429,10 @@ func (s *Server) pruneImages(w http.ResponseWriter, r *http.Request, caller Call
 	if s.noRegistry(w) {
 		return
 	}
+	if caller.Apps != nil && s.Registry.shares(app) {
+		s.armFail(w, "images.prune", app, caller, s.limitRefusal(caller.Name, AppsRepoPrefix+app+" is a shared image of "+SharedImagesSetting+", which only someone without a limit removes images of"))
+		return
+	}
 	var body struct {
 		Keep   int      `json:"keep"`
 		Images []string `json:"images"`

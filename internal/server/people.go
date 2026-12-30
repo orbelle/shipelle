@@ -173,6 +173,7 @@ var limitedRoutes = map[string]bool{
 	"DELETE /v1/storage/{bucket}":            true,
 	"POST /v1/apps/{app}/redis":              true,
 	"DELETE /v1/apps/{app}/redis":            true,
+	"POST /v1/registry/token":                true,
 }
 
 func (s *Server) limitOf(who string) []string {

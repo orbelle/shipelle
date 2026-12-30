@@ -67,7 +67,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 	} else {
 		log.Info("dashboard agent key", "on", "no", "reason", ui.AgentKeyNote)
 	}
-	registry := server.Registry{Server: cfg.Registry, DataURL: cfg.RegistryURL, HTTP: hc}
+	registry := server.Registry{Server: cfg.Registry, DataURL: cfg.RegistryURL, HTTP: hc, Shared: cfg.SharedImages}
 	s := &server.Server{
 		Env:       cfg.Env,
 		PublicURL: cfg.PublicURL,

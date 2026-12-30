@@ -88,6 +88,43 @@ func TestAuthDocker(t *testing.T) {
 	}
 }
 
+func TestAuthDockerOfALimitedEntry(t *testing.T) {
+	answer, query := "", ""
+	srv := newNamedHealthServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		query = r.URL.RawQuery
+		_, _ = io.WriteString(w, `{"env":"dev","registry":"r.example","username":"u","password":"s3cret-push","expires":"2026-11-30T07:00:00Z",`+answer+`}`)
+	}))
+	t.Cleanup(srv.Close)
+	d := (&fakeRelease{srv: srv}).deps()
+	d.docker = (&fakeDocker{}).run
+	answer = `"repositories":"apps/api, apps/web","readOnly":["apps/base","tools/build"],"leftOut":[{"app":"old","reason":"someone without a limit runs shipelle deploy"}]`
+	code, out, errOut := runCmd(d, "auth", "docker", "--app", "web")
+	if code != 0 || query != "app=web" {
+		t.Fatalf("%d %q, query %q", code, errOut, query)
+	}
+	for _, want := range []string{"it may push r.example/apps/api, r.example/apps/web only\n", "it may also pull r.example/apps/base, r.example/tools/build\n", "left out old: someone without a limit runs shipelle deploy\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the output lacks %q: %s", want, out)
+		}
+	}
+	code, out, _ = runCmd(d, "auth", "docker", "--json")
+	var got struct {
+		ReadOnly []string
+		LeftOut  []struct{ App, Reason string }
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 0 || len(got.ReadOnly) != 2 || len(got.LeftOut) != 1 || got.LeftOut[0].App != "old" || got.LeftOut[0].Reason == "" {
+		t.Errorf("json: %d %s", code, out)
+	}
+	answer = `"repositories":"","readOnly":["apps/base"]`
+	if _, out, _ = runCmd(d, "auth", "docker"); !strings.Contains(out, "it may push nothing\n") {
+		t.Errorf("only shared images: %s", out)
+	}
+	answer = `"repositories":"apps/*"`
+	if _, out, _ = runCmd(d, "auth", "docker", "--json"); strings.Contains(out, "readOnly") || strings.Contains(out, "leftOut") {
+		t.Errorf("without a limit: %s", out)
+	}
+}
+
 func TestAppsCreateCommand(t *testing.T) {
 	srv, _ := newFakeRegistryServer(t)
 	d := (&fakeRelease{srv: srv}).deps()

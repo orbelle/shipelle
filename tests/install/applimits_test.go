@@ -66,7 +66,7 @@ func TestTheLimitsDesignNamesFilesThatExist(t *testing.T) {
 
 func TestTheLimitsDesignSaysWhatIsBuilt(t *testing.T) {
 	top, _, _ := strings.Cut(repoFile(t, "docs/design-app-limits.md"), "\n## ")
-	if !strings.Contains(top, "**Only stories 1 to 5 of [the stories](#the-stories-in-order) are built.**") {
+	if !strings.Contains(top, "**Only stories 1 to 6 of [the stories](#the-stories-in-order) are built.**") {
 		t.Error("the top does not say which stories are built")
 	}
 }

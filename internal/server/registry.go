@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -10,8 +11,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/orbelle/shipelle/internal/apps"
@@ -27,6 +31,15 @@ const (
 	DeleteTokenPrefix = "shipelledel-"
 	DeleteTokenTTL    = 10 * time.Minute
 	AppsRepoPrefix    = "apps/"
+	LimitScopePrefix  = "shipelle-limit-"
+
+	SharedImagesSetting = "SHIPELLE_SERVER_SHARED_IMAGES"
+	maxSharedImages     = 100
+)
+
+var (
+	repositoryName = regexp.MustCompile(`^[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*(?:/[a-z0-9]+(?:(?:\.|_|__|-+)[a-z0-9]+)*)*$`)
+	limitScopeName = regexp.MustCompile(`^` + LimitScopePrefix + `[0-9a-f]{32}$`)
 )
 
 type Registry struct {
@@ -35,6 +48,37 @@ type Registry struct {
 	HTTP    *http.Client
 	Every   time.Duration
 	Now     func() time.Time
+	Shared  []string
+}
+
+func parseSharedImages(raw, registry string) ([]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	repos := strings.Split(raw, ",")
+	if len(repos) > maxSharedImages {
+		return nil, fmt.Errorf("%s names %d repositories: it has at most %d", SharedImagesSetting, len(repos), maxSharedImages)
+	}
+	for i, repo := range repos {
+		repo = strings.TrimSpace(repo)
+		switch {
+		case repo == "":
+			return nil, fmt.Errorf("%s: %q has an empty name: write <repository>,<repository>, such as apps/base,tools/build", SharedImagesSetting, raw)
+		case registry != "" && strings.HasPrefix(repo, registry+"/"):
+			return nil, fmt.Errorf("%s: %q begins with the registry: write only the repository, such as apps/base", SharedImagesSetting, repo)
+		case !repositoryName.MatchString(repo):
+			return nil, fmt.Errorf("%s: %q is not the whole name of a repository, such as apps/base: lowercase, without a tag or a pattern", SharedImagesSetting, repo)
+		case slices.Contains(repos[:i], repo):
+			return nil, fmt.Errorf("%s names %s twice", SharedImagesSetting, repo)
+		}
+		repos[i] = repo
+	}
+	slices.Sort(repos)
+	return repos, nil
+}
+
+func (r Registry) shares(app string) bool {
+	return slices.Contains(r.Shared, AppsRepoPrefix+app)
 }
 
 func (r Registry) dataURL() string {
@@ -151,11 +195,21 @@ func (s *Server) registryToken(w http.ResponseWriter, r *http.Request, caller Ca
 	if s.noRegistry(w) {
 		return
 	}
-	removed := s.removeExpiredTokens(r.Context(), caller)
-	m := pushScopeMap()
-	if caller.TokenApp != "" {
-		m = appScopeMap(caller.TokenApp)
+	app, m := caller.TokenApp, pushScopeMap()
+	var leftOut []leftOutApp
+	switch {
+	case app != "":
+		m = appScopeMap(app, s.Registry.Shared)
+	case caller.Apps != nil:
+		app = r.URL.Query().Get("app")
+		var err error
+		if m, leftOut, err = s.limitedSignIn(r.Context(), caller, app); err != nil {
+			s.armFail(w, "registry.token", app, caller, err)
+			return
+		}
 	}
+	removed := s.removeExpiredTokens(r.Context(), caller)
+	s.dropLimitScopeMaps(r.Context(), caller, m.name)
 	name, username, password, expires, err := s.issueToken(r.Context(), PushTokenPrefix, m, PushTokenTTL)
 	if err != nil {
 		if r.Context().Err() == nil {
@@ -163,9 +217,108 @@ func (s *Server) registryToken(w http.ResponseWriter, r *http.Request, caller Ca
 		}
 		return
 	}
-	s.audit("registry.token", caller, caller.TokenApp, "registry", s.Registry.Server, "token", name, "scopeMap", m.name, "repositories", m.repository, "expires", expires.Format(time.RFC3339), "removedExpired", removed)
+	written, read := m.repositories()
+	answer := map[string]any{"env": s.Env, "registry": s.Registry.Server, "username": username, "password": password, "expires": expires.Format(time.RFC3339), "repositories": strings.Join(written, ", ")}
+	attrs := []any{"registry", s.Registry.Server, "token", name, "scopeMap", m.name, "repositories", answer["repositories"], "expires", answer["expires"], "removedExpired", removed}
+	if len(read) > 0 {
+		answer["readOnly"] = read
+		attrs = append(attrs, "readOnly", read)
+	}
+	if len(leftOut) > 0 {
+		answer["leftOut"] = leftOut
+		attrs = append(attrs, "leftOut", leftOut)
+	}
+	s.audit("registry.token", caller, app, attrs...)
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "registry": s.Registry.Server, "username": username, "password": password, "expires": expires.Format(time.RFC3339), "repositories": m.repository})
+	writeJSON(w, http.StatusOK, answer)
+}
+
+func (s *Server) limitedSignIn(ctx context.Context, caller Caller, app string) (scopeMap, []leftOutApp, error) {
+	names := caller.Apps
+	if app != "" {
+		if err := s.withinLimit(caller.Name, target{about: aboutPathApp, app: app, open: true}); err != nil {
+			return scopeMap{}, nil, err
+		}
+		names = []string{app}
+	}
+	open, leftOut, err := s.openToLimited(ctx, names...)
+	if err != nil {
+		return scopeMap{}, nil, err
+	}
+	if len(open) == 0 && (app != "" || len(s.Registry.Shared) == 0) {
+		reasons := make([]string, len(leftOut))
+		for i, l := range leftOut {
+			reasons[i] = l.Reason
+		}
+		return scopeMap{}, nil, &AuthError{Status: http.StatusForbidden, Reason: strings.Join(reasons, "; and ")}
+	}
+	return limitScopeMap(open, s.Registry.Shared), leftOut, nil
+}
+
+func (s *Server) dropLimitScopeMaps(ctx context.Context, caller Caller, keep string) {
+	if !s.signIns.TryLock() {
+		return
+	}
+	defer s.signIns.Unlock()
+	warn := func(err error, attrs ...any) {
+		if err != nil && !errors.Is(err, arm.ErrNotFound) {
+			s.Log.Warn("registry.scopeMap cleanup", append([]any{"caller", caller.Name, "error", err.Error()}, attrs...)...)
+		}
+	}
+	needed := map[string]bool{keep: true}
+	for _, p := range s.People {
+		if p.Apps != nil && p.Level >= Deployer {
+			needed[limitScopeMap(p.Apps, s.Registry.Shared).name] = true
+		}
+	}
+	var unneeded []string
+	err := s.ARM.List(ctx, s.Registry.path()+"/scopeMaps", registryAPI, func(raw json.RawMessage) error {
+		var m struct {
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(raw, &m); err != nil {
+			return err
+		}
+		if limitScopeName.MatchString(m.Name) && !needed[m.Name] {
+			unneeded = append(unneeded, m.Name)
+		}
+		return nil
+	})
+	if err != nil || len(unneeded) == 0 {
+		warn(err)
+		return
+	}
+	used, err := s.tokenScopeMaps(ctx)
+	if err != nil {
+		warn(err)
+		return
+	}
+	for _, name := range unneeded {
+		if len(used[name]) == 0 {
+			_, err := s.ARM.Do(ctx, http.MethodDelete, s.Registry.path()+"/scopeMaps/"+name, registryAPI, nil, nil)
+			warn(err, "scopeMap", name)
+		}
+	}
+}
+
+func (s *Server) tokenScopeMaps(ctx context.Context) (map[string][]string, error) {
+	out := map[string][]string{}
+	err := s.ARM.List(ctx, s.Registry.path()+"/tokens", registryAPI, func(raw json.RawMessage) error {
+		var t struct {
+			Name       string `json:"name"`
+			Properties struct {
+				ScopeMapID string `json:"scopeMapId"`
+			} `json:"properties"`
+		}
+		if err := json.Unmarshal(raw, &t); err != nil {
+			return err
+		}
+		id := t.Properties.ScopeMapID
+		m := strings.ToLower(id[strings.LastIndex(id, "/")+1:])
+		out[m] = append(out[m], t.Name)
+		return nil
+	})
+	return out, err
 }
 
 func AppScopeMap(app string) string {
@@ -179,16 +332,87 @@ const (
 type scopeMap struct {
 	name        string
 	description string
-	repository  string
-	actions     []string
+	rights      []right
+	compared    bool
+}
+
+type right struct {
+	repository string
+	actions    []string
+}
+
+var (
+	pushActions   = []string{"content/read", "content/write", "metadata/read"}
+	pullActions   = []string{"content/read", "metadata/read"}
+	deleteActions = []string{"content/delete", "content/read", "metadata/read"}
+)
+
+func (m scopeMap) actions() []string {
+	var out []string
+	for _, r := range m.rights {
+		for _, a := range r.actions {
+			out = append(out, "repositories/"+r.repository+"/"+a)
+		}
+	}
+	return out
+}
+
+func (m scopeMap) repositories() (written, read []string) {
+	for _, r := range m.rights {
+		if slices.Contains(r.actions, "content/write") {
+			written = append(written, r.repository)
+		} else {
+			read = append(read, r.repository)
+		}
+	}
+	return written, read
+}
+
+func (m scopeMap) grants(actions []string) bool {
+	sorted := func(in []string) []string {
+		out := make([]string, len(in))
+		for i, a := range in {
+			out[i] = strings.ToLower(a)
+		}
+		slices.Sort(out)
+		return out
+	}
+	return slices.Equal(sorted(actions), sorted(m.actions()))
+}
+
+func appRights(names, shared []string) []right {
+	var out []right
+	written := map[string]bool{}
+	for _, app := range names {
+		written[AppsRepoPrefix+app] = true
+		out = append(out, right{AppsRepoPrefix + app, pushActions})
+	}
+	for _, repo := range shared {
+		if !written[repo] {
+			out = append(out, right{repo, pullActions})
+		}
+	}
+	return out
+}
+
+func limitScopeMap(names, shared []string) scopeMap {
+	m := scopeMap{
+		description: "Push to the apps of a limited entry and pull the shared images, for shipelle auth docker. Made and removed by the shipelle server.",
+		rights:      appRights(names, shared),
+		compared:    true,
+	}
+	actions := m.actions()
+	slices.Sort(actions)
+	sum := sha256.Sum256([]byte(strings.Join(actions, "\n")))
+	m.name = LimitScopePrefix + hex.EncodeToString(sum[:16])
+	return m
 }
 
 func pushScopeMap() scopeMap {
 	return scopeMap{
 		name:        PushScopeMap,
 		description: "Push to every app's repository, for shipelle auth docker. Made by the shipelle server.",
-		repository:  AppsRepoPrefix + "*",
-		actions:     []string{"content/read", "content/write", "metadata/read"},
+		rights:      []right{{AppsRepoPrefix + "*", pushActions}},
 	}
 }
 
@@ -196,37 +420,36 @@ func deleteScopeMap() scopeMap {
 	return scopeMap{
 		name:        DeleteScopeMap,
 		description: "Delete an app's repository when the app is destroyed, and its old images on request. Made by the shipelle server.",
-		repository:  AppsRepoPrefix + "*",
-		actions:     []string{"content/delete", "content/read", "metadata/read"},
+		rights:      []right{{AppsRepoPrefix + "*", deleteActions}},
 	}
 }
 
-func appScopeMap(app string) scopeMap {
+func appScopeMap(app string, shared []string) scopeMap {
 	return scopeMap{
 		name:        AppScopeMap(app),
 		description: "Push to " + AppsRepoPrefix + app + " only, for shipelle deploy tokens of app " + app + ". Made and removed by the shipelle server.",
-		repository:  AppsRepoPrefix + app,
-		actions:     []string{"content/read", "content/write", "metadata/read"},
+		rights:      appRights([]string{app}, shared),
+		compared:    true,
 	}
 }
 
 func (s *Server) ensureScopeMap(ctx context.Context, m scopeMap) error {
 	p := s.Registry.path() + "/scopeMaps/" + m.name
-	var existing json.RawMessage
+	var existing struct {
+		Properties struct {
+			Actions []string `json:"actions"`
+		} `json:"properties"`
+	}
 	err := s.ARM.Get(ctx, p, registryAPI, &existing)
-	if err == nil {
+	if err == nil && (!m.compared || m.grants(existing.Properties.Actions)) {
 		return nil
 	}
-	if !errors.Is(err, arm.ErrNotFound) {
+	if err != nil && !errors.Is(err, arm.ErrNotFound) {
 		return fmt.Errorf("scope map %s: %w", m.name, err)
 	}
-	actions := make([]string, 0, len(m.actions))
-	for _, a := range m.actions {
-		actions = append(actions, "repositories/"+m.repository+"/"+a)
-	}
-	body := map[string]any{"properties": map[string]any{"description": m.description, "actions": actions}}
+	body := map[string]any{"properties": map[string]any{"description": m.description, "actions": m.actions()}}
 	if _, err := s.ARM.Action(ctx, http.MethodPut, p, registryAPI, body, nil, s.Registry.every(), 60); err != nil {
-		return fmt.Errorf("creating scope map %s: %w (%s)", m.name, err, registryRoleHint)
+		return fmt.Errorf("writing scope map %s: %w (%s)", m.name, err, registryRoleHint)
 	}
 	return nil
 }
@@ -236,26 +459,11 @@ func (s *Server) dropAppScopeMap(ctx context.Context, app string) error {
 		return nil
 	}
 	name := AppScopeMap(app)
-	var bound []string
-	err := s.ARM.List(ctx, s.Registry.path()+"/tokens", registryAPI, func(raw json.RawMessage) error {
-		var t struct {
-			Name       string `json:"name"`
-			Properties struct {
-				ScopeMapID string `json:"scopeMapId"`
-			} `json:"properties"`
-		}
-		if err := json.Unmarshal(raw, &t); err != nil {
-			return err
-		}
-		if strings.HasSuffix(t.Properties.ScopeMapID, "/scopeMaps/"+name) {
-			bound = append(bound, t.Name)
-		}
-		return nil
-	})
+	used, err := s.tokenScopeMaps(ctx)
 	if err != nil && !errors.Is(err, arm.ErrNotFound) {
 		return err
 	}
-	for _, n := range bound {
+	for _, n := range used[name] {
 		if _, err := s.ARM.Do(ctx, http.MethodDelete, s.Registry.path()+"/tokens/"+n, registryAPI, nil, nil); err != nil && !errors.Is(err, arm.ErrNotFound) {
 			return err
 		}
@@ -291,6 +499,9 @@ func (s *Server) createApp(w http.ResponseWriter, r *http.Request, caller Caller
 }
 
 func (s *Server) issueToken(ctx context.Context, prefix string, m scopeMap, ttl time.Duration) (name, username, password string, expires time.Time, err error) {
+	s.signIns.RLock()
+	made := sync.OnceFunc(s.signIns.RUnlock)
+	defer made()
 	if err = s.ensureScopeMap(ctx, m); err != nil {
 		return "", "", "", expires, err
 	}
@@ -309,6 +520,7 @@ func (s *Server) issueToken(ctx context.Context, prefix string, m scopeMap, ttl 
 	if _, err = s.ARM.Action(ctx, http.MethodPut, tokenPath, registryAPI, body, &created, s.Registry.every(), 60); err != nil {
 		return name, "", "", expires, err
 	}
+	made()
 	for i := 0; i < 60 && created.Properties.ProvisioningState != "" && !strings.EqualFold(created.Properties.ProvisioningState, "Succeeded"); i++ {
 		if strings.EqualFold(created.Properties.ProvisioningState, "Failed") {
 			break

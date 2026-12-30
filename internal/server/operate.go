@@ -260,6 +260,7 @@ type destroyResult struct {
 	Secrets   []string
 	Repo      string
 	RepoKept  string
+	KeptWhy   string
 	Tokens    []string
 	Volumes   []string
 	Sandbox   []string
@@ -280,6 +281,7 @@ type partialDestroyError struct {
 	problems []string
 	certs    []string
 	kept     string
+	keptWhy  string
 }
 
 func (e *partialDestroyError) Error() string {
@@ -288,27 +290,33 @@ func (e *partialDestroyError) Error() string {
 		parts = append(parts, strings.Join(e.problems, "; and ")+": run shipelle destroy "+e.app+" --confirm "+e.app+" again")
 	}
 	if e.kept != "" {
-		parts = append(parts, "its registry repository "+e.kept+" is kept, because "+repoKeptReason)
+		parts = append(parts, "its registry repository "+e.kept+" is kept, because "+e.keptWhy)
 	}
 	return "the app " + e.app + " is destroyed, but " + strings.Join(parts, "; and ")
 }
 
-const repoKeptReason = "something else runs an image of it"
+const (
+	keptInUse  = "something else runs an image of it"
+	keptShared = "it is a shared image"
+)
 
-func (s *Server) keptRepository(ctx context.Context, caller Caller, app string) (string, error) {
+func (s *Server) keptRepository(ctx context.Context, caller Caller, app string) (repo, why string, err error) {
 	if caller.Apps == nil || s.Registry.Server == "" {
-		return "", nil
+		return "", "", nil
+	}
+	if s.Registry.shares(app) {
+		return s.Registry.Repository(app), keptShared, nil
 	}
 	uses, err := s.imagesInUseFor(ctx, caller)
 	if err != nil {
-		return "", fmt.Errorf("nothing of %s is removed: %w", app, err)
+		return "", "", fmt.Errorf("nothing of %s is removed: %w", app, err)
 	}
 	for _, use := range uses {
 		if _, ok := s.imageIn(AppsRepoPrefix+app, use.image); ok && use.app != app {
-			return s.Registry.Repository(app), nil
+			return s.Registry.Repository(app), keptInUse, nil
 		}
 	}
-	return "", nil
+	return "", "", nil
 }
 
 func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm string, beforeVolumes func()) (destroyResult, error) {
@@ -318,7 +326,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	if _, err := asSandbox(s.refuseIfProtected(ctx, "destroy", app)); err != nil {
 		return destroyResult{}, err
 	}
-	kept, err := s.keptRepository(ctx, caller, app)
+	kept, keptWhy, err := s.keptRepository(ctx, caller, app)
 	if err != nil {
 		return destroyResult{}, err
 	}
@@ -369,7 +377,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		return destroyResult{}, arm.ErrNotFound
 	}
 	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "repositoryKept", kept, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes, "schedulesRemoved", schedules, "redisRevoked", redisRevoked)
-	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, RepoKept: kept, Tokens: revoked, Volumes: vols, Schedules: schedules, Redis: redisRevoked}
+	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, RepoKept: kept, KeptWhy: keptWhy, Tokens: revoked, Volumes: vols, Schedules: schedules, Redis: redisRevoked}
 	var problems []string
 	for _, p := range certProblems {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "certificate removal", "error", p)
@@ -407,7 +415,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		}
 	}
 	if len(problems)+len(certProblems) > 0 {
-		return res, &partialDestroyError{app: app, problems: problems, certs: certProblems, kept: kept}
+		return res, &partialDestroyError{app: app, problems: problems, certs: certProblems, kept: kept, keptWhy: keptWhy}
 	}
 	return res, nil
 }
@@ -441,7 +449,7 @@ func (s *Server) destroy(w http.ResponseWriter, r *http.Request, caller Caller) 
 	}
 	answer := map[string]any{"app": app, "destroyed": true, "state": st, "secretsRemoved": res.Secrets, "repositoryRemoved": res.Repo, "tokensRevoked": res.Tokens, "volumesRemoved": res.Volumes, "sandboxRemoved": res.Sandbox, "schedulesRemoved": res.Schedules, "redisRevoked": res.Redis}
 	if res.RepoKept != "" {
-		answer["repositoryKept"], answer["repositoryKeptReason"] = res.RepoKept, repoKeptReason
+		answer["repositoryKept"], answer["repositoryKeptReason"] = res.RepoKept, res.KeptWhy
 	}
 	writeJSON(w, http.StatusOK, answer)
 }

@@ -947,12 +947,17 @@ func (c Client) Databases(ctx context.Context) (int, []Database, error) {
 }
 
 type RegistryToken struct {
-	Env          string `json:"env"`
-	Registry     string `json:"registry"`
-	Username     string `json:"username"`
-	Password     string `json:"password"`
-	Expires      string `json:"expires"`
-	Repositories string `json:"repositories"`
+	Env          string   `json:"env"`
+	Registry     string   `json:"registry"`
+	Username     string   `json:"username"`
+	Password     string   `json:"password"`
+	Expires      string   `json:"expires"`
+	Repositories string   `json:"repositories"`
+	ReadOnly     []string `json:"readOnly"`
+	LeftOut      []struct {
+		App    string `json:"app"`
+		Reason string `json:"reason"`
+	} `json:"leftOut"`
 }
 
 func (c Client) RegistryToken(ctx context.Context) (RegistryToken, error) {
