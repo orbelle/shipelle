@@ -121,6 +121,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/data/{dataset}/detach", s.deployer(s.detachData))
 	mux.HandleFunc("GET /v1/apps/{app}", s.reader(s.status))
 	mux.HandleFunc("GET /v1/apps/{app}/logs", s.reader(s.logs))
+	mux.HandleFunc("GET /v1/apps/{app}/releases", s.reader(s.releases))
 	mux.HandleFunc("GET /v1/apps/{app}/secrets", s.reader(s.secretsOf(s.list)))
 	mux.HandleFunc("GET /v1/apps/{app}/secrets-export", s.deployer(s.secretsOf(s.exportSecrets)))
 	mux.HandleFunc("GET /v1/apps/{app}/secrets-access", s.reader(s.secretsOf(s.getAccess)))

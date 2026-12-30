@@ -100,6 +100,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `GET /v1/apps` | `internal/server/read.go` | See every app and sandbox. Outside, a row is [reduced](#what-the-list-shows) |
 | `GET /v1/apps/{app}` | `internal/server/read.go` | Inside. The status shows the image, the identity, the ports and the revisions, which a row outside does not |
 | `GET /v1/apps/{app}/logs` | `internal/server/read.go` | Inside |
+| `GET /v1/apps/{app}/releases` | `internal/server/releases.go` | Inside |
 | `POST /v1/apps/{app}/create` | `internal/server/registry.go` | Inside, also for a name that does not exist yet |
 | `POST /v1/apps/{app}/deploy` | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml) |
 | `POST /v1/apps/{app}/rollback` | `internal/server/rollback.go` | Inside. The failed revision must already be one of the app |
@@ -237,6 +238,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 | `GET /{$}` | `internal/front/front.go`, `internal/front/sandboxes.go` | See the list, with the rows outside [reduced](#what-the-list-shows) and without a link |
 | `GET /apps/{app}` | `internal/front/front.go`, `internal/front/sandboxes.go` | Inside. It shows the status, the names of the secrets and their access |
 | `GET /apps/{app}/logs` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside |
+| `GET /apps/{app}/load` | `internal/front/load.go`, `internal/server/dashsource.go` | Inside |
 | `POST /apps/{app}/{action}` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside. The actions are scale, restart, stop, start and destroy. Destroy keeps a repository that others need, as the route does |
 | `POST /apps/{app}/secrets-access` | `internal/front/settings.go`, `internal/server/dashsettings.go` | Inside |
 | `GET /settings` | `internal/front/settings.go`, `internal/server/dashsettings.go` | See it, with the names of the global secrets read-only |
@@ -252,7 +254,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 | `GET /signed-out` | `internal/front/front.go` | Use it |
 | `GET /static/{file}` | `internal/front/front.go` | Use it. So are `/favicon.svg` and `/favicon.ico` |
 
-**The agent key** of the dashboard (`internal/server/agentkey.go`) is one key for the environment and is on no list. Its holder reads the page and the logs of every app. A limit does not reach it. Only an admin can store it, and giving it to a limited person or agent gives them that view.
+**The agent key** of the dashboard (`internal/server/agentkey.go`) is one key for the environment and is on no list. Its holder reads the page, the load and the logs of every app. A limit does not reach it. Only an admin can store it, and giving it to a limited person or agent gives them that view.
 
 ## Every way to the registry
 
@@ -319,7 +321,7 @@ Whoever may deploy or exec runs code as the app. So the question is not only wha
 | An image inside that an app outside runs | A container app is deployed by tag. Whoever may push can move the tag, and the app outside runs the new image at its next start | **Closed for new deploys** while an entry is limited: the server writes the digest, as it does for a sandbox. An app that was deployed before **stays open** until it is deployed again. A later deploy from that repository is the choice of whoever deploys |
 | The repository of an app inside, by destroying the app | `shipelle destroy` removes all of `apps/<app>` (`removeRepository` in `internal/server/registry.go`). An app outside that runs an image of it, by tag or by digest, cannot start again | **Closed.** For a limited caller the repository [stays when others need it](#destroying-an-app-whose-images-others-use) |
 | A shared image | Everyone may write `apps/*` | **Closed.** A limited entry only reads it, and removes nothing from it. When the operator shares the repository of an app inside, whoever may push that app writes it for everyone: that is the operator's choice |
-| The build of another app's sandbox | A deploy may name a revision that is under way, and the server does not check whose it is (`deploySandbox` in `internal/server/sandboxdeploy.go`, `openPosts` in `internal/server/sandboxposts.go`). With the revision of another app it would run that app's image, or remove it | **Closed** for everyone, as the first story: the revision must begin with the app's name and `--` |
+| The build of another app's sandbox | A deploy may name a revision that is under way, and the server refuses one that does not begin with the app's name and `--` (`deploySandbox` in `internal/server/sandboxdeploy.go`) | **Closed** already, for everyone |
 | The environment's network | Every container app reaches every other by its name, internal apps and extra ports included, with no sign-in | **Stays open.** Only another environment closes it. An app that must not trust the others checks its callers itself |
 | The network of a sandbox | Set on the sandbox group, not by shipelle | **Stays open.** The operator decides it for the group |
 | Global secrets | Every app gets all of them (`appSecrets` in `internal/server/secrets_env.go`) | **Stays open.** A secret that is not for every team must not be global |

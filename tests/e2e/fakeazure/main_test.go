@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/orbelle/shipelle/internal/apps"
 	azure "github.com/orbelle/shipelle/internal/arm"
 	"github.com/orbelle/shipelle/internal/databases"
 	"github.com/orbelle/shipelle/internal/env"
@@ -37,5 +39,20 @@ func TestOnlyChangesToAzureAreCounted(t *testing.T) {
 	}
 	if n := c.n.Load(); n != 2 {
 		t.Fatalf("%d writes, want 2", n)
+	}
+}
+
+func TestTheMetricsOfAnAppAreReadAsAzureGivesThem(t *testing.T) {
+	az := &arm{apps: map[string]*appState{"e2e-app": {Running: true}}}
+	srv := httptest.NewServer(http.HandlerFunc(az.serve))
+	defer srv.Close()
+	c := azure.Client{BaseURL: srv.URL + "/arm", Scope: env.Scope{Subscription: "e2e-sub", ResourceGroup: "dev-e2e-rg"}, Tokens: managementToken{}, HTTP: srv.Client()}
+	l, err := apps.GetLoad(context.Background(), c, "e2e-app", time.Now())
+	if err != nil || *l.Requests.Total != 3456 || *l.Errors.Total != 12 || *l.Replicas.Maximum != 2 {
+		t.Fatalf("%+v, %v", l, err)
+	}
+	az.metricsDown = true
+	if l, err := apps.GetLoad(context.Background(), c, "e2e-app", time.Now()); err == nil {
+		t.Fatalf("metrics that are down: %+v", l)
 	}
 }
