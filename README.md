@@ -1,6 +1,6 @@
 # shipelle
 
-shipelle gives developers the fly.io experience on Azure Container Apps, without needing to know Azure. A developer pushes an image and runs `shipelle deploy`; shipelle creates or updates the container app, waits for the new revision to be healthy and rolls back if it is not. Apps get secrets, databases, volumes, object storage, logs, exec and scaling through the same CLI, and a dashboard shows them in a browser.
+shipelle gives developers the fly.io experience on Azure Container Apps, without needing to know Azure. A developer pushes an image and runs `shipelle deploy`; shipelle creates or updates the container app, waits for the new revision to be healthy and rolls back if it is not. Apps get secrets, databases, Redis, volumes, object storage, logs, exec and scaling through the same CLI, and a dashboard shows them in a browser.
 
 It has two parts:
 
@@ -33,7 +33,7 @@ shipelle update       # keep the CLI current
 
 ## Run the server
 
-The server is the image `ghcr.io/orbelle/shipelle`, run as `/shipelle-server` on port 8080 with a health check at `/healthz`. It runs as an Azure Container App with a user-assigned managed identity, and reads every setting from an environment variable: the environment's name, the subscription, resource group, Key Vault, registry, public URL and allowed email domain are required, and sign-in, private apps, storage, services and the dashboard are turned on by optional settings. It takes no secret value from its environment: secrets are read from the Key Vault by name.
+The server is the image `ghcr.io/orbelle/shipelle`, run as `/shipelle-server` on port 8080 with a health check at `/healthz`. It runs as an Azure Container App with a user-assigned managed identity, and reads every setting from an environment variable: the environment's name, the subscription, resource group, Key Vault, registry, public URL and allowed email domain are required, and sign-in, private apps, storage, Redis, services and the dashboard are turned on by optional settings. It takes no secret value from its environment: secrets are read from the Key Vault by name.
 
 [docs/settings.md](docs/settings.md) lists every setting, what it means and its default. The server refuses to start while a required setting is unset and names each one it is missing.
 

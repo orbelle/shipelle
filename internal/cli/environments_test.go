@@ -331,7 +331,7 @@ func TestUnknownEnvironmentFailsOnEveryCommandWithTheFlag(t *testing.T) {
 	args := map[string][]string{
 		"login": {}, "logout": {}, "env": {}, "apps": {}, "apps create": {"web"}, "images prune": {"web", "--keep", "1"}, "auth docker": {}, "tokens create": {"web"}, "tokens list": {"web"}, "tokens revoke": {"web", "0123"},
 		"status": {"web"}, "logs": {"web"}, "db list": {}, "db create": {"orders"}, "db attach": {"orders", "-a", "web"}, "db detach": {"orders", "-a", "web"}, "db users": {"list", "orders"}, "db connect": {"orders"},
-		"storage create": {"-a", "web"}, "storage list": {}, "storage destroy": {"web", "--confirm", "web"}, "data list": {}, "data describe": {"users"}, "data attach": {"users", "-a", "web"}, "data detach": {"users", "-a", "web"},
+		"storage create": {"-a", "web"}, "storage list": {}, "storage destroy": {"web", "--confirm", "web"}, "redis attach": {"-a", "web"}, "redis detach": {"-a", "web"}, "data list": {}, "data describe": {"users"}, "data attach": {"users", "-a", "web"}, "data detach": {"users", "-a", "web"},
 		"services list": {}, "services describe": {"api"}, "attach": {"api", "-a", "web"}, "detach": {"api", "-a", "web"}, "proxy": {"api", "--as", "web"},
 		"volumes create": {"data", "-a", "web"}, "volumes list": {"-a", "web"}, "volumes destroy": {"data", "-a", "web", "--confirm", "data"},
 		"deploy": {"--tag", "v1"}, "scale": {"web", "--min", "0", "--max", "1"}, "restart": {"web"}, "stop": {"web"}, "start": {"web"}, "destroy": {"web", "--confirm", "web"}, "exec": {"web", "--", "true"},

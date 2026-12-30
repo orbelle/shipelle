@@ -15,7 +15,7 @@ shipelle status hello
 - `shipelle deploy --no-wait` returns once Azure has the request (not for a sandbox); `--timeout` bounds the wait.
 - A public or private app answers at `https://<app>.shipelle.example.com` (its own name under the environment's wildcard certificate) as soon as the deploy is healthy; `shipelle deploy` prints that URL. An internal app has none.
 - `shipelle status <app>` shows the revisions, which one serves, health and the URL; `shipelle logs <app>` shows what the app printed.
-- An app's database is never created by `shipelle deploy` (a `database` or `redis` in `deploy/app.toml` is refused). See "Databases, as fly mpg" below.
+- An app's database is never created by `shipelle deploy` (a `database` or `redis` in `deploy/app.toml` is refused). See "Databases, as fly mpg" and "Redis" below.
 
 ## Sandboxes: the same image as an Azure sandbox
 
@@ -43,7 +43,7 @@ suspend_after = "30m"
 - **Running proves little.** Azure says that a sandbox is Running also when the program in it has ended, whatever its exit code, and shipelle cannot see the difference. Let the program report that it works.
 - **Secrets.** Every secret of the app is an environment variable, and there are no files in `/mnt/secrets`. A name in `secrets` must be set before the deploy. A changed secret reaches the sandbox with the next `shipelle deploy`: until then `shipelle secrets set` only stages it, and `shipelle secrets deploy` is refused.
 - **Tags** are labels of the sandbox. A tag may not start with `shipelle-`: shipelle finds its own sandboxes by the labels `shipelle-env`, `shipelle-app` and `shipelle-revision`.
-- **What works on it.** `shipelle status`, `exec` with a command, `stop`, `start` and `destroy`, and the dashboard's Stop and Start. `shipelle logs`, a shell, `scale`, `restart`, `db attach` and the other commands for what a sandbox does not have are refused with the reason (see `shipelle help apps`).
+- **What works on it.** `shipelle status`, `exec` with a command, `stop`, `start` and `destroy`, and the dashboard's Stop and Start. `shipelle logs`, a shell, `scale`, `restart`, `db attach`, `redis attach` and the other commands for what a sandbox does not have are refused with the reason (see `shipelle help apps`).
 - **Changing the type.** An app is one or the other. A deploy that would change its type is refused until `shipelle destroy <app>` has removed it, which also removes its secrets.
 - The operator names the group in `SHIPELLE_SERVER_SANDBOX_GROUPS` and gives the server the rights for it. Without a group the deploy is refused and names that setting. The operator can also limit the number of sandboxes and the cpu and memory of one: a deploy above a limit is refused and names the setting.
 
@@ -273,6 +273,25 @@ shipelle db connect notes -- -c 'select current_user'
 - shipelle then runs your `psql` against a local port that it relays to the shipelle server, so you can do only what your role allows. A schema_admin session acts as `<db>_schema_admin`, so what you create belongs to the database's schema_admin role. Arguments after `--` go to psql, and psql's exit code is shipelle's.
 - You need the PostgreSQL client (`psql`) installed. Ctrl+C's cancel is not relayed; psql says it could not send the cancel request.
 - With no role you are refused, naming `shipelle db users add`.
+
+## Redis
+
+An environment may have one Redis, run by the platform and shared by its apps. An app gets its address and a credential of its own as secrets:
+
+```sh
+shipelle redis attach -a web
+shipelle redis detach -a web
+```
+
+- `shipelle redis attach -a <app>` sets two secrets on the app and rolls a new revision:
+  - `REDIS_URL`: the address with the app's own user and password, as Redis clients take it.
+  - `REDIS_KEY_PREFIX`: `<app>:`.
+- Every key and channel the app uses must start with `REDIS_KEY_PREFIX`. Redis refuses any other with `NOPERM`, so no app reads the keys of another.
+- `SCAN`, `KEYS`, `RANDOMKEY`, `FUNCTION`, `CLIENT TRACKING`, module commands and the commands that administer Redis or empty it are refused too, because they reach beyond the app's keys. Scripts with `EVAL` work.
+- The app must have been deployed once, and must have no `REDIS_URL` or `REDIS_KEY_PREFIX` of its own. `shipelle deploy` keeps the secrets, and shipelle never prints the password.
+- Run it again to replace the password: the old one stops working at once and the app gets the new one in a new revision.
+- `shipelle redis detach -a <app>` ends the credential and removes the two secrets, with a new revision. `shipelle destroy` ends it too. The keys stay until they expire.
+- In an environment without a Redis both commands say that none is configured, and name the setting for the people who run the shipelle server.
 
 ## A private app with a database, from start to end
 
