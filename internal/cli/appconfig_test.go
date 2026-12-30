@@ -41,6 +41,7 @@ func TestSchemaCommand(t *testing.T) {
 }
 
 func TestInitWritesValidStarter(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := filepath.Join(t.TempDir(), "orders-api")
 	writeFile(t, filepath.Join(dir, "Dockerfile"), goodDockerfile)
 	code, out, errOut := runShipelle("init", "--dir", dir)
@@ -118,6 +119,7 @@ func TestConfigCommandRefusesNoHealth(t *testing.T) {
 }
 
 func TestConfigCommandEnvOverride(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	dir := t.TempDir()
 	writeFile(t, filepath.Join(dir, appconfig.File), appconfig.Starter("web", 8080, "dev")+"\n[env.dev.scale]\nmin = 1\n")
 	code, out, errOut := runShipelle("config", "--dir", dir, "--env", "dev")

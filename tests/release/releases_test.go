@@ -496,6 +496,144 @@ func TestV090SaysWhatChangedSinceV081(t *testing.T) {
 	}
 }
 
+func TestV0100SaysWhatChangedSinceV090(t *testing.T) {
+	body := versionSections(t)["v0.10.0"]
+	first, rest, ok := strings.Cut(body, "\n### Settings\n")
+	if !ok {
+		t.Fatalf("v0.10.0 does not say which settings change: %q", body)
+	}
+	settings, rest, ok := strings.Cut(rest, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatalf("v0.10.0 does not say which rights and resources change: %q", body)
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.9.0\n")
+	if !ok {
+		t.Fatalf("v0.10.0 does not say what going back to v0.9.0 loses: %q", body)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(first), "This version closes a fault. Update if anyone deploys sandboxes. With v0.8.1 and v0.9.0, whoever may deploy a sandbox could name the build of another app that is under way, and so run or remove it. Updating the server closes it") {
+		t.Errorf("v0.10.0 does not say first that it closes a fault: %q", first)
+	}
+	between := func(text, from, to string) string {
+		t.Helper()
+		_, part, ok := strings.Cut(text, "\n"+from)
+		if !ok {
+			t.Errorf("v0.10.0 has no part %q", from)
+		}
+		part, _, ok = strings.Cut(part, "\n"+to)
+		if !ok {
+			t.Errorf("v0.10.0 has no part %q after %q", to, from)
+		}
+		return part
+	}
+	const (
+		scaling   = "Scaling by requests, with `concurrency` in `[scale]` of `deploy/app.toml`:"
+		schedules = "Commands on a schedule, with `[[schedules]]` in `deploy/app.toml`:"
+		redis     = "Redis, with `shipelle redis attach -a <app>` and `shipelle redis detach -a <app>`:"
+		load      = "The load of an app, on its page in the dashboard:"
+		releases  = "The releases of an app, with `shipelle releases -a <app>`:"
+		backups   = "The restore times of a database, with `shipelle db backup list <db>`:"
+		update    = "What to update for each change:"
+	)
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the start of v0.10.0", first, []string{
+			"v0.8.0 and older do not have the fault",
+			"`revision must begin with <app>--`",
+		}},
+		{"the settings of v0.10.0", settings, []string{
+			"- New: `SHIPELLE_SERVER_REDIS_URL`, optional.",
+			"When it is unset, `shipelle redis` is refused and names this setting.",
+			"- New: `SHIPELLE_SERVER_REDIS_PASSWORD_NAME`, optional.",
+			"When it is unset, the name is `redis-password`.",
+			"- Changed: no setting. ",
+			"- Removed: no setting.\n",
+			"All of this has been tested only against a stand-in for Azure, and not yet on the real one.",
+			"the users that `shipelle redis` makes were also tested on a real Redis 7, Redis 8 and Valkey 8",
+		}},
+		{"scaling by requests", between(settings, scaling, schedules), []string{
+			"It needs no setting of the server.", "Default: none. An app without it notices nothing",
+		}},
+		{"commands on a schedule", between(settings, schedules, redis), []string{
+			"It needs no setting of the server", "`shipelle runs <app>`", "10 by default, and up to 50 with `--limit`",
+			"Default: none. An app without it notices nothing", "The server does read the list of jobs whenever it deploys, changes or destroys an app.",
+		}},
+		{"Redis", between(settings, redis, load), []string{
+			"`REDIS_URL` and `REDIS_KEY_PREFIX`", "Default: no app is attached. An app that is not attached notices nothing", "`its Redis credential may still work`",
+		}},
+		{"the load of an app", between(settings, load, releases), []string{
+			"no command, no key and no setting", "`The metrics are missing`", "The app itself notices nothing",
+		}},
+		{"the releases of an app", between(settings, releases, backups), []string{
+			"It needs no setting.", "The list begins with the first deploy by v0.10.0", "The app notices nothing.",
+		}},
+		{"the restore times of a database", between(settings, backups, update), []string{
+			"It needs no setting.", "It only reads.", "notices nothing",
+		}},
+		{"what to update for v0.10.0", between(settings, update, "All of this has been tested"), []string{
+			"- The fault in the deploy of a sandbox: the server alone.",
+			"- The load of an app: the server alone.",
+			"- `concurrency`: the server and the CLI.",
+			"- `[[schedules]]` and `shipelle runs`: the server and the CLI.",
+			"- `shipelle redis`, `shipelle releases` and `shipelle db backup list`: the server and the CLI.",
+			"the list of releases: the server alone.",
+		}},
+		{"the rights and resources of v0.10.0", rights, []string{
+			"- New: the custom role Scheduled jobs, with four actions and no data actions. Assign it to the server's identity on the resource group:",
+			"The role is needed only for `[[schedules]]`",
+			"`app <app> is deployed as revision <revision>, but its schedules are not in line with deploy/app.toml`",
+			"`schedule <name> is not set up: no access to`",
+			"For the load of an app, the resource provider `Microsoft.Insights` must be registered on the subscription.",
+			"`The metrics are missing: Azure did not give them.`",
+			"`ACL SETUSER`, `ACL DELUSER` and `ACL SAVE`",
+			"`the Redis of this environment has no ACL file`",
+			"`the vault holds no password for the Redis`",
+			"- `concurrency`, `shipelle releases`, `shipelle runs` and `shipelle db backup list` need no new right.",
+		}},
+		{"going back to v0.9.0", back, []string{
+			"The fault in the deploy of a sandbox is open again there.",
+			"What is not known, because the code does not show it: whether Azure keeps the rule `shipelle-requests` when a deploy does not name it",
+		}},
+		{"going back with a schedule", between(back, "An app that has a schedule:", "An app that has a request limit:"), []string{
+			"Its jobs stay in Azure and keep running their commands at their times.",
+			"Its next deploy is refused there with 400 while `deploy/app.toml` has `[[schedules]]`",
+			"`shipelle destroy` there leaves the jobs, their identities and their roles on databases",
+			"take `[[schedules]]` out of the file and deploy the app before you go back",
+		}},
+		{"going back with a request limit", between(back, "An app that has a request limit:", "An app that has an attached Redis:"), []string{
+			"the rule `shipelle-requests` stays on it in Azure",
+			"Its next deploy is refused there with 400 while `deploy/app.toml` has `concurrency`",
+			"Whether Azure keeps the rule is not known",
+		}},
+		{"going back with an attached Redis", between(back, "An app that has an attached Redis:", "The rest:"), []string{
+			"Its user stays in the Redis, and `REDIS_URL` and `REDIS_KEY_PREFIX` stay secrets of the app, also when v0.9.0 deploys it.",
+			"but not the user `shipelle-app-<app>`: whoever kept the password can still use it",
+			"The keys stay in the Redis in each case.",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+	install := readDoc(t, "docs/install.md")
+	_, role, _ := strings.Cut(install, "\nScheduled jobs\n")
+	role, _, _ = strings.Cut(role, "```")
+	want := strings.Fields(role)
+	var got []string
+	for _, m := range regexp.MustCompile("(?m)^  - `(Microsoft\\.App/\\S+)`$").FindAllStringSubmatch(rights, -1) {
+		got = append(got, m[1])
+	}
+	if len(want) != 4 || !slices.Equal(got, want) {
+		t.Errorf("v0.10.0 gives Scheduled jobs %q, docs/install.md %q", got, want)
+	}
+	if !strings.Contains(install, "| Scheduled jobs (custom, below) | Resource group |") {
+		t.Error("docs/install.md gives Scheduled jobs another scope than v0.10.0")
+	}
+}
+
 func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	for _, path := range []string{"docs/install.md", "docs/SPEC.md"} {
 		doc := readDoc(t, path)

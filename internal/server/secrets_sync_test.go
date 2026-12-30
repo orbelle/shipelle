@@ -131,7 +131,7 @@ func TestSyncMountsDeclaredAndGivesEveryAppSecretAsEnv(t *testing.T) {
 	if strings.Contains(strings.Join(fa.bodies, ""), "value-other") {
 		t.Fatal("another app's secret was written")
 	}
-	if got := strings.Join(fa.calls, ","); got != "GET web,PATCH web" {
+	if got := strings.Join(fa.calls, ","); got != "GET web,PATCH web,GET /subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/jobs" {
 		t.Fatalf("calls: %s", got)
 	}
 	logs := e.logs.String()
@@ -156,7 +156,7 @@ func TestSyncRollsRevisionWhenMountExists(t *testing.T) {
 	if n := len(props["configuration"].(map[string]any)["secrets"].([]any)); n != 2 {
 		t.Fatalf("secrets: %d", n)
 	}
-	if got := strings.Join(fa.calls, ","); got != "GET web,PATCH web" {
+	if got := strings.Join(fa.calls, ","); got != "GET web,PATCH web,GET /subscriptions/sub/resourceGroups/rg/providers/Microsoft.App/jobs" {
 		t.Fatalf("calls: %s", got)
 	}
 }

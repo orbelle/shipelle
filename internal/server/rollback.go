@@ -23,12 +23,14 @@ type revisionRow struct {
 		RunningState string            `json:"runningState"`
 		Template     containerTemplate `json:"template"`
 	} `json:"properties"`
+	full dbApp
 }
 
 type rollbackResult struct {
 	Serving     string
 	Activated   bool
 	Deactivated bool
+	Done        bool
 }
 
 func lastHealthy(revs []revisionRow, failed string) (revisionRow, bool) {
@@ -64,6 +66,9 @@ func (s *Server) revisions(ctx context.Context, app string) ([]revisionRow, erro
 		if err := json.Unmarshal(raw, &r); err != nil {
 			return err
 		}
+		if err := json.Unmarshal(raw, &r.full); err != nil {
+			return err
+		}
 		revs = append(revs, r)
 		return nil
 	})
@@ -88,6 +93,7 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 		out.Activated = true
 	}
 	var current struct {
+		Tags       map[string]string `json:"tags"`
 		Properties struct {
 			Configuration map[string]any `json:"configuration"`
 		} `json:"properties"`
@@ -120,7 +126,9 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 			out.Deactivated = true
 		}
 	}
-	return out, nil
+	out.Done = true
+	served := good.full.Properties.Template
+	return out, s.followApp(ctx, app, current.Tags, served.Containers, served.Volumes, nil)
 }
 
 func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller) {
@@ -142,7 +150,7 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller)
 		return
 	}
 	res, err := s.rollbackApp(r.Context(), app, body.Failed)
-	if err == nil || errors.Is(err, errNoHealthyRevision) {
+	if res.Done || errors.Is(err, errNoHealthyRevision) {
 		s.endRelease(r.Context(), app, body.Failed, releaseFailed)
 	}
 	if errors.Is(err, errNoHealthyRevision) {

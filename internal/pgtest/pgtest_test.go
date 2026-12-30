@@ -36,7 +36,7 @@ func TestPublishesFixedPortBelowEphemeralRange(t *testing.T) {
 	var calls [][]string
 	s := starter{
 		run:    func(args []string) (string, error) { calls = append(calls, args); return "abc123\n", nil },
-		remove: func(string) {},
+		remove: func(string) error { return nil },
 		pick:   PickFreePort,
 		pause:  func() {},
 	}
@@ -84,7 +84,7 @@ func TestRetriesAllocatedPortWithAnother(t *testing.T) {
 			}
 			return "def456\n", nil
 		},
-		remove: func(name string) { removed = append(removed, name) },
+		remove: func(name string) error { removed = append(removed, name); return nil },
 		pick:   PickFreePort,
 		pause:  func() { t.Fatal("paused on an allocated port") },
 	}
@@ -110,7 +110,7 @@ func TestFailsAfterFiveAttemptsNamingEachPort(t *testing.T) {
 			ports = append(ports, publishedPort(t, args))
 			return "", errors.New("port is already allocated")
 		},
-		remove: func(string) {},
+		remove: func(string) error { return nil },
 		pick:   PickFreePort,
 		pause:  func() {},
 	}
@@ -162,7 +162,11 @@ func TestStartedPostgresAcceptsConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Stop()
+	defer func() {
+		if c.Finish(0) != 0 {
+			t.Errorf("container %s is left", c.ID)
+		}
+	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	for {

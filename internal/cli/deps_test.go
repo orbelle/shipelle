@@ -1,13 +1,12 @@
 package cli
 
 import (
-	"os/exec"
 	"strings"
 	"testing"
 )
 
 func TestCLIDoesNotReachAzure(t *testing.T) {
-	out, err := exec.Command("go", "list", "-deps", "github.com/orbelle/shipelle/cmd/shipelle").Output()
+	out, err := goCommand("list", "-deps", "github.com/orbelle/shipelle/cmd/shipelle").Output()
 	if err != nil {
 		t.Fatalf("go list: %v", err)
 	}

@@ -36,7 +36,7 @@ QUEUE = "jobs"
 suspend_after = "30m"
 ```
 
-- **Settings.** A sandbox has `version`, `name`, `type`, `image`, `cpu` (0.25 to 16 cores, default 0.5), `memory` (default 2Gi for each core), `secrets`, `vars`, `tags` and `[sandbox]`. `port`, `health`, `scale`, `access`, `ingress`, `database`, `redis`, `publish`, `[deploy]`, `[[ports]]`, `[[mounts]]` and `identities` are only for a container app: `shipelle config` and `shipelle deploy` refuse the file, name each one, and change nothing. `[sandbox]` is refused for a container app.
+- **Settings.** A sandbox has `version`, `name`, `type`, `image`, `cpu` (0.25 to 16 cores, default 0.5), `memory` (default 2Gi for each core), `secrets`, `vars`, `tags` and `[sandbox]`. `port`, `health`, `scale`, `access`, `ingress`, `database`, `redis`, `publish`, `[deploy]`, `[[ports]]`, `[[mounts]]`, `[[schedules]]` and `identities` are only for a container app: `shipelle config` and `shipelle deploy` refuse the file, name each one, and change nothing. `[sandbox]` is refused for a container app.
 - **One file for both.** `[env.<name>] type = "sandbox"` makes the app a sandbox in one environment only. Put the settings that only a container app has under the `[env.<name>]` of the environments where it is one.
 - **Suspending.** The sandbox is never suspended, unless `suspend_after` in `[sandbox]` gives a time such as `90s`, `30m` or `2h`. Azure then suspends it after that time without incoming traffic, a command, a shell or a file operation. A program that works or waits inside it does not count. The memory of the sandbox is kept, and its program goes on from there when it is started again.
 - **The deploy.** `shipelle deploy` finds the digest of the tag, has Azure build a disk image from it, which takes a minute or more, and starts a sandbox. A large image takes longer to build, and `--timeout` (default 10m) has to allow for it: give a longer one, such as `--timeout 30m`. When the sandbox is running, the old one and its disk image are removed. When it does not come up within `--timeout`, it is removed, the old one stays, and the exit code is 1. What Azure still makes for it after that, the server removes as well. Between the two, both run for a moment. `--no-wait` is refused, because the deploy is finished while `shipelle deploy` waits: if you stop it, the next deploy removes what it left.
@@ -71,6 +71,26 @@ release_command = ["/app", "migrate"]
 - A non-zero exit, or a command still running when `shipelle deploy --timeout` (default 10m) is up, fails `shipelle deploy` with exit 1, and the shipelle server rolls back: the last healthy revision serves all traffic and the failing one is deactivated. `shipelle logs <app>` shows what it printed.
 - It runs the same with a deploy token (`SHIPELLE_API_TOKEN`): it is part of `shipelle deploy`, with no extra scope.
 - Remove `release_command` from the file and the next `shipelle deploy` removes it from the app.
+
+## Schedules: run a command at set times
+
+Regular work, such as a nightly clean-up, is a command in `deploy/app.toml` with a schedule:
+
+```text
+[[schedules]]
+name = "nightly"
+schedule = "0 2 * * *"
+command = ["/app", "clean"]
+```
+
+- `schedule` has five fields, as cron: minute, hour, day of month, month and day of week (0 is Sunday). Each takes numbers, `*`, ranges such as `1-5`, lists such as `0,30` and steps such as `*/15`. **Times are UTC.** `command` is an argv (the image needs no shell). `name` is up to 15 lowercase letters and digits, starting with a letter. An app has at most 10 schedules. `shipelle config` shows them, and refuses one that cannot be read with the reason.
+- `shipelle deploy` makes an Azure job for each. It runs the command in the image of the deploy, with the app's vars, secrets, attached variables, volumes, cpu and memory. `shipelle secrets deploy`, `shipelle db attach` and the other verbs that roll a revision change the schedules too, and a deploy that is rolled back puts them back to the image that serves.
+- `shipelle runs <app>` shows when each run started and ended, its result and what it printed.
+- A run that fails is not tried again before its next time, and a run is ended after 1 hour. A run can start while the one before it still works, so make the command safe for that.
+- **Access.** Azure gives no job the app's own identity, so each schedule has one of its own. Shipelle gives it the same databases, data sets and services as the app, with the same role and never more. What you attach later reaches it, and what you detach is taken from it. In a database its user has a name of its own, `<app>.<name>.<suffix>`, which `PGUSER` and `DATABASE_URL` hold. `shipelle db users list` shows it as a schedule.
+- **An Azure role given by hand to the app's own identity does not reach its schedules.** Give the role to a shared identity instead, and name that in `identities` (see "Identities" below): the app and its schedules both carry it.
+- Take a schedule out of the file and the next `shipelle deploy` removes its job, its access and its identity, with the list of its runs. `shipelle destroy` removes all of them. `shipelle stop` does not stop the schedules.
+- When a schedule cannot be set up or removed, or its access cannot be given or taken, the command says so and exits 1. The app itself may be changed by then: run `shipelle deploy` again once the cause is fixed.
 
 ## Tags: group your apps
 
@@ -274,7 +294,7 @@ shipelle db users remove notes dev@example.com
 
 - `shipelle db users add <db> <person|app> [--role schema_admin|writer|reader]` gives a person (by their sign-in address) or an app (by name, through its managed identity) a role on that database, `writer` by default. Someone who already has a role is refused, naming `set-role`.
 - `shipelle db users set-role <db> <person|app> <role>` changes the role; `shipelle db users remove <db> <person|app>` takes it away.
-- `shipelle db users list <db>` shows each member, their role, whether it is a person or an app, and which app `shipelle db attach` attached. An attached app's role changes with `shipelle db attach <db> -a <app> --role <role>` and goes with `shipelle db detach`, which also handle its variables.
+- `shipelle db users list <db>` shows each member, their role, whether it is a person, an app or a schedule of an app, and which app `shipelle db attach` attached. An attached app's role changes with `shipelle db attach <db> -a <app> --role <role>` and goes with `shipelle db detach`, which also handle its variables.
 
 ### The times a database can be restored to, as fly mpg backup list
 

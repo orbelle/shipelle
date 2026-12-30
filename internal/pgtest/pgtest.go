@@ -19,17 +19,25 @@ const (
 	MinPort     = 20000
 	MaxPort     = 32767
 	MaxAttempts = 5
+	runLabel    = "shipelle.pgtest.run"
 )
+
+var removePause = 250 * time.Millisecond
 
 type Container struct {
 	ID   string
 	Addr string
 }
 
-func (c Container) Stop() {
-	if c.ID != "" {
-		_ = exec.Command("docker", "rm", "-f", c.ID).Run()
+func (c Container) Finish(code int) int {
+	if c.ID == "" {
+		return code
 	}
+	if err := dockerRemove(c.ID); err != nil {
+		fmt.Fprintf(os.Stderr, "the clean-up failed: %v\n", err)
+		return max(code, 1)
+	}
+	return code
 }
 
 func DockerAvailable() bool {
@@ -38,12 +46,15 @@ func DockerAvailable() bool {
 }
 
 func Start(image string) (Container, error) {
+	if err := removeEnded(); err != nil {
+		return Container{}, fmt.Errorf("removing the containers of runs that ended: %w", err)
+	}
 	return starter{run: dockerRun, remove: dockerRemove, pick: PickFreePort, pause: func() { time.Sleep(2 * time.Second) }}.start(image)
 }
 
 type starter struct {
 	run    func(args []string) (string, error)
-	remove func(name string)
+	remove func(name string) error
 	pick   func(tried []int) (int, error)
 	pause  func()
 }
@@ -63,13 +74,15 @@ func (s starter) start(image string) (Container, error) {
 		if err == nil {
 			fields := strings.Fields(out)
 			if len(fields) == 0 {
-				s.remove(name)
-				return Container{}, errors.New("docker run printed no container id")
+				return Container{}, errors.Join(errors.New("docker run printed no container id"), s.remove(name))
 			}
 			return Container{ID: fields[len(fields)-1], Addr: net.JoinHostPort("127.0.0.1", strconv.Itoa(port))}, nil
 		}
-		s.remove(name)
 		failures = append(failures, fmt.Sprintf("port %d: %v", port, err))
+		if err := s.remove(name); err != nil {
+			failures = append(failures, err.Error())
+			break
+		}
 		if !portAllocated(err) {
 			s.pause()
 		}
@@ -78,7 +91,7 @@ func (s starter) start(image string) (Container, error) {
 }
 
 func RunArgs(name string, port int, image string) []string {
-	return []string{"run", "-d", "--rm", "--name", name, "-e", "POSTGRES_PASSWORD=" + Password, "-p", fmt.Sprintf("127.0.0.1:%d:5432", port), image}
+	return []string{"run", "-d", "--rm", "--name", name, "--label", runLabel + "=" + runOf(os.Getpid()), "-e", "POSTGRES_PASSWORD=" + Password, "-p", fmt.Sprintf("127.0.0.1:%d:5432", port), image}
 }
 
 func PickFreePort(tried []int) (int, error) {
@@ -121,6 +134,18 @@ func dockerRun(args []string) (string, error) {
 	return string(out), nil
 }
 
-func dockerRemove(name string) {
-	_ = exec.Command("docker", "rm", "-f", name).Run()
+func dockerRemove(ref string) error {
+	var err error
+	for range 40 {
+		_, err = dockerRun([]string{"rm", "-f", "-v", ref})
+		_, gone := dockerRun([]string{"container", "inspect", ref})
+		if gone != nil && strings.Contains(strings.ToLower(gone.Error()), "no such container") {
+			return nil
+		}
+		time.Sleep(removePause)
+	}
+	if err == nil {
+		err = errors.New("docker still lists it")
+	}
+	return fmt.Errorf("container %s is left: %w", ref, err)
 }

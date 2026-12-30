@@ -2,15 +2,8 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-work="$(mktemp -d)"
 compose=(docker compose -f "$here/compose.yaml")
-
-cleanup() {
-  "${compose[@]}" logs server >"$work/server.log" 2>&1 || true
-  "${compose[@]}" down -v >/dev/null 2>&1 || true
-  rm -rf "$work"
-}
-trap cleanup EXIT
+. "$here/clean.sh"
 
 fail() { echo "E2E FAIL: $*" >&2; exit 1; }
 step() { echo "== $*"; }

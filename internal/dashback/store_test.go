@@ -33,13 +33,12 @@ func runWithPostgres(m *testing.M) int {
 		fmt.Fprintf(os.Stderr, "dashback: %v\n", err)
 		return 1
 	}
-	defer pg.Stop()
 	pgAddr = pg.Addr
 	if err := preparePG(); err != nil {
 		fmt.Fprintf(os.Stderr, "dashback: preparing Postgres: %v\n", err)
-		return 1
+		return pg.Finish(1)
 	}
-	return m.Run()
+	return pg.Finish(m.Run())
 }
 
 func superConn(ctx context.Context, db string) (*pgx.Conn, error) {

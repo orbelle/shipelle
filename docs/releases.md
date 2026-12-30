@@ -4,6 +4,129 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+## v0.10.0
+
+This version closes a fault. Update if anyone deploys sandboxes. With v0.8.1 and v0.9.0, whoever may deploy a sandbox could name the build of another app that is under way, and so run or remove it. Updating the server closes it, and the CLI has no part in it.
+
+- An app's deploy token was enough for it, also one that is only for another app. The caller had to know the name of the build, which is its revision, such as `<app>--<suffix>`.
+- The build of the other app then ran as a sandbox of the app that the caller deployed, with the secrets of that app and not those of the other one. When that deploy failed, the server removed the build.
+- A build could be named from its start until 30 minutes after Azure had made it. An install without sandboxes is not concerned.
+- v0.8.0 and older do not have the fault: they look for the build only among the disk images of the app itself.
+- To see whether a deploy used it and ended, look in the server's log for a line `app.deploy` whose `revision` does not begin with its `app` and `--`.
+- Now such a deploy is refused with `revision must begin with <app>--`, before the server looks for the build. The answer does not say whether the build exists.
+
+There are also six new features: scaling by requests, commands on a schedule, Redis, the load of an app on its page, the releases of an app, and the restore times of a database. An install that uses none of them has nothing to set or assign, except for the load, which may need a resource provider: see Rights and resources below.
+
+### Settings
+
+- New: `SHIPELLE_SERVER_REDIS_URL`, optional. The address of a Redis that you run, such as `rediss://<host>:6380`, without a password. When it is unset, `shipelle redis` is refused and names this setting. The server does not start with an address that it cannot read or that has a password in it.
+- New: `SHIPELLE_SERVER_REDIS_PASSWORD_NAME`, optional. The name of the server's own secret that holds the password of that Redis. When it is unset, the name is `redis-password`.
+- Changed: no setting. Each new feature is described below.
+- Removed: no setting.
+
+Scaling by requests, with `concurrency` in `[scale]` of `deploy/app.toml`:
+
+- It is the number of requests that one replica takes at once before Azure adds another, up to `max`. It is a whole number of at least 1, and no request is refused for it. It needs no setting of the server.
+- `shipelle deploy` writes it to the scale rule `shipelle-requests` of the app and leaves other rules as they are. `shipelle config` and `shipelle status` show it as `requests`.
+- Default: none. An app without it notices nothing: shipelle writes no rule for it, and Azure's own limit holds.
+
+Commands on a schedule, with `[[schedules]]` in `deploy/app.toml`:
+
+- Each has a `name`, a `schedule` in the five fields of cron, in UTC, and a `command`. All three are required, and an app has at most 10. It needs no setting of the server, but the new role Scheduled jobs: see Rights and resources below.
+- `shipelle deploy` makes an Azure job for each, which runs the command in the app's image. Shipelle gives the job the access that the app has through shipelle. A run is ended after 1 hour and is not tried again. These two cannot be set.
+- `shipelle runs <app>` shows the last runs with their result and output: 10 by default, and up to 50 with `--limit`.
+- A schedule that is taken out of the file goes with the next deploy, and all of them go with `shipelle destroy`. `shipelle stop` does not stop them.
+- Default: none. An app without it notices nothing, and no job is made or changed for it. The server does read the list of jobs whenever it deploys, changes or destroys an app. The role Reader, which it already has, covers that. Without that role every deploy now fails with `no access to`, and the path in the error ends in `/jobs`.
+
+Redis, with `shipelle redis attach -a <app>` and `shipelle redis detach -a <app>`:
+
+- Attach gives the app the secrets `REDIS_URL` and `REDIS_KEY_PREFIX`, with a user of its own in the Redis, `shipelle-app-<app>`. That user reaches only the keys and channels that start with `<app>:`. Shipelle does not make the Redis: [install.md](install.md#redis) says what it must have, and that Azure Managed Redis does not fit.
+- Set `SHIPELLE_SERVER_REDIS_URL`, and right after that let an admin store the password with `shipelle secrets set <server-app> redis-password --stage < <file>`. No restart is needed for the password.
+- Both commands need the level `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set. An app's deploy token is refused.
+- Default: no app is attached. An app that is not attached notices nothing, and a `REDIS_URL` that it set by itself stays. While the setting is set, `shipelle destroy` of every app asks the Redis to remove the app's user. When the Redis does not answer or its password is missing, the app is destroyed, but the command fails and says `its Redis credential may still work`. Run it again later.
+
+The load of an app, on its page in the dashboard:
+
+- It shows the requests, errors, response time, CPU, memory and replicas of the last hour, as Azure measures them, to everyone who may read. It has no command, no key and no setting of its own.
+- When Azure does not give the numbers within 5 seconds, the page says `The metrics are missing` and shows the rest as before. The log line `app.load` has the reason.
+- It is on the page of each container app, and on no page of a sandbox. The app itself notices nothing: the server asks Azure Monitor and not the app.
+
+The releases of an app, with `shipelle releases -a <app>`:
+
+- It lists each deploy, newest first: version, image, digest, time, who deployed it, state, and which one serves. It needs no setting.
+- The list begins with the first deploy by v0.10.0, and what an app ran before is not in it. The server keeps about the last hundred of each app in the Key Vault, as `shipellesetting--releases-<app>`. `shipelle destroy` removes the list.
+- It is recorded for every app and cannot be turned off. The app notices nothing. When the server cannot record a release, the deploy goes on, and the log line `app.releases` has the reason. A deploy of a container app now asks the registry for the digest, and waits at most 15 seconds for it.
+
+The restore times of a database, with `shipelle db backup list <db>`:
+
+- It shows the earliest and the latest time that the database can be restored to, and the backups that Azure has made between them. It needs no setting.
+- It only reads. Shipelle has no command that restores: you restore the server in Azure, as a new one that costs money.
+- An app or a database for which nobody runs it notices nothing.
+
+What to update for each change:
+
+- The fault in the deploy of a sandbox: the server alone.
+- The load of an app: the server alone.
+- `concurrency`: the server and the CLI. An older CLI refuses a file that has it, with `additional properties 'concurrency' not allowed`.
+- `[[schedules]]` and `shipelle runs`: the server and the CLI. An older CLI refuses a file that has it, with `additional properties 'schedules' not allowed`.
+- `shipelle redis`, `shipelle releases` and `shipelle db backup list`: the server and the CLI. An older CLI does not have the commands. The server records releases also when an older CLI deploys.
+- `shipelle destroy`, which now also removes the schedules, the Redis user and the list of releases: the server alone.
+
+A CLI of v0.7.0 or later works with the server of v0.10.0 for everything else. Update the server first.
+
+All of this has been tested only against a stand-in for Azure, and not yet on the real one. There is one exception: the users that `shipelle redis` makes were also tested on a real Redis 7, Redis 8 and Valkey 8, which ran beside the test without TLS and not in Azure. Try each new feature first with an app that nobody depends on.
+
+### Rights and resources
+
+Only for those who use `[[schedules]]`, Redis or the load; otherwise there is nothing to add or change.
+
+- New: the custom role Scheduled jobs, with four actions and no data actions. Assign it to the server's identity on the resource group:
+  - `Microsoft.App/jobs/read`
+  - `Microsoft.App/jobs/write`
+  - `Microsoft.App/jobs/delete`
+  - `Microsoft.App/jobs/executions/read`
+- The role is needed only for `[[schedules]]`: to make, change and remove the jobs. Its scope is the resource group because the jobs do not exist before the first deploy.
+- Where the role is missing, the deploy of an app with `[[schedules]]` fails after the app itself was deployed. The refusal says `app <app> is deployed as revision <revision>, but its schedules are not in line with deploy/app.toml`, then `schedule <name> is not set up: no access to` with the path of the job, and `run shipelle deploy again once fixed`. Assign the role and deploy again. A changed secret, an attach or a rollback of such an app says `app <app> is changed, but its schedules are not`.
+- For the load of an app, the resource provider `Microsoft.Insights` must be registered on the subscription. It is new in the list of [install.md](install.md#2-azure-resources). Its right is in the role Reader on the resource group, which the server already has. Where one of the two is missing, the page of the app says `The metrics are missing: Azure did not give them.` Nothing else fails.
+- For Redis there is no right in Azure. The user whose password you give the server must be allowed `ACL SETUSER`, `ACL DELUSER` and `ACL SAVE`, and the Redis must have an `aclfile`. Without the file, attach is refused with `the Redis of this environment has no ACL file`. Without the password, it is refused with `the vault holds no password for the Redis`.
+- `concurrency`, `shipelle releases`, `shipelle runs` and `shipelle db backup list` need no new right. The roles that the server already has cover them.
+
+### Going back to v0.9.0
+
+The fault in the deploy of a sandbox is open again there. Go back only for as long as you must when people who do not trust each other deploy sandboxes.
+
+An app that has a schedule:
+
+- Its jobs stay in Azure and keep running their commands at their times. v0.9.0 does not know them, and neither changes nor removes them. They keep the image, variables and secrets that they had, also when v0.9.0 deploys the app or a secret changes.
+- Its next deploy is refused there with 400 while `deploy/app.toml` has `[[schedules]]`, with `additional properties 'schedules' not allowed`. The app that runs stays. Without `[[schedules]]` the deploy works, and the jobs still stay.
+- `shipelle db detach` there takes the database from the app, and not from its scheduled commands. When a scheduled command calls a published service, and the service asks v0.9.0 who that is, the answer is that no app has its identity.
+- `shipelle destroy` there leaves the jobs, their identities and their roles on databases, and removes the images in `apps/<app>`, which they run. `shipelle images prune` there keeps those images.
+- To leave nothing behind, take `[[schedules]]` out of the file and deploy the app before you go back, while the server still runs v0.10.0. Otherwise remove the jobs by hand in Azure: their users then stay in the databases.
+- After an update to v0.10.0 again, the next deploy of the app brings its jobs and their access in line with the file. `shipelle destroy <app> --confirm <app>` removes them, also when the app is gone.
+
+An app that has a request limit:
+
+- The app keeps running, and the rule `shipelle-requests` stays on it in Azure.
+- Its next deploy is refused there with 400 while `deploy/app.toml` has `concurrency`, with `additional properties 'concurrency' not allowed`. The app that runs stays.
+- Without `concurrency` the deploy works. v0.9.0 then sends no scale rule, and neither does its `shipelle scale`. Whether Azure keeps the rule is not known: the stand-in for Azure keeps it. `shipelle status` there does not show it.
+- To be sure that it is gone, take `concurrency` out of the file and deploy the app before you go back.
+
+An app that has an attached Redis:
+
+- It keeps working. Its user stays in the Redis, and `REDIS_URL` and `REDIS_KEY_PREFIX` stay secrets of the app, also when v0.9.0 deploys it.
+- `shipelle redis` does not work there, so a password cannot be replaced or ended. v0.9.0 ignores `SHIPELLE_SERVER_REDIS_URL` and `SHIPELLE_SERVER_REDIS_PASSWORD_NAME`, and starts with them set.
+- `shipelle destroy` there removes the two secrets, but not the user `shipelle-app-<app>`: whoever kept the password can still use it. After an update to v0.10.0 again, `shipelle destroy <app> --confirm <app>` removes the user, also when the app is gone. The keys stay in the Redis in each case.
+
+The rest:
+
+- v0.9.0 records no releases, and the list of an app stays in the Key Vault. After an update to v0.10.0 again, the deploys in between are missing from it, and until the next deploy it can show an earlier release as the one that serves. When v0.9.0 destroyed the app, a new app with its name goes on with the old list.
+- The page of an app shows no load there. A CLI of v0.10.0 keeps working, and says for each new command that it needs a newer server.
+- v0.9.0 does not use the role Scheduled jobs. It can stay for the next update.
+
+What is not known, because the code does not show it: whether Azure keeps the rule `shipelle-requests` when a deploy does not name it, whether a scheduled command still starts after its image is removed, and what a service does when it is told that no app has the identity of a scheduled command.
+
+Nothing else changes, and no app, sandbox, secret or other data is lost by going back.
+
 ## v0.9.0
 
 The deploy of a sandbox with `suspend_after` now works. It always failed before. An app can also have a domain of its own, with `shipelle certs`, which needs a new role. Update if you want one of these; an install that uses neither has nothing to set or assign.
