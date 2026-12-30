@@ -62,6 +62,28 @@ func TestRunsShowTimeResultAndOutput(t *testing.T) {
 	}
 }
 
+func TestRunsThatHaveNotStarted(t *testing.T) {
+	e, az := newRunsAPI(t)
+	waiting := `{"name":"hello-nightly-103","properties":{"status":"Unknown"}}`
+	started := `{"name":"hello-nightly-100","properties":{"status":"Succeeded","startTime":"2026-12-28T02:00:00Z","endTime":"2026-12-28T02:01:00Z"}}`
+	queries := []string{}
+	az.Logs = func(q string) (int, string) {
+		queries = append(queries, q)
+		return 200, `{"tables":[{"columns":[{"name":"TimeGenerated"},{"name":"ContainerGroupName_s"},{"name":"Log_s"}],"rows":[["2026-12-28T02:00:20Z","hello-nightly-100-abcde","done"]]}]}`
+	}
+	az.ARM[nightlyPath+"/executions"] = `{"value":[` + waiting + `]}`
+	if code, body := e.as(t, "GET", "/v1/apps/hello/runs", ""); code != 200 || !strings.Contains(body, "hello-nightly-103") || len(queries) != 0 {
+		t.Fatalf("only a waiting run: %d %s %q", code, body, queries)
+	}
+	az.ARM[nightlyPath+"/executions"] = `{"value":[` + waiting + `,` + started + `]}`
+	if code, body := e.as(t, "GET", "/v1/apps/hello/runs", ""); code != 200 || !strings.Contains(body, "hello-nightly-103") || !strings.Contains(body, `"output":["done"]`) {
+		t.Fatalf("a waiting run beside another: %d %s", code, body)
+	}
+	if len(queries) != 1 || !strings.Contains(queries[0], "datetime(2026-12-28T01:55:00Z)") || strings.Contains(queries[0], "hello-nightly-103") {
+		t.Fatalf("queries: %q", queries)
+	}
+}
+
 func TestRunsWithoutOutputOrSchedule(t *testing.T) {
 	e, az := newRunsAPI(t)
 	az.Logs = func(string) (int, string) { return 400, "Failed to resolve table" }

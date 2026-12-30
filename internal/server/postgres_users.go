@@ -14,7 +14,10 @@ import (
 	"github.com/orbelle/shipelle/internal/secretname"
 )
 
-var upnLocal = regexp.MustCompile(`^[a-z0-9][a-z0-9._%+-]{0,63}$`)
+var (
+	upnLocal         = regexp.MustCompile(`^[a-z0-9][a-z0-9._%+-]{0,63}$`)
+	scheduleUserName = regexp.MustCompile(`^[a-z0-9-]+\.[a-z][a-z0-9]{0,14}\.d[a-z0-9]+$`)
+)
 
 func (s *Server) peopleDomain() string {
 	return s.Postgres.PeopleDomain
@@ -39,7 +42,7 @@ func kindOf(who string) string {
 	if strings.Contains(who, "@") {
 		return "person"
 	}
-	if strings.Contains(who, ".") {
+	if scheduleUserName.MatchString(who) {
 		return "schedule"
 	}
 	return "app"

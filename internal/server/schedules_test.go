@@ -162,6 +162,45 @@ func TestDeployRemovesAScheduleThatLeftTheFile(t *testing.T) {
 	}
 }
 
+func TestScheduleRolesLeavePeopleAlone(t *testing.T) {
+	e, _, db := newScheduleAPI(t, attachedJSON, nightlyJSON)
+	kept := []string{"hello.ops@example.com", "hello.ops.d1@example.com", "hello.ops"}
+	for _, who := range kept {
+		db.roles["orders"][who] = "reader"
+	}
+	db.roles["orders"][nightlyUser] = "writer"
+	for _, c := range [][3]string{
+		{"POST", "/v1/databases/orders/attach", `{"app":"hello","role":"reader"}`},
+		{"POST", "/v1/databases/orders/detach", `{"app":"hello"}`},
+		{"POST", "/v1/apps/hello/deploy", deployBody(helloTOML, "v2")},
+	} {
+		if code, body := e.as(t, c[0], c[1], c[2]); code != 200 {
+			t.Fatalf("%s: %d %s", c[1], code, body)
+		}
+		for _, who := range kept {
+			if db.roles["orders"][who] != "reader" {
+				t.Fatalf("%s took the role of %s: %v", c[1], who, db.roles)
+			}
+		}
+	}
+	if db.roles["orders"][nightlyUser] != "" {
+		t.Fatalf("roles: %v", db.roles)
+	}
+}
+
+func TestAnAppWithoutSchedulesOnlyReadsJobs(t *testing.T) {
+	e, az, _ := newScheduleAPI(t, attachedJSON)
+	for _, c := range [][3]string{
+		{"POST", "/v1/apps/hello/deploy", deployBody(helloTOML, "v2")},
+		{"POST", "/v1/databases/orders/attach", `{"app":"hello","role":"reader"}`},
+		{"DELETE", "/v1/apps/hello", `{"confirm":"hello"}`},
+	} {
+		if code, body := e.as(t, c[0], c[1], c[2]); code != 200 || len(jobWrites(az)) != 0 {
+			t.Fatalf("%s: %d %s %+v", c[1], code, body, jobWrites(az))
+		}
+	}
+}
+
 func TestDeployRefusesAJobThatShipelleDidNotMake(t *testing.T) {
 	theirs := strings.Replace(nightlyJSON, `"ManagedBy":"shipelle",`, "", 1)
 	e, az, _ := newScheduleAPI(t, attachedJSON, theirs)

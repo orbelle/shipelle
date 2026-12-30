@@ -40,10 +40,16 @@ func outputQuery(runs []scheduleRun) string {
 	after := time.Now()
 	parts := []string{}
 	for _, r := range runs {
+		if r.Started.IsZero() {
+			continue
+		}
 		if r.Started.Before(after) {
 			after = r.Started
 		}
 		parts = append(parts, "ContainerGroupName_s startswith '"+r.Run+"-'")
+	}
+	if len(parts) == 0 {
+		return ""
 	}
 	return fmt.Sprintf("ContainerAppConsoleLogs_CL | where TimeGenerated > datetime(%s) | where %s | order by ContainerGroupName_s asc, TimeGenerated desc | extend Row = row_number(1, ContainerGroupName_s != prev(ContainerGroupName_s)) | where Row <= %d | project TimeGenerated, ContainerGroupName_s, Log_s",
 		after.Add(-5*time.Minute).UTC().Format(time.RFC3339), strings.Join(parts, " or "), maxRunLines)
@@ -75,14 +81,15 @@ func (s *Server) runsOf(ctx context.Context, jobs []scheduledJob, limit int) ([]
 	}
 	slices.SortStableFunc(runs, func(a, b scheduleRun) int { return b.Started.Compare(a.Started) })
 	runs = runs[:min(len(runs), limit)]
-	if len(runs) == 0 {
+	query := outputQuery(runs)
+	if query == "" {
 		return runs, nil
 	}
 	workspace, err := apps.Workspace(ctx, s.ARM)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.Logs.Query(ctx, workspace, outputQuery(runs))
+	rows, err := s.Logs.Query(ctx, workspace, query)
 	if err != nil && !errors.Is(err, loganalytics.ErrNoLogs) {
 		return nil, err
 	}

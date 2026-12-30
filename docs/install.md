@@ -68,7 +68,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 
 | Role | Scope | For |
 |---|---|---|
-| Reader | Resource group | Finding what is there |
+| Reader | Resource group | Finding what is there, the Azure jobs of schedules and their runs included. The server looks for those jobs whenever it deploys, changes or destroys an app, also one without schedules |
 | Container Apps Contributor | Resource group | Creating and changing apps, exec, sign-in on private apps, address bindings |
 | Key Vault Secrets Officer | The Key Vault | Secrets, tokens and settings |
 | Log Analytics Reader | The workspace | `shipelle logs` |
@@ -119,9 +119,10 @@ Scheduled jobs
   Microsoft.App/jobs/read
   Microsoft.App/jobs/write
   Microsoft.App/jobs/delete
+  Microsoft.App/jobs/executions/read
 ```
 
-Scheduled jobs is assigned on the resource group because the jobs do not exist before the first deploy, and Azure has no narrower scope that covers a job to come. Container Apps Contributor does not cover jobs. The built-in role Container Apps Jobs Contributor works in its place, but it also permits starting jobs and listing their secrets. The server changes only jobs that it made.
+Scheduled jobs is assigned on the resource group because the jobs do not exist before the first deploy, and Azure has no narrower scope that covers a job to come. Container Apps Contributor does not cover jobs. Reader covers the two reads, so without Scheduled jobs everything works for an app that has no schedules, and only setting up, changing and removing schedules fails. The built-in role Container Apps Jobs Contributor works in its place, but it also permits starting jobs and listing their secrets. The server changes only jobs that it made.
 
 A scheduled command runs as an identity of its own, which Azure makes with its job. Shipelle gives that identity the databases, data sets and services of the app. An Azure role that you assign by hand to the app's own identity does not reach it. When a scheduled command needs such a role, assign the role to a user-assigned identity, list that in `SHIPELLE_SERVER_APP_IDENTITIES`, and let the app name it in `identities` in its `deploy/app.toml`: the app and its scheduled commands then both carry it.
 

@@ -147,7 +147,7 @@ func (s *Server) removeJob(ctx context.Context, name string) error {
 
 func (s *Server) takeScheduleRoles(ctx context.Context, admin DBAdmin, members []pgadmin.Member, app, db, role string, jobs []scheduledJob) error {
 	for _, m := range members {
-		if !strings.HasPrefix(m.Name, scheduleUserPrefix(app)) {
+		if !strings.HasPrefix(m.Name, scheduleUserPrefix(app)) || kindOf(m.Name) != "schedule" {
 			continue
 		}
 		current := slices.ContainsFunc(jobs, func(j scheduledJob) bool { return j.user() == m.Name })
