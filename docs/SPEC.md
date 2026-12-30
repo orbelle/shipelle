@@ -85,13 +85,14 @@ Shipelle does what fly.io does, under the same names, unless this list says othe
 | Remote builders | The developer or pipeline builds and pushes | Not decided against; later |
 | A Managed Postgres backup is restored by command into a new cluster | shipelle db backup list shows the times a database can be restored to; the operator restores it in Azure | Azure restores the whole server, as a new one that costs money, and the server has no right to create one |
 | Tigris object storage | Azure Blob storage | The platform |
+| Upstash Redis, one for each fly redis create | One Redis for each environment, which the operator runs. shipelle redis attach gives an app a credential of its own, for keys that start with its name | Shipelle makes no Redis |
 
 In Shipelle and not in fly.io: the register of internal APIs, attach, data sets, tokens that may only write secrets, marking a secret as operator only, removing old images, agents that sign in under their own name with a level, and guarded environments with their proofs, requests, approvals and emergency deploys.
 
 ## Apps
 
 - shipelle deploy creates or updates the app, waits for the new revision to be healthy, and otherwise puts the last healthy revision back and says so.
-- An app has secrets, databases, volumes, object storage, extra internal ports, a release command and scaling, also by the requests that one replica takes at once, each through the CLI, with no infrastructure change.
+- An app has secrets, databases, Redis, volumes, object storage, extra internal ports, a release command and scaling, also by the requests that one replica takes at once, each through the CLI, with no infrastructure change.
 - shipelle images prune removes old images of an app from the registry. It keeps the newest, as many as asked, every image that an app of the environment runs and every image named to be kept, and with --dry-run it only shows what it would remove. The server removes them; the sign-in that pushes images cannot delete.
 - The page of an app that runs as a container app shows its load of the last hour to everyone who may read: requests, errors, response time, CPU, memory and replicas, as Azure measures them. When Azure does not give them, the rest of the page is shown and says that the metrics are missing.
 - An app may run as an identity the operator has allowed by name.

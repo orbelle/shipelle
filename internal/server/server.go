@@ -50,6 +50,7 @@ type Server struct {
 	Kick          func(reason string)
 	ExportPolicy  ExportPolicy
 	Storage       Storage
+	Redis         Redis
 	Admins        []string
 	People        map[string]Person
 	Images        ImageCheck
@@ -155,6 +156,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/apps/{app}", s.kicks("api:destroy", s.deployer(aboutPathApp, slow(s.destroy))))
 	mux.HandleFunc("GET /v1/apps/{app}/exec", s.deployer(aboutPathApp, s.exec))
 	mux.HandleFunc("POST /v1/apps/{app}/exec", s.deployer(aboutPathApp, slow(s.execSandbox)))
+	mux.HandleFunc("POST /v1/apps/{app}/redis", s.kicks("api:redis.attach", s.deployer(aboutPathApp, s.attachRedis)))
+	mux.HandleFunc("DELETE /v1/apps/{app}/redis", s.kicks("api:redis.detach", s.deployer(aboutPathApp, s.detachRedis)))
 	mux.HandleFunc("GET /v1/apps/{app}/volumes", s.reader(aboutPathApp, s.listVolumes))
 	mux.HandleFunc("POST /v1/apps/{app}/volumes", s.kicks("api:volumes.create", s.deployer(aboutPathApp, s.createVolume)))
 	mux.HandleFunc("DELETE /v1/apps/{app}/volumes/{volume}", s.kicks("api:volumes.destroy", s.deployer(aboutPathApp, s.destroyVolume)))

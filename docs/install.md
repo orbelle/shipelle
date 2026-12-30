@@ -52,6 +52,7 @@ Leave out what you do not want. The server starts without it and refuses only th
 |---|---|---|
 | `shipelle db`, and a dashboard cache that survives restarts | Postgres flexible server | Version 16 or later; 17 is what shipelle is tested on. Entra sign-in on, password sign-in off, private access through the delegated subnet, a private DNS zone linked to the network whose name ends in `.postgres.database.azure.com`, and the server's identity as an Entra administrator, by its principal (object) id. Shipelle makes the databases and roles, its own cache database included |
 | `shipelle storage` and `shipelle volumes` | Storage account, StorageV2 | Any redundancy. Reachable from the Container Apps environment and by whoever holds a bucket's key, shared key access on, public blob access off, TLS 1.2, and soft delete for blobs, containers and shares. Shared keys are needed because Azure Files mounts and bucket keys depend on them |
+| `shipelle redis` | A Redis or Valkey that you run | See [Redis](#redis) |
 | Private apps, which is the default access for an app | Entra application | See [Entra](#4-entra) |
 | An app's own domain, with `shipelle certs` | None to create | The role App certificates in [Rights](#3-the-servers-rights), and an environment that is reachable from the internet. Azure makes and renews the certificate |
 | `<app>.<domain>` addresses | Wildcard certificate on the Container Apps environment | See [DNS and certificate](#6-dns-and-certificate) |
@@ -59,7 +60,24 @@ Leave out what you do not want. The server starts without it and refuses only th
 | Apps with `type = "sandbox"` | The first of those sandbox groups | The pull identity assigned to it as a user-assigned identity. Shipelle makes the disk images and sandboxes in it |
 | `shipelle test` | Two manually started Container Apps jobs | See [The test jobs](#the-test-jobs) |
 
-Shipelle does not use Redis, a deploy pipeline, a Front Door or a secret store of any other kind. Do not create them for shipelle.
+Shipelle does not use a deploy pipeline, a Front Door or a secret store of any other kind. Do not create them for shipelle.
+
+### Redis
+
+Shipelle does not make the Redis. It makes a user of its own in it for each attached app, which reaches only the keys and channels that start with `<app>:`. The Redis must have:
+
+- Redis 7 or later, or Valkey, as one server that is not a cluster. A replica does not get the users.
+- The commands `ACL SETUSER`, `ACL DELUSER` and `ACL SAVE`, for a user whose password you give the server.
+- An `aclfile` on storage that survives a restart. Without one a restart would lose the credentials, so `shipelle redis attach` is refused.
+- An address that the server and the apps both reach, over TLS (`rediss://`) with a certificate that they trust. `redis://` sends the credentials unencrypted: use it only inside a network that is yours alone.
+
+Azure Managed Redis does not fit: its access keys open every key, and its limits for one user need an Entra token that the app renews, which cannot be kept as a secret.
+
+Set `SHIPELLE_SERVER_REDIS_URL` to the address, such as `rediss://<host>:6380`, or `rediss://<user>@<host>:6380` when the user is not `default`. It never holds the password. After the [first sign-in](#9-first-sign-in) an admin stores that, and no restart is needed:
+
+```sh
+shipelle secrets set <server-app> redis-password --stage < <file>
+```
 
 ## 3. The server's rights
 
@@ -234,6 +252,7 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_SERVER_DEPLOYERS` | Comma-separated `<address>=<level>`, and `agent:<name>=<level>` for an agent. `:<app>+<app>` after the level limits it to these apps | Who may use the environment. See [People](#people) |
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated addresses | The admins, when `SHIPELLE_SERVER_DEPLOYERS` is unset: who may change settings for everyone, and read and change the server's own secrets. One of the two is needed for [First sign-in](#9-first-sign-in) |
 | `SHIPELLE_SERVER_STORAGE_ACCOUNT` | Storage account name | Buckets and volumes |
+| `SHIPELLE_SERVER_REDIS_URL` | `rediss://<host>:6380`, without a password | `shipelle redis`. See [Redis](#redis) |
 | `SHIPELLE_SERVER_ENTRA_TENANT_ID`, `SHIPELLE_SERVER_ENTRA_CLIENT_ID` | Tenant id, and the shared application's client id | Private apps. `shipelle db connect` and published services need the tenant id too |
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the second registration | `shipelle db connect` |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids | Identities apps may run as |
@@ -309,9 +328,10 @@ Do these in order. Each proves the rights and resources in its row.
 | `printf x \| shipelle secrets set hello CHECK` | A secret rolls a new revision |
 | `shipelle db create check`, then `shipelle db attach check -a hello` | Postgres administrator, private DNS |
 | `shipelle storage create -a hello` | Storage account rights |
+| `shipelle redis attach -a hello` | The Redis, its password and its ACL file |
 | `shipelle volumes create check -a hello` | Environment storage role |
 | `shipelle exec hello -- /bin/true` | Exec |
-| `shipelle storage destroy hello --confirm hello`, then `shipelle destroy hello --confirm hello` | Clean-up, including the image and the volume. The database `check` stays: shipelle has no command that removes one |
+| `shipelle storage destroy hello --confirm hello`, then `shipelle destroy hello --confirm hello` | Clean-up, including the image, the volume and the Redis credential. The database `check` stays: shipelle has no command that removes one |
 
 The install is done when every row you chose works. A part that is missing or misconfigured says so when its command runs. The server's log also says at start why sign-in, the dashboard or its cache is off.
 
