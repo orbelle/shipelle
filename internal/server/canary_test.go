@@ -91,12 +91,12 @@ func TestACanaryGetsItsShareThenAllTraffic(t *testing.T) {
 	}
 }
 
-func undoCanary(t *testing.T, e *apiEnv, az *azfake.Server, made string) string {
+func undoCanary(t *testing.T, e *apiEnv, az *azfake.Server, made, answer string) string {
 	t.Helper()
 	az.ARM[appsPath+"hello/revisions/"+made+"/deactivate"] = `{}`
 	before := len(az.Writes())
 	code, raw := e.call(t, "POST", "/v1/apps/hello/rollback", e.is.sign("k1", claims(nil)), `{"failed":"`+made+`"}`)
-	if code != 200 || !strings.Contains(raw, `"deactivated":true`) {
+	if code != 200 || !strings.Contains(raw, `"deactivated":true,`) || !strings.Contains(raw, answer) {
 		t.Fatalf("%d %s", code, raw)
 	}
 	var patch struct {
@@ -124,7 +124,7 @@ func TestAnUnhealthyCanaryGivesTheEarlierReleaseAllTraffic(t *testing.T) {
 			[4]string{earlier, "2026-12-01T10:00:05Z", "Healthy", "active"},
 			[4]string{"hello--other", "2026-12-01T20:00:00Z", "Healthy", "inactive"},
 			[4]string{made, "2026-12-02T10:00:05Z", "Unhealthy", "active"})
-		if got := undoCanary(t, e, az, made); got != `[{"revisionName":"`+earlier+`","weight":100}]` {
+		if got := undoCanary(t, e, az, made, `"newer":"","newerShare":0,"serving":"`+earlier+`"`); got != `[{"revisionName":"`+earlier+`","weight":100}]` {
 			t.Fatalf("%s", got)
 		}
 		if got := summary(readReleases(t, e)); got != "v2 failed, v1 complete serving" {
@@ -134,10 +134,30 @@ func TestAnUnhealthyCanaryGivesTheEarlierReleaseAllTraffic(t *testing.T) {
 }
 
 func TestACanaryThatIsTakenBackLeavesTheShareOfANewerOne(t *testing.T) {
-	e, az, earlier, made := startCanary(t)
-	az.ARM[appsPath+"hello"] = liveCanary("hello--newer", split(earlier, 90, "hello--newer", 10))
-	if got := undoCanary(t, e, az, made); got != `[`+split(earlier, 90, "hello--newer", 10)+`]` {
-		t.Fatalf("%s", got)
+	const newer = "hello--newer"
+	for _, c := range []struct {
+		traffic func(earlier string) string
+		share   int
+		serving string
+	}{
+		{func(earlier string) string { return split(earlier, 90, newer, 10) }, 10, ""},
+		{func(earlier string) string { return split(newer, 10, earlier, 90) }, 10, ""},
+		{func(string) string { return `{"revisionName":"` + newer + `","weight":100}` }, 100, newer},
+	} {
+		e, az, earlier, made := startCanary(t)
+		traffic, serving := c.traffic(earlier), c.serving
+		if serving == "" {
+			serving = earlier
+		}
+		az.ARM[appsPath+"hello"] = liveCanary(newer, traffic)
+		az.ARM[appsPath+"hello/revisions"] = revisionsJSON(
+			[4]string{earlier, "2026-12-01T10:00:05Z", "Healthy", "active"},
+			[4]string{made, "2026-12-02T10:00:05Z", "Unhealthy", "active"},
+			[4]string{newer, "2026-12-02T10:01:00Z", "Healthy", "active"})
+		answer := fmt.Sprintf(`"newer":"%s","newerShare":%d,"serving":"%s"`, newer, c.share, serving)
+		if got := undoCanary(t, e, az, made, answer); got != `[`+traffic+`]` {
+			t.Errorf("%s", got)
+		}
 	}
 }
 

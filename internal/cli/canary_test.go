@@ -16,6 +16,7 @@ type fakeCanary struct {
 	first   string
 	refuses map[string]string
 	problem string
+	undone  string
 	at      func() time.Time
 	start   time.Time
 	calls   []string
@@ -53,7 +54,7 @@ func (f *fakeCanary) deps(t *testing.T) deps {
 		case "POST /v1/apps/hello/rollback":
 			raw, _ := io.ReadAll(r.Body)
 			f.calls = append(f.calls, "rollback "+string(raw))
-			_, _ = io.WriteString(w, `{"serving":"hello--d1","deactivated":true}`)
+			_, _ = io.WriteString(w, f.undone)
 		case "GET /v1/apps/hello":
 			health := "Healthy"
 			if f.fails > 0 && f.at().Sub(f.start) >= f.fails {
@@ -68,6 +69,9 @@ func (f *fakeCanary) deps(t *testing.T) deps {
 	t.Cleanup(srv.Close)
 	d := (&fakeRelease{srv: srv}).deps()
 	f.at, f.start = d.now, d.now()
+	if f.undone == "" {
+		f.undone = `{"serving":"hello--d1","deactivated":true}`
+	}
 	if f.first == "" {
 		f.first = "staged"
 	}
@@ -115,6 +119,23 @@ func TestACanaryThatBecomesUnhealthyIsTakenBack(t *testing.T) {
 	var got map[string]any
 	if err := json.Unmarshal([]byte(out), &got); code != 1 || err != nil || got["healthy"] != false || got["serving"] != "hello--d1" || got["rolledBack"] != true {
 		t.Fatalf("%d %s", code, out)
+	}
+}
+
+func TestACanaryThatIsTakenBackNamesTheNewerOneThatHasTraffic(t *testing.T) {
+	for undone, want := range map[string][2]string{
+		`{"serving":"hello--d1","deactivated":true,"newer":"hello--d3","newerShare":10}`:  {"hello--d1", "a newer change, revision hello--d3, has 10% of the traffic, which is left as it is: revision hello--d1 serves the rest; hello--d2 is deactivated"},
+		`{"serving":"hello--d3","deactivated":true,"newer":"hello--d3","newerShare":100}`: {"hello--d3", "a newer change, revision hello--d3, took its place and the traffic is left as it is: revision hello--d3 serves; hello--d2 is deactivated"},
+	} {
+		code, _, errOut := runDeploy((&fakeCanary{fails: time.Minute, undone: undone}).deps(t), canaryArgs...)
+		if code != 1 || !strings.Contains(errOut, want[1]) || strings.Contains(errOut, "rolled back") || strings.Contains(errOut, "all traffic") {
+			t.Errorf("%d %q", code, errOut)
+		}
+		code, out, _ := runDeploy((&fakeCanary{fails: time.Minute, undone: undone}).deps(t), append(canaryArgs, "--json")...)
+		var got map[string]any
+		if err := json.Unmarshal([]byte(out), &got); code != 1 || err != nil || got["serving"] != want[0] || got["rolledBack"] != false || got["newer"] != "hello--d3" {
+			t.Errorf("%d %s", code, out)
+		}
 	}
 }
 

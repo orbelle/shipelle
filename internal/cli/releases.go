@@ -122,6 +122,9 @@ func rollbackRelease(d deps, args []string, stdout, stderr io.Writer) int {
 	if !served {
 		sv, rolledBack := rollBack(ctx, c, app, label, res)
 		out["serving"], out["rolledBack"] = sv.revision, rolledBack
+		if sv.newer != "" {
+			out["newer"] = sv.newer
+		}
 		if *asJSON {
 			printJSON(stdout, out)
 		}

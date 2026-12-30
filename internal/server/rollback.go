@@ -32,6 +32,7 @@ type rollbackResult struct {
 	Activated   bool
 	Deactivated bool
 	Newer       string
+	NewerShare  int
 	Done        bool
 }
 
@@ -90,6 +91,24 @@ func createdBefore(revs []revisionRow, name, other string) bool {
 	return first != nil && second != nil && first.Properties.CreatedTime.Time.Before(second.Properties.CreatedTime.Time)
 }
 
+func (a deployedApp) sharedWithNewer(revs []revisionRow, failed string) (earlier, newer string, share int) {
+	earlier = a.pinnedBeside(failed)
+	in := a.Properties.Configuration.Ingress
+	if in == nil || a.weight(failed) > 0 {
+		return earlier, "", 0
+	}
+	for _, t := range in.Traffic {
+		switch {
+		case t.RevisionName == "" || t.Weight == 0:
+		case createdBefore(revs, failed, t.RevisionName):
+			newer, share = t.RevisionName, t.Weight
+		default:
+			earlier = t.RevisionName
+		}
+	}
+	return earlier, newer, share
+}
+
 func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackResult, error) {
 	var out rollbackResult
 	revs, err := s.revisions(ctx, app)
@@ -105,7 +124,7 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 		return out, nil
 	}
 	good, ok := lastHealthy(revs, failed)
-	pinned := live.pinnedBeside(failed)
+	pinned, newer, share := live.sharedWithNewer(revs, failed)
 	if i := slices.IndexFunc(revs, func(r revisionRow) bool { return r.Name == pinned }); i >= 0 && revs[i].Name != failed {
 		good, ok = revs[i], true
 	}
@@ -153,7 +172,7 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 			out.Deactivated = true
 		}
 	}
-	out.Done = true
+	out.Done, out.Newer, out.NewerShare = true, newer, share
 	served := good.full.Properties.Template
 	return out, s.followApp(ctx, app, current.Tags, served.Containers, served.Volumes, nil)
 }
@@ -190,5 +209,5 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller)
 		return
 	}
 	s.audit("app.rollback", caller, app, "failed", body.Failed, "serving", res.Serving, "activated", res.Activated, "deactivated", res.Deactivated, "newer", res.Newer)
-	writeJSON(w, http.StatusOK, map[string]any{"app": app, "failed": body.Failed, "serving": res.Serving, "activated": res.Activated, "deactivated": res.Deactivated, "newer": res.Newer})
+	writeJSON(w, http.StatusOK, map[string]any{"app": app, "failed": body.Failed, "serving": res.Serving, "activated": res.Activated, "deactivated": res.Deactivated, "newer": res.Newer, "newerShare": res.NewerShare})
 }

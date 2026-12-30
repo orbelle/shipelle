@@ -473,6 +473,7 @@ type RollbackResult struct {
 	Activated   bool   `json:"activated"`
 	Deactivated bool   `json:"deactivated"`
 	Newer       string `json:"newer"`
+	NewerShare  int    `json:"newerShare"`
 }
 
 func (c Client) Rollback(ctx context.Context, app, failed string) (RollbackResult, error) {

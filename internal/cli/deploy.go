@@ -98,20 +98,23 @@ func (cn canary) run(ctx context.Context, d deps, c client.Client, app, revision
 
 type servingRevision struct {
 	revision string
+	newer    string
 	message  string
 }
 
 func rollBack(ctx context.Context, c client.Client, app, label string, res client.DeployResult) (servingRevision, bool) {
 	rb, err := c.Rollback(ctx, app, res.Revision)
+	deactivated := ""
+	if rb.Deactivated {
+		deactivated = "; " + res.Revision + " is deactivated"
+	}
 	switch {
+	case err == nil && rb.Newer != "" && rb.Newer != rb.Serving:
+		return servingRevision{revision: rb.Serving, newer: rb.Newer, message: fmt.Sprintf("a newer change, revision %s, has %d%% of the traffic, which is left as it is: revision %s serves the rest%s", rb.Newer, rb.NewerShare, rb.Serving, deactivated)}, false
 	case err == nil && rb.Newer != "":
-		return servingRevision{revision: rb.Serving, message: "a newer change, revision " + rb.Newer + ", took its place and the traffic is left as it is: revision " + rb.Serving + " serves"}, false
+		return servingRevision{revision: rb.Serving, newer: rb.Newer, message: "a newer change, revision " + rb.Newer + ", took its place and the traffic is left as it is: revision " + rb.Serving + " serves" + deactivated}, false
 	case err == nil:
-		msg := "rolled back: revision " + rb.Serving + " serves all traffic"
-		if rb.Deactivated {
-			msg += "; " + res.Revision + " is deactivated"
-		}
-		return servingRevision{revision: rb.Serving, message: msg}, true
+		return servingRevision{revision: rb.Serving, message: "rolled back: revision " + rb.Serving + " serves all traffic" + deactivated}, true
 	case errors.Is(err, client.ErrNothingHealthy):
 		return servingRevision{message: "no earlier revision is healthy, so nothing serves " + app}, false
 	case errors.Is(err, client.ErrNotFound):
@@ -311,6 +314,9 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 	if failure != "" {
 		sv, rolledBack := rollBack(ctx, c, app, label, res)
 		out["serving"], out["rolledBack"] = sv.revision, rolledBack
+		if sv.newer != "" {
+			out["newer"] = sv.newer
+		}
 		if *asJSON {
 			printJSON(stdout, out)
 		}
