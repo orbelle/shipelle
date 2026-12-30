@@ -97,6 +97,7 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - An app is a container app, or an Azure sandbox when its deploy/app.toml has the type sandbox. One image and one file serve both.
 - A sandbox takes from the file its image, size, vars, secrets and tags. A setting that only a container app has is refused by name, and nothing is changed.
 - shipelle deploy runs a sandbox from the image's digest in the first sandbox group that the operator names, and ends well only when Azure says that the sandbox is running. The old sandbox is removed after that. A new one that does not come up is removed, and the old one stays.
+- A deploy of a sandbox goes on only with a revision of its own app. The revision of any other app is refused, and the answer does not say whether it exists or whose it is.
 - The operator can limit the number of sandboxes in that group, and the cpu and memory of one. shipelle deploy refuses a sandbox above a limit and names the setting. An app that already runs as a sandbox can be deployed again when the number is reached.
 - Running is Azure's word for the sandbox, not for the program in it: a program that has ended leaves the sandbox running.
 - A sandbox is never suspended or deleted by Azure's idle rules, unless the file asks for a suspend after a time. Its memory is then kept, and its program goes on from there when it is started again.
