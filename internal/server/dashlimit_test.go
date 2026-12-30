@@ -47,6 +47,7 @@ func listRow(t *testing.T, body, app string) string {
 }
 
 func TestALimitedPersonSeesTheListOfTheDashboard(t *testing.T) {
+	t.Parallel()
 	e, do := limitedDashboard(t, "ann@example.com=deployer, dev@example.com=reader:web")
 	for _, path := range []string{"/?f=", "/?f=&part=rows"} {
 		r := do("GET", path, "")
@@ -82,6 +83,7 @@ func TestALimitedPersonSeesTheListOfTheDashboard(t *testing.T) {
 }
 
 func TestALimitedPersonSeesSandboxesOutsideWithoutALink(t *testing.T) {
+	t.Parallel()
 	f := newFakeSandboxGroup(t)
 	f.add("diskimages", "image-1", "mail", "mail--d1", "")
 	f.add("sandboxes", "box-1", "mail", "mail--d1", "image-1")
@@ -104,6 +106,7 @@ func TestALimitedPersonSeesSandboxesOutsideWithoutALink(t *testing.T) {
 }
 
 func TestTheBackendGivesALimitedCallerAReducedSnapshot(t *testing.T) {
+	t.Parallel()
 	s := &Server{Env: "dev", People: people(t, "bob@example.com=reader:web, ann@example.com=reader")}
 	box := func(app string, superseded bool) *dashpb.Sandbox {
 		return &dashpb.Sandbox{Id: "id-" + app, Group: "workers", Labels: map[string]string{"team": "a", "shipelle-revision": "r1"}, Cpu: "1", Memory: "2", Disk: "3", State: "Running", CreatedUnixMs: 5, App: app, Image: "i", Revision: "r1", Superseded: superseded}
@@ -132,8 +135,9 @@ func TestTheBackendGivesALimitedCallerAReducedSnapshot(t *testing.T) {
 }
 
 func TestALimitedPersonReadsThePagesInsideOnly(t *testing.T) {
+	t.Parallel()
 	e, do := limitedDashboard(t, "dev@example.com=deployer:web")
-	azure := len(e.az.Requests)
+	azure := len(e.az.Seen())
 	for _, path := range []string{"/apps/api", "/apps/api?part=state", "/apps/api/logs", "/apps/api/logs?part=1", "/apps/api/load", "/apps/api/load?part=1", "/apps/ghost", "/apps/ghost/logs", "/apps/ghost/load"} {
 		app := strings.FieldsFunc(path, func(r rune) bool { return r == '/' || r == '?' })[1]
 		e.logs.Reset()
@@ -144,7 +148,7 @@ func TestALimitedPersonReadsThePagesInsideOnly(t *testing.T) {
 			t.Errorf("%s is not logged as denied: %s", path, e.logs)
 		}
 	}
-	if len(e.az.Requests) != azure {
+	if len(e.az.Seen()) != azure {
 		t.Error("a refused page asked Azure")
 	}
 	for path, want := range map[string]string{
@@ -174,6 +178,7 @@ func TestALimitedPersonReadsThePagesInsideOnly(t *testing.T) {
 }
 
 func TestALimitedPersonIsRefusedEveryActionByTheBackend(t *testing.T) {
+	t.Parallel()
 	e, do := limitedDashboard(t, "dev@example.com=deployer:web")
 	vault := len(e.fv.secrets)
 	type refusal struct{ path, form, why string }
@@ -187,7 +192,7 @@ func TestALimitedPersonIsRefusedEveryActionByTheBackend(t *testing.T) {
 		}
 		refusals = append(refusals, refusal{"/apps/" + app + "/secrets-access", "default=operator", why})
 	}
-	azure := len(e.az.Requests)
+	azure := len(e.az.Seen())
 	for _, c := range refusals {
 		e.logs.Reset()
 		if r := do("POST", c.path, c.form); r.code != 403 || !strings.Contains(r.body, devLimited+c.why) {
@@ -197,7 +202,7 @@ func TestALimitedPersonIsRefusedEveryActionByTheBackend(t *testing.T) {
 			t.Errorf("%s is not logged as denied: %s", c.path, log)
 		}
 	}
-	if len(e.az.Requests) != azure || len(e.fv.secrets) != vault {
+	if len(e.az.Seen()) != azure || len(e.fv.secrets) != vault {
 		t.Error("a refused action reached Azure or the vault")
 	}
 	if r := do("POST", "/settings/user", "agents=deny"); r.code != http.StatusSeeOther || len(e.fv.secrets) != vault+1 {
@@ -210,6 +215,7 @@ func TestALimitedPersonIsRefusedEveryActionByTheBackend(t *testing.T) {
 }
 
 func TestTheBackendRefusesACallThatDoesNotSayWhoAsks(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	b := e.backend.Client
 	for _, caller := range []*dashpb.Caller{nil, {Oid: "user_dev"}} {
@@ -230,6 +236,7 @@ func TestTheBackendRefusesACallThatDoesNotSayWhoAsks(t *testing.T) {
 }
 
 func TestALimitDoesNotReachTheAgentKey(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	paths := []string{"/?f=", "/apps/web", "/apps/api", "/apps/api/logs", "/apps/api/load", "/settings", "/install"}
 	read := func() map[string]string {
@@ -259,6 +266,7 @@ func TestALimitDoesNotReachTheAgentKey(t *testing.T) {
 }
 
 func TestWithoutALimitTheDashboardIsAsBefore(t *testing.T) {
+	t.Parallel()
 	_, do := limitedDashboard(t, "dev@example.com=deployer, bob@example.com=reader")
 	r := do("GET", "/apps/web", "")
 	for _, want := range []string{`action="/apps/web/scale"`, `action="/apps/web/restart"`, `action="/apps/web/stop"`, `action="/apps/web/destroy"`, `action="/apps/web/secrets-access"`} {

@@ -16,6 +16,7 @@ func digestOf(v string) string {
 }
 
 func TestGlobalSecretRoutes(t *testing.T) {
+	t.Parallel()
 	e := newAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	if code, body := e.call(t, "PUT", "/v1/secrets/log-level", tok, `{"value":"debug"}`); code != 204 {
@@ -54,6 +55,7 @@ func TestGlobalSecretRoutes(t *testing.T) {
 }
 
 func TestAppListShowsGlobals(t *testing.T) {
+	t.Parallel()
 	e := newAPI(t)
 	e.fv.secrets["global--database-url"] = "global-db"
 	e.fv.secrets["global--log-level"] = "info"
@@ -72,6 +74,7 @@ func TestAppListShowsGlobals(t *testing.T) {
 }
 
 func TestDeployGivesGlobalsAppWins(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	e.fv.secrets["global--greeting"] = "global-greeting"
 	e.fv.secrets["global--log-level"] = "info"
@@ -96,6 +99,7 @@ func TestDeployGivesGlobalsAppWins(t *testing.T) {
 }
 
 func TestDeployGlobalSecretsRollsEveryApp(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	e.fv.secrets["global--log-level"] = "info"
 	az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = `{"value":[

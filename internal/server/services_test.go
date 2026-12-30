@@ -125,6 +125,7 @@ func newServicesAPI(t *testing.T) *servicesEnv {
 }
 
 func TestPublishedSetting(t *testing.T) {
+	t.Parallel()
 	if got := publishedList(" data-api, search-api ,,"); strings.Join(got, "|") != "data-api|search-api" {
 		t.Fatalf("list: %v", got)
 	}
@@ -148,6 +149,7 @@ func TestPublishedSetting(t *testing.T) {
 }
 
 func TestServicesList(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	code, body := e.call(t, "GET", "/v1/services", e.is.sign("k1", claims(nil)), "")
 	if code != 200 {
@@ -181,6 +183,7 @@ func TestServicesList(t *testing.T) {
 }
 
 func TestServicesDescribe(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	code, body := e.call(t, "GET", "/v1/services/data-api", tok, "")
@@ -212,6 +215,7 @@ func TestServicesDescribe(t *testing.T) {
 }
 
 func TestServicesAttachSecondService(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	code, body := e.call(t, "POST", "/v1/services/search-api/attach", tok, `{"app":"hello"}`)
@@ -238,6 +242,7 @@ func TestServicesAttachSecondService(t *testing.T) {
 }
 
 func TestServicesAttachDataService(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	if code, body := e.call(t, "POST", "/v1/services/data-api/attach", tok, `{"app":"hello"}`); code != 400 || !strings.Contains(body, "name one, shipelle attach data-api/") {
@@ -277,6 +282,7 @@ func TestServicesAttachDataService(t *testing.T) {
 }
 
 func TestServicesDetach(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	e.az.ARM[appsPath+"hello"] = strings.Replace(helloAppJSON, `"Access":"public"`, `"Access":"public","Uses-search-api":"*:reader","Uses-search-api-url":"https://`+searchFQDN+`","Uses-search-api-audience":"`+searchAudience+`"`, 1)
@@ -300,6 +306,7 @@ func TestServicesDetach(t *testing.T) {
 }
 
 func TestServiceAttachmentsAnswerEachServiceAboutItsOwn(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	both := strings.Replace(helloAppJSON, `"Access":"public"`, `"Access":"public","DataSets":"users:reader","Uses-search-api":"*:reader"`, 1)
 	e.az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = `{"value":[` + selfJSON + "," + both + "," + serviceJSON + "," + searchJSON + `]}`
@@ -331,6 +338,7 @@ func TestServiceAttachmentsAnswerEachServiceAboutItsOwn(t *testing.T) {
 }
 
 func TestDeployPublishedAndServiceAttachment(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"internal","Uses-search-api":"*:reader","Uses-search-api-url":"https://` + searchFQDN + `","Uses-search-api-audience":"` + searchAudience + `"},"identity":{"type":"SystemAssigned,UserAssigned","principalId":"p","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestReadyRevisionName":"hello--r1"}}`
 	toml := strings.Replace(helloTOML, `ingress = "external"`, "access = \"internal\"\npublish = true", 1)
@@ -365,6 +373,7 @@ func TestDeployPublishedAndServiceAttachment(t *testing.T) {
 }
 
 func TestProxy(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	req, _ := http.NewRequest("POST", e.srv.URL+"/v1/proxy/data-api/hello/whoami/a%2Fb?dataset=users&q=x", strings.NewReader(`{"q":1}`))
@@ -408,6 +417,7 @@ func TestProxy(t *testing.T) {
 }
 
 func TestProxyRefusals(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	e.az.ARM[appsPath+"fresh"] = `{"name":"fresh","tags":{"ManagedBy":"shipelle"},"identity":{"type":"UserAssigned"},"properties":{"template":{"containers":[{"name":"fresh"}]}}}`

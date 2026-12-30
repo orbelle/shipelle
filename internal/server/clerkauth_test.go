@@ -25,6 +25,7 @@ func authStatus(t *testing.T, a *Authenticator, tok string) (Caller, int, string
 }
 
 func TestClerkTokenChecks(t *testing.T) {
+	t.Parallel()
 	is := newIssuer(t)
 	a := NewAuthenticator(is.config(), is.srv.Client())
 	if c, code, why := authStatus(t, a, is.sign("k1", claims(func(c jwt.MapClaims) { c["email"] = "Dev@EXAMPLE.com" }))); code != 200 || c.Name != "dev@example.com" || c.OID != "oid-dev" || !c.Developer {
@@ -68,6 +69,7 @@ func TestClerkTokenChecks(t *testing.T) {
 }
 
 func TestClerkUserinfoCached(t *testing.T) {
+	t.Parallel()
 	is := newIssuer(t)
 	a := NewAuthenticator(is.config(), is.srv.Client())
 	tok := is.sign("k1", claims(nil))
@@ -86,6 +88,7 @@ func TestClerkUserinfoCached(t *testing.T) {
 }
 
 func TestClerkNotConfigured(t *testing.T) {
+	t.Parallel()
 	is := newIssuer(t)
 	cfg := is.config()
 	cfg.ClerkIssuer = ""
@@ -110,6 +113,7 @@ func TestClerkNotConfigured(t *testing.T) {
 }
 
 func TestClerkDiscoveryFailureRetries(t *testing.T) {
+	t.Parallel()
 	is := newIssuer(t)
 	cfg := is.config()
 	broken := &http.Client{Transport: toServer{"127.0.0.1:1"}}
@@ -128,6 +132,7 @@ func TestClerkDiscoveryFailureRetries(t *testing.T) {
 }
 
 func TestClerkAllowedEmailDomainSetting(t *testing.T) {
+	t.Parallel()
 	is := newIssuer(t)
 	cfg := is.config()
 	cfg.Domain = "example.org"

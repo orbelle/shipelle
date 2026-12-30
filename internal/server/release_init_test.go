@@ -31,6 +31,7 @@ func jsonOf(v any) string {
 }
 
 func TestDeployWritesReleaseCommand(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"public","Database":"hello","DatabaseRole":"schema_admin","DatabaseHost":"` + pgHost + `"},"identity":{"type":"SystemAssigned,UserAssigned","principalId":"p","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestReadyRevisionName":"hello--r1"}}`
 	toml := strings.Replace(helloTOML, `ingress = "external"`, `access = "public"`, 1) + releaseTOML
@@ -66,6 +67,7 @@ func TestDeployWritesReleaseCommand(t *testing.T) {
 }
 
 func TestDeployWithoutReleaseCommandClearsIt(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"identity":{"type":"SystemAssigned,UserAssigned","principalId":"p","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"template":{"initContainers":[{"name":"release","image":"old","command":["/app","migrate"]}],"containers":[{"name":"hello","image":"old"}]}}}`
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v4")); code != 200 {
@@ -79,6 +81,7 @@ func TestDeployWithoutReleaseCommandClearsIt(t *testing.T) {
 }
 
 func TestDatabaseAttachKeepsReleaseInStep(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	az.ARM[appsPath+"notes"] = `{"name":"notes","tags":{"Environment":"dev","App":"notes","ManagedBy":"shipelle","Access":"private"},"identity":{"type":"SystemAssigned,UserAssigned","principalId":"` + notesOID + `"},"properties":{"template":{"initContainers":[{"name":"release","image":"stale-image","command":["/app","migrate"],"env":[{"name":"MODE","value":"dev"}]}],"containers":[{"name":"notes","image":"exampleregistry.azurecr.io/apps/notes:v0.2.0","env":[{"name":"MODE","value":"dev"},{"name":"API_KEY","secretRef":"api-key"}]}],"scale":{"minReplicas":0,"maxReplicas":1}}}}`
@@ -97,6 +100,7 @@ func TestDatabaseAttachKeepsReleaseInStep(t *testing.T) {
 }
 
 func TestDatabaseAttachWithoutReleaseSendsNoInit(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	if code, body := e.call(t, "POST", "/v1/databases/notes/attach", e.is.sign("k1", claims(nil)), `{"app":"notes"}`); code != 200 {
@@ -110,6 +114,7 @@ func TestDatabaseAttachWithoutReleaseSendsNoInit(t *testing.T) {
 const releaseApp = `{"tags":{"ManagedBy":"shipelle"},"properties":{"configuration":{"secrets":[{"name":"a"}]},"template":{"initContainers":[{"name":"release","image":"reg/web:v1","command":["/web","migrate"],"env":[{"name":"MODE","value":"dev"}]},{"name":"other","image":"reg/other:v1"}],"containers":[{"name":"web","image":"reg/web:v1","env":[{"name":"MODE","value":"dev"}],"volumeMounts":[{"volumeName":"shipelle-secrets","mountPath":"/mnt/secrets"}]}],"volumes":[{"name":"shipelle-secrets","storageType":"Secret"}]}}}`
 
 func TestSecretsRollsKeepReleaseInStep(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"/v1/apps/web/secrets/deploy", "/v1/apps/web/secrets/sync"} {
 		e, fa := newSyncAPI(t, "", releaseApp)
 		body := ""

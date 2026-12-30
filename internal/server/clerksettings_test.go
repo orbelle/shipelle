@@ -8,6 +8,7 @@ import (
 )
 
 func TestClerkSettingsFromVault(t *testing.T) {
+	t.Parallel()
 	fv := newFakeVault(t)
 	v := Vault{URL: fv.URL(), Tokens: staticTokens("vault-tok"), HTTP: fv.Client(), RecoverWait: time.Millisecond}
 	base := map[string]string{

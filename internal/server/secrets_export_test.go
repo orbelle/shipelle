@@ -10,6 +10,7 @@ import (
 )
 
 func TestSecretsExport(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	e.fv.secrets["hello--database-url"] = "postgres://u:p@h/db"
 	e.fv.secrets["hello--pem"] = "-----BEGIN-----\nline two\n-----END-----"
@@ -57,6 +58,7 @@ func TestSecretsExport(t *testing.T) {
 }
 
 func TestSecretsExportRefusesTokens(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	e.fv.secrets["hello--database-url"] = "postgres://u:p@h/db"
 	deploy := e.create(t, "hello", "")["token"]
@@ -72,6 +74,7 @@ func TestSecretsExportRefusesTokens(t *testing.T) {
 }
 
 func TestSecretsExportPolicy(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	e.fv.secrets["hello--database-url"] = "postgres://u:p@h/db"
 	var asked []string
@@ -102,6 +105,7 @@ func TestSecretsExportPolicy(t *testing.T) {
 }
 
 func TestSecretsTokenPushes(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	created := e.create(t, "hello", `{"scope":"secrets","name":"infisical"}`)
 	tok := created["token"]
@@ -148,6 +152,7 @@ func TestSecretsTokenPushes(t *testing.T) {
 }
 
 func TestTokenScopeRefusedWhenUnknown(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	if code, body := e.call(t, "POST", "/v1/apps/hello/tokens", e.person(), `{"scope":"admin"}`); code != 400 {
 		t.Fatalf("unknown scope: %d %s", code, body)
@@ -155,6 +160,7 @@ func TestTokenScopeRefusedWhenUnknown(t *testing.T) {
 }
 
 func TestTokenWithoutScopeIsDeploy(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	id, raw := newDeployToken()
 	old, _ := json.Marshal(map[string]string{"hash": hashDeployToken(raw), "app": "hello", "name": "ci", "created_by": "dev@example.com", "created": regNow.Format(time.RFC3339), "expires": regNow.Add(DefaultTokenTTL).Format(time.RFC3339)})

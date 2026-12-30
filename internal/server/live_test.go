@@ -18,6 +18,7 @@ import (
 )
 
 func TestFrontendImports(t *testing.T) {
+	t.Parallel()
 	out, err := exec.Command("go", "list", "-deps", "github.com/orbelle/shipelle/internal/front").CombinedOutput()
 	if err != nil {
 		t.Fatalf("go list: %v %s", err, out)
@@ -121,6 +122,7 @@ func (e *dashEnv) setHealth(health string) {
 }
 
 func TestEventsPushAChange(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, _ := e.session(t)
 	s := e.openWatched(t, nil, []*http.Cookie{c})
@@ -163,6 +165,7 @@ func TestEventsPushAChange(t *testing.T) {
 }
 
 func TestEventsResumeFromLastEventID(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, _ := e.session(t)
 	e.setHealth("Unhealthy")
@@ -189,6 +192,7 @@ func (e *dashEnv) draw(t *testing.T, path string, c *http.Cookie) string {
 }
 
 func TestAPageGetsTheChangeCollectedBeforeItsStreamOpens(t *testing.T) {
+	t.Parallel()
 	list := azfake.GroupPath + "/providers/Microsoft.App/containerApps"
 	for _, tc := range []struct {
 		name, page, part, want string
@@ -221,6 +225,7 @@ func TestAPageGetsTheChangeCollectedBeforeItsStreamOpens(t *testing.T) {
 }
 
 func TestAPageHearsThatTheOnlyAppIsGone(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, _ := e.session(t)
 	shown := e.draw(t, "/apps/web", c)
@@ -233,6 +238,7 @@ func TestAPageHearsThatTheOnlyAppIsGone(t *testing.T) {
 }
 
 func TestANewestPageGetsNoChange(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, _ := e.session(t)
 	for _, path := range []string{"/events", "/events?since=" + e.draw(t, "/", c), "/events?since=" + e.draw(t, "/apps/web", c)} {
@@ -258,6 +264,7 @@ func TestANewestPageGetsNoChange(t *testing.T) {
 }
 
 func TestAPageNewerThanTheServerGetsAChange(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, _ := e.session(t)
 	version := itoa(int(e.backend.Collector.Version()))
@@ -274,6 +281,7 @@ func TestAPageNewerThanTheServerGetsAChange(t *testing.T) {
 }
 
 func TestEventsKeepAliveAndOutliveTheWriteTimeout(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	e.ui.Front.KeepAlive = 50 * time.Millisecond
 	srv := httptest.NewUnstartedServer(e.server.Handler())
@@ -305,6 +313,7 @@ func TestEventsKeepAliveAndOutliveTheWriteTimeout(t *testing.T) {
 }
 
 func TestEventsNeedSignIn(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	if r := e.do(t, "GET", "/events", nil, nil, ""); r.code != http.StatusSeeOther {
 		t.Fatalf("signed-out events: %d", r.code)
@@ -329,6 +338,7 @@ func refreshReq(e *dashEnv, t *testing.T, h http.Header, cookies []*http.Cookie,
 }
 
 func TestRefreshStartsOneCollect(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	e.backend.Collector.Gap = time.Hour
@@ -378,6 +388,7 @@ func TestRefreshStartsOneCollect(t *testing.T) {
 }
 
 func TestRefreshRefused(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	c, csrf := e.session(t)
 	if r := refreshReq(e, t, nil, []*http.Cookie{c}, url.Values{"csrf": {"wrong"}}); r.code != http.StatusForbidden {
@@ -403,20 +414,22 @@ func TestRefreshRefused(t *testing.T) {
 }
 
 func TestPagesDoNotWaitOnAzure(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, _ := e.session(t)
-	before := len(e.az.Requests)
+	before := len(e.az.Seen())
 	for _, p := range []string{"/", "/?part=rows", "/apps/web", "/apps/web?part=state"} {
 		if r := e.do(t, "GET", p, []*http.Cookie{c}, nil, ""); r.code != 200 {
 			t.Fatalf("%s: %d", p, r.code)
 		}
 	}
-	if n := len(e.az.Requests) - before; n != 0 {
-		t.Fatalf("page loads made %d Azure requests: %v", n, e.az.Requests[before:])
+	if n := len(e.az.Seen()) - before; n != 0 {
+		t.Fatalf("page loads made %d Azure requests: %v", n, e.az.Seen()[before:])
 	}
 }
 
 func TestPagesServeFromCacheWhenAzureFails(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, _ := e.session(t)
 	e.az.Fail["GET "+azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = http.StatusServiceUnavailable

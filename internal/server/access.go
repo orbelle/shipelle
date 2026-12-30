@@ -130,8 +130,6 @@ func callbacks(app string, domains []string) []string {
 }
 
 var (
-	provisionPoll   = 2 * time.Second
-	provisionWait   = 3 * time.Minute
 	authConfigTries = 5
 )
 
@@ -145,7 +143,7 @@ func pause(ctx context.Context, d time.Duration) error {
 }
 
 func (s *Server) waitProvisioned(ctx context.Context, app string) error {
-	deadline := time.Now().Add(provisionWait)
+	deadline := time.Now().Add(s.waiting().provisionWait)
 	for {
 		var a struct {
 			Properties struct {
@@ -164,9 +162,9 @@ func (s *Server) waitProvisioned(ctx context.Context, app string) error {
 			return fmt.Errorf("Azure reports app %s provisioning %s", app, state)
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("app %s is still provisioning after %s", app, provisionWait)
+			return fmt.Errorf("app %s is still provisioning after %s", app, s.waiting().provisionWait)
 		}
-		if err := pause(ctx, provisionPoll); err != nil {
+		if err := pause(ctx, s.waiting().provisionPoll); err != nil {
 			return err
 		}
 	}
@@ -176,7 +174,7 @@ func (s *Server) putAuthConfig(ctx context.Context, app string) error {
 	var err error
 	for i := 0; i < authConfigTries; i++ {
 		if i > 0 {
-			if perr := pause(ctx, provisionPoll); perr != nil {
+			if perr := pause(ctx, s.waiting().provisionPoll); perr != nil {
 				return perr
 			}
 		}

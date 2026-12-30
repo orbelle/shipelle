@@ -15,6 +15,7 @@ type fixedToken string
 func (f fixedToken) Token(context.Context) (string, error) { return string(f), nil }
 
 func TestGraphRefusalLogsStatusCodeAndClaims(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)
@@ -48,6 +49,7 @@ func TestGraphRefusalLogsStatusCodeAndClaims(t *testing.T) {
 }
 
 func TestGraphRefusalNotAToken(t *testing.T) {
+	t.Parallel()
 	if f := claimsOf("opaque"); f.Audience != "" || f.Roles != nil {
 		t.Fatalf("claims from an opaque token: %+v", f)
 	}

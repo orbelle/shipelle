@@ -71,6 +71,7 @@ func (p *fakePeople) calls() []string {
 }
 
 func TestDatabaseUsersAdd(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	tok := e.is.sign("k1", claims(nil))
@@ -103,6 +104,7 @@ func TestDatabaseUsersAdd(t *testing.T) {
 }
 
 func TestDatabaseUsersAddRefuses(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	fdb.roles["notes"] = map[string]string{"dev@example.com": "reader"}
@@ -140,6 +142,7 @@ func TestDatabaseUsersAddRefuses(t *testing.T) {
 }
 
 func TestDatabaseUsersAddPersonLookup(t *testing.T) {
+	t.Parallel()
 	e, _, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	fdb.people.missing["nobody@example.com"] = true
@@ -170,6 +173,7 @@ func TestDatabaseUsersAddPersonLookup(t *testing.T) {
 }
 
 func TestDatabaseUsersSetRole(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	fdb.roles["notes"] = map[string]string{"dev@example.com": "reader"}
@@ -195,6 +199,7 @@ func TestDatabaseUsersSetRole(t *testing.T) {
 }
 
 func TestDatabaseUsersRemove(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	fdb.roles["notes"] = map[string]string{"dev@example.com": "reader", "notes": "writer", "gone-app": "reader"}
@@ -227,6 +232,7 @@ func TestDatabaseUsersRemove(t *testing.T) {
 }
 
 func TestDatabaseUsersList(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	fdb.roles["notes"] = map[string]string{"owner@example.com": "schema_admin", "notes": "writer"}
@@ -247,6 +253,7 @@ func TestDatabaseUsersList(t *testing.T) {
 }
 
 func TestDatabaseUsersAddLogsGraphRefusal(t *testing.T) {
+	t.Parallel()
 	denied := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)

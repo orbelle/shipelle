@@ -49,6 +49,7 @@ var (
 )
 
 func TestRollbackPinsLastHealthyRevision(t *testing.T) {
+	t.Parallel()
 	e, az := rollbackAPI(t, rollbackAppJSON, revisionsJSON(revR0, revR1, revR2, revR3, revR4))
 	code, body := e.call(t, "POST", "/v1/apps/hello/rollback", e.is.sign("k1", claims(nil)), `{"failed":"hello--r3"}`)
 	if code != 200 || !strings.Contains(body, `"serving":"hello--r2"`) || !strings.Contains(body, `"deactivated":true`) || !strings.Contains(body, `"activated":false`) {
@@ -79,6 +80,7 @@ func TestRollbackPinsLastHealthyRevision(t *testing.T) {
 }
 
 func TestRollbackActivatesInactiveHealthy(t *testing.T) {
+	t.Parallel()
 	r2 := revR2
 	r2[3] = "inactive"
 	e, az := rollbackAPI(t, rollbackAppJSON, revisionsJSON(revR1, r2, revR3))
@@ -92,6 +94,7 @@ func TestRollbackActivatesInactiveHealthy(t *testing.T) {
 }
 
 func TestRollbackNoHealthyRevision(t *testing.T) {
+	t.Parallel()
 	e, az := rollbackAPI(t, rollbackAppJSON, revisionsJSON(revR0, revR3, revR4))
 	code, body := e.call(t, "POST", "/v1/apps/hello/rollback", e.is.sign("k1", claims(nil)), `{"failed":"hello--r3"}`)
 	if code != 409 || !strings.Contains(body, "no revision older than hello--r3 that is healthy") {
@@ -103,6 +106,7 @@ func TestRollbackNoHealthyRevision(t *testing.T) {
 }
 
 func TestRollbackRefuses(t *testing.T) {
+	t.Parallel()
 	protected := strings.Replace(rollbackAppJSON, `"ManagedBy":"shipelle"`, `"ManagedBy":"shipelle","Protected":"true"`, 1)
 	e, az := rollbackAPI(t, protected, revisionsJSON(revR2, revR3))
 	code, body := e.call(t, "POST", "/v1/apps/hello/rollback", e.is.sign("k1", claims(nil)), `{"failed":"hello--r3"}`)
@@ -120,6 +124,7 @@ func TestRollbackRefuses(t *testing.T) {
 }
 
 func TestLastHealthy(t *testing.T) {
+	t.Parallel()
 	var revs []revisionRow
 	if err := json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(revisionsJSON(revR0, revR1, revR2, revR4), `{"value":`), "}")), &revs); err != nil {
 		t.Fatal(err)

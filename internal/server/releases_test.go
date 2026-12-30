@@ -69,6 +69,7 @@ func deployThree(t *testing.T, e *apiEnv, az *azfake.Server, clock *time.Time) [
 }
 
 func TestReleasesListsWhatAnAppHasRun(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	revs := deployThree(t, e, az, &clock)
@@ -89,6 +90,7 @@ func TestReleasesListsWhatAnAppHasRun(t *testing.T) {
 }
 
 func TestReleasesShowsARolledBackDeployAsFailed(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	revs := deployThree(t, e, az, &clock)
@@ -111,9 +113,10 @@ func TestReleasesShowsARolledBackDeployAsFailed(t *testing.T) {
 }
 
 func TestReleasesShowsARolledBackDeployAsFailedWhenItsSchedulesAreNot(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
+	e.fastOps()
 	revs := deployThree(t, e, az, &clock)
 	az.ARM[appsPath+"hello"] = liveApp(revs[1], toLatest)
 	az.ARM[appsPath+"hello/revisions"] = revisionsJSON(
@@ -131,6 +134,7 @@ func TestReleasesShowsARolledBackDeployAsFailedWhenItsSchedulesAreNot(t *testing
 }
 
 func TestReleasesMarksTheReleaseThatAScaledRevisionRuns(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	deployThree(t, e, az, &clock)
@@ -142,6 +146,7 @@ func TestReleasesMarksTheReleaseThatAScaledRevisionRuns(t *testing.T) {
 }
 
 func TestReleasesShowsADeployThatAzureFailed(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	az.ARM[appsPath+"hello"] = liveApp("hello--old", toLatest)
@@ -156,6 +161,7 @@ func TestReleasesShowsADeployThatAzureFailed(t *testing.T) {
 }
 
 func TestReleasesOfAnAppThatDoesNotExist(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, _ := newReleasesAPI(t, &clock)
 	code, raw := e.call(t, "GET", "/v1/apps/hello/releases", e.is.sign("k1", claims(nil)), "")
@@ -165,6 +171,7 @@ func TestReleasesOfAnAppThatDoesNotExist(t *testing.T) {
 }
 
 func TestReleasesOfASandbox(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t)
 	for range 2 {
 		if code, _, raw := deployHello(t, e, deployBody(sandboxTOML, "v1")); code != 200 {
@@ -186,6 +193,7 @@ func TestReleasesOfASandbox(t *testing.T) {
 }
 
 func TestReleasesKeepsTheNewestThatFitAndDestroyRemovesThem(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	long := make([]storedRelease, 200)

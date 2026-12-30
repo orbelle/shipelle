@@ -51,6 +51,7 @@ func reader(e *apiEnv) string {
 }
 
 func TestMe(t *testing.T) {
+	t.Parallel()
 	e, _ := newReadAPI(t, UI{})
 	code, body := e.call(t, "GET", "/v1/me", e.is.sign("k1", claims(nil)), "")
 	if code != 200 || !strings.Contains(body, `"developer":true`) || !strings.Contains(body, `"name":"dev@example.com"`) {
@@ -72,6 +73,7 @@ func TestMe(t *testing.T) {
 }
 
 func TestReaderRoutes(t *testing.T) {
+	t.Parallel()
 	e, az := newReadAPI(t, UI{})
 	az.Logs = func(q string) (int, string) {
 		if !strings.Contains(q, "ContainerAppName_s == 'web'") {
@@ -140,6 +142,7 @@ func TestReaderRoutes(t *testing.T) {
 }
 
 func TestOutsiderCannotAct(t *testing.T) {
+	t.Parallel()
 	e, az := newReadAPI(t, UI{})
 	tok := e.is.sign("k1", claims(outsider))
 	n := len(az.Requests)
@@ -164,6 +167,7 @@ func TestOutsiderCannotAct(t *testing.T) {
 }
 
 func TestLogsAfter(t *testing.T) {
+	t.Parallel()
 	e, az := newReadAPI(t, UI{})
 	var queries []string
 	az.Logs = func(q string) (int, string) {
@@ -189,6 +193,7 @@ func TestLogsAfter(t *testing.T) {
 }
 
 func TestDatabasesRoute(t *testing.T) {
+	t.Parallel()
 	e, az := newReadAPI(t, UI{})
 	for _, tok := range []string{e.is.sign("k1", claims(nil)), reader(e)} {
 		code, body := e.call(t, "GET", "/v1/databases", tok, "")
@@ -232,6 +237,7 @@ func TestDatabasesRoute(t *testing.T) {
 }
 
 func TestEnvRoute(t *testing.T) {
+	t.Parallel()
 	e, az := newReadAPI(t, UI{})
 	az.ARM[azfake.GroupPath] = `{"name":"dev-rg","location":"westeurope","tags":{"Environment":"dev"}}`
 	code, body := e.call(t, "GET", "/v1/env", reader(e), "")

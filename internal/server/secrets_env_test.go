@@ -11,6 +11,7 @@ import (
 const envApp = `{"tags":{"ManagedBy":"shipelle"},"properties":{"configuration":{"activeRevisionsMode":"Single","secrets":[{"name":"stale"}]},"template":{"containers":[{"name":"web","image":"reg/web:v1","env":[{"name":"MODE","value":"dev"},{"name":"DATABASE_URL","value":"plain"},{"name":"OLD","secretRef":"stale"}]}],"volumes":[{"name":"cache","storageType":"EmptyDir"}]}}}`
 
 func TestSecretsDeployRollsRevisionWithEnv(t *testing.T) {
+	t.Parallel()
 	e, fa := newSyncAPI(t, "shipelle", envApp)
 	e.fv.secrets["web--database-url"] = "postgres://p"
 	code, body := e.call(t, "POST", "/v1/apps/web/secrets/deploy", e.is.sign("k1", claims(nil)), "")
@@ -48,6 +49,7 @@ func TestSecretsDeployRollsRevisionWithEnv(t *testing.T) {
 }
 
 func TestSecretsDeployRefuses(t *testing.T) {
+	t.Parallel()
 	e, fa := newSyncAPI(t, "shipelle", envApp)
 	tok := e.is.sign("k1", claims(nil))
 	if code, body := e.call(t, "POST", "/v1/apps/shipelle/secrets/deploy", tok, ""); code != 409 || !strings.Contains(body, "shipelle server itself") {
@@ -75,6 +77,7 @@ func TestSecretsDeployRefuses(t *testing.T) {
 }
 
 func TestSecretsListShowsNamesAndDigests(t *testing.T) {
+	t.Parallel()
 	e := newAPI(t)
 	e.fv.secrets["web--database-url"] = "postgres://p"
 	e.fv.secrets["web--1x"] = "v"
@@ -98,6 +101,7 @@ func TestSecretsListShowsNamesAndDigests(t *testing.T) {
 }
 
 func TestWithSecretEnv(t *testing.T) {
+	t.Parallel()
 	c := map[string]any{"env": []any{map[string]string{"name": "KEEP", "value": "1"}, map[string]any{"name": "X", "value": "plain"}, map[string]any{"name": "GONE", "secretRef": "gone"}}}
 	withSecretEnv(c, []any{map[string]string{"name": "X", "secretRef": "x"}})
 	env, _ := json.Marshal(c["env"])
@@ -112,6 +116,7 @@ func TestWithSecretEnv(t *testing.T) {
 }
 
 func TestSecretsDeployKeepsAppTags(t *testing.T) {
+	t.Parallel()
 	app := strings.Replace(envApp, `"tags":{"ManagedBy":"shipelle"}`, `"tags":{"ManagedBy":"shipelle","ShipelleTag.group":"acme"}`, 1)
 	e, fa := newSyncAPI(t, "shipelle", app)
 	code, body := e.call(t, "POST", "/v1/apps/web/secrets/deploy", e.is.sign("k1", claims(nil)), "")

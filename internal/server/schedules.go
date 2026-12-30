@@ -124,7 +124,7 @@ func scheduleTemplate(app map[string]any, volumes []map[string]any, command []an
 }
 
 func (s *Server) changeJob(ctx context.Context, method, verb string, name string, body, out any) error {
-	o, err := s.ARM.Update(ctx, method, jobsPath+"/"+name, appsAPI, body, out, opEvery, opTries)
+	o, err := s.ARM.Update(ctx, method, jobsPath+"/"+name, appsAPI, body, out, s.waiting().opEvery, s.waiting().opTries)
 	if err != nil {
 		return err
 	}

@@ -50,6 +50,7 @@ func ownSecretsEnv(t *testing.T) *tokenEnv {
 }
 
 func TestOwnSecretsRefuseAPersonWhoIsNotAnAdmin(t *testing.T) {
+	t.Parallel()
 	e := ownSecretsEnv(t)
 	refuseOwnSecrets(t, e, e.person(), "dev@example.com is not one", 0)
 	if code, body := e.call(t, "GET", "/v1/apps/hello/secrets/database-url", e.person(), ""); code != 200 {
@@ -58,6 +59,7 @@ func TestOwnSecretsRefuseAPersonWhoIsNotAnAdmin(t *testing.T) {
 }
 
 func TestOwnSecretsAreStoredAndLoggedForAnAdminOnly(t *testing.T) {
+	t.Parallel()
 	e := ownSecretsEnv(t)
 	const path = "/v1/apps/shipelle/secrets/agent-key"
 	if code, body := e.call(t, "PUT", path, e.person(), `{"value":"value-of-another"}`); code != 403 {
@@ -84,6 +86,7 @@ func TestOwnSecretsAreStoredAndLoggedForAnAdminOnly(t *testing.T) {
 }
 
 func TestOwnSecretsRefuseEveryAppToken(t *testing.T) {
+	t.Parallel()
 	for scope, reason := range map[string]string{ScopeSecrets: "token", ScopeDeploy: "a deploy token"} {
 		t.Run(scope, func(t *testing.T) {
 			e := ownSecretsEnv(t)
@@ -99,6 +102,7 @@ func TestOwnSecretsRefuseEveryAppToken(t *testing.T) {
 }
 
 func TestOwnSecretsRefuseEverybodyWithoutAnAdmin(t *testing.T) {
+	t.Parallel()
 	e := ownSecretsEnv(t)
 	admins, note := AdminsFromVault(t.Context(), Config{Self: "shipelle"}, e.s.Vault)
 	if len(admins) != 0 || !strings.Contains(note, "name the first admin in SHIPELLE_SERVER_ADMINS") || strings.Contains(note, "secrets set") {
@@ -121,6 +125,7 @@ func TestOwnSecretsRefuseEverybodyWithoutAnAdmin(t *testing.T) {
 }
 
 func TestDashboardClosesOwnSecretsToOthers(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	e.server.Self, e.server.Admins = "web", []string{"admin@example.com"}

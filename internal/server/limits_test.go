@@ -31,6 +31,7 @@ func manyApps(n int) string {
 }
 
 func TestAnEntryNamesItsApps(t *testing.T) {
+	t.Parallel()
 	got := people(t, "ann@example.com=admin, bob@example.com=deployer: Web + orders-api ,cat@example.com=reader:web,agent:deploy-bot=deployer:web,dev@example.com=deployer")
 	for who, want := range map[string]Person{
 		"ann@example.com":  {Level: Admin},
@@ -50,6 +51,7 @@ func TestAnEntryNamesItsApps(t *testing.T) {
 }
 
 func TestALimitThatCannotBeReadIsRefused(t *testing.T) {
+	t.Parallel()
 	for _, level := range []string{
 		"deployer:", "deployer:web+", "deployer:+web", "deployer:web++api", "deployer: ", "deployer:web_1", "deployer:web*", "deployer:*", "deployer:web:api",
 		"deployer:web api", "deployer:global", "deployer:shipelletoken", "deployer:shipellesetting", "deployer:shipelle", "deployer:web+Web", "deployer:web+api+web",
@@ -98,6 +100,7 @@ func routeSubjects(t *testing.T) map[string]string {
 }
 
 func TestEveryRouteSaysWhatItIsAbout(t *testing.T) {
+	t.Parallel()
 	asksNoEntry := []string{"GET /healthz", "GET /v1/auth/config", "GET /v1/data/attachments", "GET /download/{$}", "GET /download/{file}", "GET /download/{version}/{file}"}
 	subjects := routeSubjects(t)
 	if len(subjects) < 70 {
@@ -131,6 +134,7 @@ func TestEveryRouteSaysWhatItIsAbout(t *testing.T) {
 }
 
 func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newDBAPI(t, withStorage, func(s *Server) {
 		s.People = people(t, limitedList)
 		s.Registry = Registry{Server: testRegistry}
@@ -189,6 +193,7 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 }
 
 func TestALimitedCallerReadsTheStatusAndLogsInside(t *testing.T) {
+	t.Parallel()
 	e, az := newReadAPIWith(t, func(s *Server) { s.People = people(t, "bob@example.com=reader:web") })
 	az.Logs = func(string) (int, string) {
 		return 200, azfake.Rows([]any{"2026-11-22T06:00:01Z", "web--r2", "stdout", "first"})
@@ -228,6 +233,7 @@ func rowsByName(t *testing.T, body, list string) map[string]map[string]any {
 }
 
 func TestALimitedCallerSeesAReducedRowOfWhatIsOutside(t *testing.T) {
+	t.Parallel()
 	e, az := newReadAPIWith(t, func(s *Server) { s.People = people(t, "dev@example.com=deployer, bob@example.com=deployer:web") })
 	az.ARM[appsPath+"api"] = `{}`
 	az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[
@@ -255,6 +261,7 @@ func TestALimitedCallerSeesAReducedRowOfWhatIsOutside(t *testing.T) {
 }
 
 func TestALimitedCallerSeesAReducedRowOfASandboxOutside(t *testing.T) {
+	t.Parallel()
 	limit := "bob@example.com=reader:other, cat@example.com=reader:hello"
 	e, f, _ := newSandboxAPI(t, func(s *Server) { s.People = people(t, limit+", dev@example.com=reader") })
 	f.items["sandboxes/foreign"] = map[string]any{"id": "foreign", "state": "Running", "labels": map[string]any{"team": "theirs", "shipelle-revision": "x--1"}}
@@ -288,6 +295,7 @@ func TestALimitedCallerSeesAReducedRowOfASandboxOutside(t *testing.T) {
 }
 
 func TestTheTokensOfALimitedMakerAreRefused(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	e.s.People = people(t, "dev@example.com=deployer")
 	for _, scope := range []string{ScopeDeploy, ScopeSecrets} {
@@ -310,6 +318,7 @@ func TestTheTokensOfALimitedMakerAreRefused(t *testing.T) {
 }
 
 func TestWithoutALimitNothingChanges(t *testing.T) {
+	t.Parallel()
 	e, _ := newReadAPI(t, UI{})
 	r, raz := newReadAPIWith(t, func(s *Server) { s.People = people(t, peopleList) })
 	raz.ARM[azfake.GroupPath] = `{"location":"westeurope","tags":{"Environment":"dev"}}`
@@ -328,6 +337,7 @@ func TestWithoutALimitNothingChanges(t *testing.T) {
 }
 
 func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
+	t.Parallel()
 	for name, wants := range map[string][]string{
 		"../../docs/SPEC.md":     {"to named apps"},
 		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`"},

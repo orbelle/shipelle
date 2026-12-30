@@ -14,6 +14,7 @@ func limited(l SandboxLimits) func(*Server) {
 }
 
 func TestOneSandboxMoreThanTheLimitIsRefused(t *testing.T) {
+	t.Parallel()
 	foreign := func(state string) func(*fakeSandboxGroup) {
 		return func(f *fakeSandboxGroup) {
 			f.items["sandboxes/foreign"] = map[string]any{"id": "foreign", "state": state, "labels": map[string]any{"name": "hello"}}
@@ -53,6 +54,7 @@ func TestOneSandboxMoreThanTheLimitIsRefused(t *testing.T) {
 }
 
 func TestAnAppIsDeployedAgainWhenTheNumberIsReached(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t, limited(SandboxLimits{Count: 1}))
 	f.add("diskimages", "old-image", "hello", "hello--d0", "")
 	f.add("sandboxes", "old-box", "hello", "hello--d0", "old-image")
@@ -71,6 +73,7 @@ func TestAnAppIsDeployedAgainWhenTheNumberIsReached(t *testing.T) {
 const secondTOML = "version = 1\ntype = \"sandbox\"\nname = \"second\"\nimage = \"shipelle-hello\"\n"
 
 func TestASandboxLargerThanTheLimitIsRefused(t *testing.T) {
+	t.Parallel()
 	size := func(line string) string {
 		return strings.Replace(strings.Replace(sandboxTOML, "cpu = 8\n", line, 1), "memory = \"16Gi\"\n", "", 1)
 	}
@@ -108,8 +111,9 @@ func TestASandboxLargerThanTheLimitIsRefused(t *testing.T) {
 }
 
 func TestALaterCallCannotAskForALargerSandbox(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t, limited(SandboxLimits{CPU: 8}))
-	f.image, sandboxStep = []string{"Building"}, shortStep
+	f.image, e.s.waits.sandboxStep = []string{"Building"}, shortStep
 	_, first, _ := deployHello(t, e, stepBody(sandboxTOML, "", 600))
 	eventually(t, "the disk image is made", func() bool { return f.left() == "diskimages/diskimages-new1" })
 	code, _, raw := deployHello(t, e, stepBody(strings.Replace(sandboxTOML, "cpu = 8", "cpu = 9", 1), first["revision"].(string), 600))
@@ -119,8 +123,9 @@ func TestALaterCallCannotAskForALargerSandbox(t *testing.T) {
 }
 
 func TestOfTwoNewAppsAtOnceOnlyOneGetsTheLastPlace(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t, limited(SandboxLimits{Count: 1}))
-	f.image, sandboxStep = []string{"Building"}, shortStep
+	f.image, e.s.waits.sandboxStep = []string{"Building"}, shortStep
 	tok := e.is.sign("k1", claims(nil))
 	configs := map[string]string{"hello": sandboxTOML, "second": secondTOML}
 	revisions := map[string]string{}
@@ -133,7 +138,7 @@ func TestOfTwoNewAppsAtOnceOnlyOneGetsTheLastPlace(t *testing.T) {
 		}
 		revisions[app] = res.Revision
 	}
-	sandboxStep = time.Minute
+	e.s.waits.sandboxStep = time.Minute
 	f.mu.Lock()
 	f.image = []string{"Building", "Building", "Building", "Building", "Ready"}
 	f.mu.Unlock()
@@ -178,6 +183,7 @@ func whileTheImageIsBuilt(do func()) func(*Server) {
 }
 
 func TestThePlaceThatWasTakenDuringTheBuildIsNotUsedTwice(t *testing.T) {
+	t.Parallel()
 	var e *apiEnv
 	var f *fakeSandboxGroup
 	e, _, f = newSandboxDeployAPI(t, limited(SandboxLimits{Count: 1}), whileTheImageIsBuilt(func() {
@@ -192,6 +198,7 @@ func TestThePlaceThatWasTakenDuringTheBuildIsNotUsedTwice(t *testing.T) {
 }
 
 func TestWithALimitNoSandboxIsMadeWhileTheGroupCannotBeRead(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t, limited(SandboxLimits{Count: 5}))
 	f.refuse["GET sandboxes"] = 500
 	if code, _, raw := deployHello(t, e, deployBody(sandboxTOML, "v1")); code != 502 || !strings.Contains(raw, "reading the sandboxes") || !strings.Contains(raw, "500 Internal Server Error") || len(f.writes()) != 0 {
@@ -213,6 +220,7 @@ func TestWithALimitNoSandboxIsMadeWhileTheGroupCannotBeRead(t *testing.T) {
 }
 
 func TestTheSandboxLimitsAreReadFromTheSettings(t *testing.T) {
+	t.Parallel()
 	vars := map[string]string{}
 	for _, name := range RequiredSettings() {
 		vars[name] = "x"
@@ -242,6 +250,7 @@ func TestTheSandboxLimitsAreReadFromTheSettings(t *testing.T) {
 }
 
 func TestSettingsDocSaysWhatTheSandboxLimitsLimit(t *testing.T) {
+	t.Parallel()
 	_, section, _ := strings.Cut(settingsDoc(t), "\n### Limits on sandboxes\n")
 	section, _, _ = strings.Cut(section, "\n### ")
 	for _, want := range []string{

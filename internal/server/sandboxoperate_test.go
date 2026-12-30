@@ -16,14 +16,10 @@ import (
 	"github.com/orbelle/shipelle/internal/dashpb"
 )
 
-var execLimitAtStart, powerLimitAtStart = sandboxExecLimit, sandboxPowerLimit
-
 func newSandboxAPI(t *testing.T, opts ...func(*Server)) (*apiEnv, *fakeSandboxGroup, func(string, string, string) (int, string)) {
 	t.Helper()
-	power, run := sandboxPowerLimit, sandboxExecLimit
-	sandboxPowerLimit, sandboxExecLimit = time.Minute, time.Minute
-	t.Cleanup(func() { sandboxPowerLimit, sandboxExecLimit = power, run })
 	e, az, f := newSandboxDeployAPI(t, opts...)
+	e.s.waits.sandboxPowerLimit, e.s.waits.sandboxExecLimit = time.Minute, time.Minute
 	az.Fail["DELETE "+appsPath+"hello"] = 204
 	az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[]}`
 	f.add("diskimages", "image-1", "hello", "hello--d1", "")
@@ -43,6 +39,7 @@ func newSandboxAPI(t *testing.T, opts ...func(*Server)) (*apiEnv, *fakeSandboxGr
 }
 
 func TestStatusOfASandbox(t *testing.T) {
+	t.Parallel()
 	_, f, call := newSandboxAPI(t)
 	code, raw := call("GET", "/v1/apps/hello", "")
 	for _, want := range []string{`"name":"hello"`, `"type":"sandbox"`, `"image":"reg.example/hello@sha256:hello--d1"`, `"revision":"hello--d1"`, `"id":"box-1"`, `"group":"workers"`, `"state":"Running"`, `"cpu":"4000m"`, `"memory":"8192Mi"`, `"disk":"81920Mi"`, `"created":"2026-12-27T09:22:02Z"`} {
@@ -60,6 +57,7 @@ func TestStatusOfASandbox(t *testing.T) {
 }
 
 func TestStopAndStartOfASandbox(t *testing.T) {
+	t.Parallel()
 	e, f, call := newSandboxAPI(t)
 	f.power = []string{"Stopping", "Stopped"}
 	if code, raw := call("POST", "/v1/apps/hello/stop", ""); code != 200 || !strings.Contains(raw, `"state":"done"`) {
@@ -92,8 +90,9 @@ func TestStopAndStartOfASandbox(t *testing.T) {
 }
 
 func TestAPowerChangeThatTakesLongerIsAccepted(t *testing.T) {
-	_, f, call := newSandboxAPI(t)
-	sandboxPowerLimit = 200 * time.Millisecond
+	t.Parallel()
+	e, f, call := newSandboxAPI(t)
+	e.s.waits.sandboxPowerLimit = 200 * time.Millisecond
 	f.power = []string{"Stopping"}
 	if code, raw := call("POST", "/v1/apps/hello/stop", ""); code != 200 || !strings.Contains(raw, `"state":"accepted"`) {
 		t.Errorf("a slow stop: %d %s", code, raw)
@@ -112,6 +111,7 @@ func TestAPowerChangeThatTakesLongerIsAccepted(t *testing.T) {
 }
 
 func TestExecInASandbox(t *testing.T) {
+	t.Parallel()
 	e, f, call := newSandboxAPI(t, func(s *Server) { s.People = people(t, peopleList) })
 	f.ran = `{"exitCode":3,"stdout":"out-text","stderr":"err-text","executionTimeMs":5}`
 	code, raw := call("POST", "/v1/apps/hello/exec", `{"command":["sh","-c","echo secret-arg"]}`)
@@ -123,8 +123,8 @@ func TestExecInASandbox(t *testing.T) {
 	if sent, _ := json.Marshal(f.bodies["executeCommand"]); string(sent) != `[{"args":["-c","echo secret-arg"],"command":"sh"}]` {
 		t.Errorf("sent %s", sent)
 	}
-	if limit := 200 * time.Second; execLimitAtStart != limit || powerLimitAtStart != 90*time.Second {
-		t.Errorf("the documents say 200 and 90 seconds, not %s and %s", execLimitAtStart, powerLimitAtStart)
+	if limit := 200 * time.Second; normalWaits.sandboxExecLimit != limit || normalWaits.sandboxPowerLimit != 90*time.Second {
+		t.Errorf("the documents say 200 and 90 seconds, not %s and %s", normalWaits.sandboxExecLimit, normalWaits.sandboxPowerLimit)
 	}
 	logs := e.logs.String()
 	for _, want := range []string{`"msg":"exec.start","caller":"dev@example.com"`, `"msg":"exec.end","caller":"dev@example.com"`, `"sandbox":"box-1"`, `"ended_by":"command"`} {
@@ -148,13 +148,14 @@ func TestExecInASandbox(t *testing.T) {
 	if code, raw := call("POST", "/v1/apps/ghost/exec", `{"command":["id"]}`); code != 404 {
 		t.Errorf("no such app: %d %s", code, raw)
 	}
-	sandboxExecLimit, f.slow = 200*time.Millisecond, time.Minute
+	e.s.waits.sandboxExecLimit, f.slow = 200*time.Millisecond, time.Minute
 	if code, raw := call("POST", "/v1/apps/hello/exec", `{"command":["sleep"]}`); code < 500 || !strings.Contains(raw, "did not end within") || !strings.Contains(e.logs.String(), `"ended_by":"limit"`) {
 		t.Errorf("a command that does not end: %d %s", code, raw)
 	}
 }
 
 func TestExecOutlivesTheServersReadTimeout(t *testing.T) {
+	t.Parallel()
 	e, f, _ := newSandboxAPI(t)
 	f.ran, f.slow = `{"exitCode":0,"stdout":"late"}`, slowAzure
 	srv, _ := withTimeouts(t, e.srv.Config.Handler)
@@ -173,6 +174,7 @@ func TestExecOutlivesTheServersReadTimeout(t *testing.T) {
 }
 
 func TestWhatASandboxDoesNotHaveIsRefusedWithTheReason(t *testing.T) {
+	t.Parallel()
 	_, f, call := newSandboxAPI(t, withStorage)
 	for path, want := range map[string]string{
 		"GET /v1/apps/hello/logs":            "shipelle cannot show what its main process printed",
@@ -195,6 +197,7 @@ func TestWhatASandboxDoesNotHaveIsRefusedWithTheReason(t *testing.T) {
 }
 
 func TestDestroyAndDeployRemoveTheSnapshotsOfAStoppedSandbox(t *testing.T) {
+	t.Parallel()
 	stopped := func(f *fakeSandboxGroup) {
 		f.items["sandboxes/box-1"]["state"] = "Stopped"
 		f.items["snapshots/snap-box-1"] = map[string]any{"id": "snap-box-1", "sandboxId": "box-1"}
@@ -228,12 +231,12 @@ func dashboardWithSandbox(t *testing.T) (*dashEnv, *fakeSandboxGroup) {
 	f := newFakeSandboxGroup(t)
 	f.add("sandboxes", "box-1", "hello", "hello--d1", "image-1")
 	f.items["sandboxes/foreign"] = map[string]any{"id": "foreign", "state": "Running", "labels": map[string]any{"name": "theirs"}}
-	fastSandboxes(t)
-	e := newDashboard(t, withSandboxes("westeurope/workers"), func(s *Server) { s.Sandboxes.URL = f.srv.URL })
+	e := newDashboard(t, withSandboxes("westeurope/workers"), fastSandboxes, func(s *Server) { s.Sandboxes.URL = f.srv.URL })
 	return e, f
 }
 
 func TestADeployerStopsAndStartsASandboxInTheDashboard(t *testing.T) {
+	t.Parallel()
 	e, f := dashboardWithSandbox(t)
 	cookie, csrf := e.session(t)
 	jar := []*http.Cookie{cookie}
@@ -285,6 +288,7 @@ func TestADeployerStopsAndStartsASandboxInTheDashboard(t *testing.T) {
 }
 
 func TestASandboxGetsNoDatabaseOrService(t *testing.T) {
+	t.Parallel()
 	f := newFakeSandboxGroup(t)
 	f.add("sandboxes", "box-1", "hello", "hello--d1", "image-1")
 	e, az, db := newDBAPI(t, withSandboxes("westeurope/workers"), func(s *Server) {
@@ -318,9 +322,10 @@ func TestASandboxGetsNoDatabaseOrService(t *testing.T) {
 }
 
 func TestABucketOfAnAppThatIsNowASandbox(t *testing.T) {
+	t.Parallel()
 	f := newFakeSandboxGroup(t)
 	f.add("sandboxes", "box-1", "web", "web--d1", "image-1")
-	e := newStorageAPI(t, withSandboxes("westeurope/workers"), func(s *Server) { s.Sandboxes.URL = f.srv.URL })
+	e := newStorageAPI(t, withSandboxes("westeurope/workers"), fastSandboxes, func(s *Server) { s.Sandboxes.URL = f.srv.URL })
 	tok := e.is.sign("k1", claims(nil))
 	if code, raw := e.call(t, "POST", "/v1/storage/web", tok, `{"app":"web"}`); code != 200 {
 		t.Fatalf("create for a container app: %d %s", code, raw)
@@ -349,6 +354,7 @@ func TestABucketOfAnAppThatIsNowASandbox(t *testing.T) {
 }
 
 func TestTheDashboardSaysWhyASandboxHasNoLogs(t *testing.T) {
+	t.Parallel()
 	f := newFakeSandboxGroup(t)
 	f.add("sandboxes", "box-1", "hello", "hello--d1", "image-1")
 	s, _, _, _ := dashServer(t)
@@ -361,6 +367,7 @@ func TestTheDashboardSaysWhyASandboxHasNoLogs(t *testing.T) {
 }
 
 func TestAppsListsEachSandboxOfShipelleOnce(t *testing.T) {
+	t.Parallel()
 	e, f, call := newSandboxAPI(t)
 	f.add("diskimages", "image-2", "hello", "hello--d2", "")
 	f.add("sandboxes", "box-2", "hello", "hello--d2", "image-2")
@@ -398,6 +405,7 @@ func TestAppsListsEachSandboxOfShipelleOnce(t *testing.T) {
 }
 
 func TestTheAppsPageListsBothTypes(t *testing.T) {
+	t.Parallel()
 	e, f := dashboardWithSandbox(t)
 	f.add("diskimages", "image-1", "hello", "hello--d1", "")
 	f.add("sandboxes", "box-0", "hello", "hello--d0", "image-0")

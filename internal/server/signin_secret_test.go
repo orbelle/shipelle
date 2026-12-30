@@ -12,6 +12,7 @@ import (
 const appsList = azfake.GroupPath + "/providers/Microsoft.App/containerApps"
 
 func TestNewestCredential(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	creds := []passwordCredential{
 		{KeyID: "a", DisplayName: credentialName, EndDateTime: now.Add(time.Hour)},
@@ -34,6 +35,7 @@ func signInServer(t *testing.T) (*Server, *apiEnv, *azfake.Server, *fakeGraph) {
 }
 
 func TestSignInSecretFresh(t *testing.T) {
+	t.Parallel()
 	s, e, az, g := signInServer(t)
 	e.fv.secrets[DefaultEntraSecret] = "current"
 	v, err := s.ensureSignInSecret(context.Background())
@@ -46,6 +48,7 @@ func TestSignInSecretFresh(t *testing.T) {
 }
 
 func TestSignInSecretMintedWhenMissing(t *testing.T) {
+	t.Parallel()
 	s, e, az, g := signInServer(t)
 	az.ARM[appsList] = `{"value":[]}`
 	v, err := s.ensureSignInSecret(context.Background())
@@ -65,6 +68,7 @@ func TestSignInSecretMintedWhenMissing(t *testing.T) {
 }
 
 func TestSignInSecretRotates(t *testing.T) {
+	t.Parallel()
 	s, e, az, g := signInServer(t)
 	e.fv.secrets[DefaultEntraSecret] = "old"
 	g.creds[0].EndDateTime = time.Now().Add(10 * 24 * time.Hour)
@@ -110,6 +114,7 @@ func TestSignInSecretRotates(t *testing.T) {
 }
 
 func TestSignInSecretKeepsOldOnFailure(t *testing.T) {
+	t.Parallel()
 	s, e, az, g := signInServer(t)
 	e.fv.secrets[DefaultEntraSecret] = "old"
 	g.creds[0].EndDateTime = time.Now().Add(24 * time.Hour)
@@ -126,6 +131,7 @@ func TestSignInSecretKeepsOldOnFailure(t *testing.T) {
 }
 
 func TestSignInSecretMintFails(t *testing.T) {
+	t.Parallel()
 	s, e, _, g := signInServer(t)
 	g.failAdd = true
 	if _, err := s.ensureSignInSecret(context.Background()); err == nil {
@@ -137,6 +143,7 @@ func TestSignInSecretMintFails(t *testing.T) {
 }
 
 func TestKeepSignInSecretUnconfigured(t *testing.T) {
+	t.Parallel()
 	s := &Server{}
 	done := make(chan struct{})
 	go func() { s.KeepSignInSecret(context.Background(), time.Hour); close(done) }()

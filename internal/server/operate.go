@@ -24,8 +24,6 @@ const (
 
 var (
 	destroyWriteSlack = 30 * time.Second
-	opEvery           = 3 * time.Second
-	opTries           = 20
 	busyRetry         = 30 * time.Second
 )
 
@@ -110,7 +108,7 @@ func (s *Server) applyScale(ctx context.Context, verb, app string, min, max int)
 		"revisionSuffix": revisionSuffix(time.Now()),
 		"scale":          map[string]int{"minReplicas": min, "maxReplicas": max},
 	}}}
-	o, err := s.ARM.Update(ctx, http.MethodPatch, appPath(app), appsAPI, patch, nil, opEvery, opTries)
+	o, err := s.ARM.Update(ctx, http.MethodPatch, appPath(app), appsAPI, patch, nil, s.waiting().opEvery, s.waiting().opTries)
 	if err == nil && o.Failed() {
 		err = &opFailure{verb: verb, app: app, o: o}
 	}

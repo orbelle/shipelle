@@ -59,6 +59,7 @@ func domainNames(ds []customDomain) string {
 }
 
 func TestAppDomain(t *testing.T) {
+	t.Parallel()
 	unset, _ := domainServer(t, "", "")
 	if ad, err := unset.appDomain(t.Context()); err != nil || ad.on() {
 		t.Fatalf("off without a certificate: %+v %v", ad, err)
@@ -92,6 +93,7 @@ func TestAppDomain(t *testing.T) {
 }
 
 func TestCustomDomainLists(t *testing.T) {
+	t.Parallel()
 	existing := []customDomain{
 		{Name: "Hello.shipelle.example.org", BindingType: "SniEnabled", CertificateID: oldCertID},
 		{Name: "hello.example.org", BindingType: "SniEnabled", CertificateID: "/c/other"},
@@ -111,6 +113,7 @@ func TestCustomDomainLists(t *testing.T) {
 }
 
 func TestDeployPublicBindsAppDomain(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withDomains(certID, ""))
 	az.ARM[certID] = certJSON
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v1"))
@@ -127,6 +130,7 @@ func TestDeployPublicBindsAppDomain(t *testing.T) {
 }
 
 func TestDeployRebindsAndKeepsOtherDomains(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withDomains(certID, ""))
 	az.ARM[certID] = certJSON
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"public"},"identity":{"type":"SystemAssigned,UserAssigned","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestRevisionName":"hello--d1","configuration":{"ingress":{"external":true,"customDomains":[{"name":"hello.shipelle.example.org","bindingType":"SniEnabled","certificateId":"` + oldCertID + `"},{"name":"hello.example.org","bindingType":"SniEnabled","certificateId":"/c/other"}]}}}}`
@@ -140,6 +144,7 @@ func TestDeployRebindsAndKeepsOtherDomains(t *testing.T) {
 }
 
 func TestDeployInternalHasNoAppDomain(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withDomains(certID, ""))
 	az.ARM[certID] = certJSON
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"public"},"identity":{"type":"SystemAssigned,UserAssigned","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestRevisionName":"hello--d1","configuration":{"ingress":{"external":true,"customDomains":[{"name":"hello.shipelle.example.org","bindingType":"SniEnabled","certificateId":"` + certID + `"}]}}}}`
@@ -156,6 +161,7 @@ func TestDeployInternalHasNoAppDomain(t *testing.T) {
 }
 
 func TestDeployWithoutCertificateKeepsBindings(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"public"},"identity":{"type":"SystemAssigned,UserAssigned","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestRevisionName":"hello--d1","configuration":{"ingress":{"external":true,"customDomains":` + otherHosts + `}}}}`
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v2"))
@@ -176,6 +182,7 @@ func TestDeployWithoutCertificateKeepsBindings(t *testing.T) {
 }
 
 func TestDeployBrokenCertificateRefuses(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withDomains(certID, ""))
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v1"))
 	if code != 502 || !strings.Contains(body, "SHIPELLE_WILDCARD_CERTIFICATE_ID") {
@@ -187,6 +194,7 @@ func TestDeployBrokenCertificateRefuses(t *testing.T) {
 }
 
 func TestDeployPrivateBindsWhenItOpens(t *testing.T) {
+	t.Parallel()
 	g := newFakeGraph(t, otherURI)
 	e, az := newDeployAPI(t, "shipelle", withEntra(g), withDomains(certID, ""))
 	e.fv.secrets[DefaultEntraSecret] = "entra-secret"
@@ -213,6 +221,7 @@ func TestDeployPrivateBindsWhenItOpens(t *testing.T) {
 }
 
 func TestDeployPrivateDropsDefaultDomainCallback(t *testing.T) {
+	t.Parallel()
 	for name, env := range map[string]string{
 		"default domain only": `{"name":"dev-cae","properties":{"defaultDomain":"example.westeurope.azurecontainerapps.io"}}`,
 		"same DNS suffix":     suffixEnv,
@@ -236,6 +245,7 @@ func TestDeployPrivateDropsDefaultDomainCallback(t *testing.T) {
 }
 
 func TestDestroyDropsAppDomainCallback(t *testing.T) {
+	t.Parallel()
 	g := newFakeGraph(t, otherURI, appHostCB, callback)
 	e, az := newDeployAPI(t, "shipelle", withEntra(g), withDomains(certID, ""))
 	az.ARM[certID] = certJSON
@@ -258,6 +268,7 @@ func TestDestroyDropsAppDomainCallback(t *testing.T) {
 }
 
 func TestSyncDomains(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withDomains(certID, ""))
 	az.ARM[certID] = certJSON
 	bound := func(id string) string {
@@ -327,6 +338,7 @@ func TestSyncDomains(t *testing.T) {
 }
 
 func TestSyncDomainsRegistersPrivateCallbacks(t *testing.T) {
+	t.Parallel()
 	cb := func(app string) string { return "https://" + app + ".shipelle.example.org/.auth/login/aad/callback" }
 	azureCB := func(app string) string { return strings.Replace(callback, "hello", app, 1) }
 	g := newFakeGraph(t, otherURI, cb("done"), azureCB("stale"), cb("stale"), azureCB("bare"), azureCB("web"))
@@ -390,6 +402,7 @@ func TestSyncDomainsRegistersPrivateCallbacks(t *testing.T) {
 }
 
 func TestSyncDomainsCallbackFailure(t *testing.T) {
+	t.Parallel()
 	g := newFakeGraph(t)
 	e, az := newDeployAPI(t, "shipelle", withEntra(g), withDomains(certID, ""), func(s *Server) { s.Entra.Graph.Tokens = staticTokens("wrong") })
 	az.ARM[certID] = certJSON

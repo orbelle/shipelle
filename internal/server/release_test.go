@@ -107,6 +107,7 @@ func newReleaseAPI(t *testing.T, acr *fakeACR) (*apiEnv, *fakeARM) {
 }
 
 func TestReleasePatchesOnlyItsOwnImage(t *testing.T) {
+	t.Parallel()
 	acr := newFakeACR(t, "shipelle:v0.1.40")
 	e, fa := newReleaseAPI(t, acr)
 	tok := e.is.sign("k1", claims(nil))
@@ -143,6 +144,7 @@ func TestReleasePatchesOnlyItsOwnImage(t *testing.T) {
 }
 
 func TestReleaseChecksAsThePullIdentity(t *testing.T) {
+	t.Parallel()
 	acr := newFakeACR(t, "shipelle:v0.1.40")
 	e, _ := newReleaseAPI(t, acr)
 	if code, body := e.call(t, "POST", "/v1/release", e.is.sign("k1", claims(nil)), `{"tag":"v0.1.40"}`); code != 200 {
@@ -165,6 +167,7 @@ func TestReleaseChecksAsThePullIdentity(t *testing.T) {
 }
 
 func TestReleaseRefusesImageNotInRegistry(t *testing.T) {
+	t.Parallel()
 	acr := newFakeACR(t, "shipelle:v0.1.39", "other/shipelle:v0.1.40")
 	e, fa := newReleaseAPI(t, acr)
 	code, body := e.call(t, "POST", "/v1/release", e.is.sign("k1", claims(nil)), `{"tag":"v0.1.40"}`)
@@ -180,6 +183,7 @@ func TestReleaseRefusesImageNotInRegistry(t *testing.T) {
 }
 
 func TestReleaseFailsClosedWhenRegistryUnreadable(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string]func(*fakeACR){
 		"exchange refused": func(f *fakeACR) { f.exchange = 401 },
 		"manifest error":   func(f *fakeACR) { f.manifest = 500 },
@@ -203,6 +207,7 @@ func TestReleaseFailsClosedWhenRegistryUnreadable(t *testing.T) {
 }
 
 func TestReleaseRefusesATagWithoutAValidDigest(t *testing.T) {
+	t.Parallel()
 	for name, digest := range map[string]string{
 		"none":      "",
 		"short":     "sha256:abcd",
@@ -227,6 +232,7 @@ func TestReleaseRefusesATagWithoutAValidDigest(t *testing.T) {
 }
 
 func TestReleaseWorksFromATagADigestOrBoth(t *testing.T) {
+	t.Parallel()
 	for _, from := range []string{
 		"reg.azurecr.io/shipelle:v0.1.37",
 		"reg.azurecr.io/shipelle@" + oldDigest,
@@ -246,6 +252,7 @@ func TestReleaseWorksFromATagADigestOrBoth(t *testing.T) {
 }
 
 func TestDocsSayReleaseKeepsTheDigest(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("../../docs/install.md")
 	if err != nil {
 		t.Fatal(err)
@@ -278,6 +285,7 @@ func TestDocsSayReleaseKeepsTheDigest(t *testing.T) {
 }
 
 func TestReleaseNeedsThePullIdentity(t *testing.T) {
+	t.Parallel()
 	app := serverApp{}
 	if _, _, ok := app.pullClient("reg.azurecr.io"); ok {
 		t.Fatal("an app with no registries has a pull identity")
@@ -295,6 +303,7 @@ func TestReleaseNeedsThePullIdentity(t *testing.T) {
 }
 
 func TestReleaseRefuses(t *testing.T) {
+	t.Parallel()
 	e, fa := newOperateAPIAs(t, "web")
 	tok := e.is.sign("k1", claims(nil))
 	for _, b := range []string{`{"tag":"main"}`, `{"tag":"v1.2"}`, `{"tag":"v1.2.3;x"}`, `{}`, `x`} {
@@ -316,6 +325,7 @@ func TestReleaseRefuses(t *testing.T) {
 }
 
 func TestServerImage(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string][2]string{
 		"reg.azurecr.io/shipelle:v0.1.37":         {"shipelle", "reg.azurecr.io/shipelle:v9.9.9"},
 		"reg.azurecr.io/orbelle/shipelle:v0.1.37": {"orbelle/shipelle", "reg.azurecr.io/orbelle/shipelle:v9.9.9"},
@@ -337,6 +347,7 @@ func TestServerImage(t *testing.T) {
 }
 
 func TestImageCheckTokenError(t *testing.T) {
+	t.Parallel()
 	c := ImageCheck{Tokens: func(string) auth.TokenSource { return tokenError{errors.New("no identity endpoint")} }}
 	if _, err := c.Digest(context.Background(), "reg.azurecr.io", "cid", "shipelle", "v1.0.0"); err == nil || !strings.Contains(err.Error(), "no identity endpoint") || errors.Is(err, errImageAbsent) {
 		t.Fatalf("token error: %v", err)
@@ -344,6 +355,7 @@ func TestImageCheckTokenError(t *testing.T) {
 }
 
 func TestHealthzVersion(t *testing.T) {
+	t.Parallel()
 	s := &Server{Env: "dev", Version: "v0.1.40"}
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
