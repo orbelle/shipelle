@@ -79,6 +79,8 @@ type servingRevision struct {
 func rollBack(ctx context.Context, c client.Client, app, label string, res client.DeployResult) (servingRevision, bool) {
 	rb, err := c.Rollback(ctx, app, res.Revision)
 	switch {
+	case err == nil && rb.Newer != "":
+		return servingRevision{revision: rb.Serving, message: "a newer change, revision " + rb.Newer + ", took its place and the traffic is left as it is: revision " + rb.Serving + " serves"}, false
 	case err == nil:
 		msg := "rolled back: revision " + rb.Serving + " serves all traffic"
 		if rb.Deactivated {

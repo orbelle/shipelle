@@ -142,6 +142,72 @@ func TestAReleaseThatIsNotHealthyAgainLeavesTheOneThatServes(t *testing.T) {
 	}
 }
 
+func TestANewerDeployKeepsTheTrafficOfAReleaseThatIsPutBack(t *testing.T) {
+	for _, health := range []string{"Healthy", "Unhealthy"} {
+		var clock time.Time
+		e, az := newReleasesAPI(t, &clock)
+		revs := deployTwo(t, e, az, &clock)
+		_, res, raw := putBack(t, e, 1, "")
+		made, _ := res["revision"].(string)
+		if made == "" {
+			t.Fatal(raw)
+		}
+		clock = time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+		code, res, raw := deployHello(t, e, deployBody(helloTOML, "v3"))
+		if code != 200 {
+			t.Fatalf("%d %s", code, raw)
+		}
+		newer := res["revision"].(string)
+		az.ARM[appsPath+"hello"] = liveApp(newer, toLatest)
+		az.ARM[appsPath+"hello/revisions"] = revisionsJSON(
+			[4]string{revs[1], "2026-12-02T10:00:05Z", "Healthy", "inactive"},
+			[4]string{made, "2026-12-03T10:00:05Z", health, "active"},
+			[4]string{newer, "2026-12-04T10:00:05Z", "Healthy", "active"})
+		writes := len(az.Writes())
+		if code, _, raw := putBack(t, e, 1, made); code != 409 || !strings.Contains(raw, "a newer change took its place") {
+			t.Fatalf("%d %s", code, raw)
+		}
+		code, body := e.call(t, "POST", "/v1/apps/hello/rollback", e.is.sign("k1", claims(nil)), `{"failed":"`+made+`"}`)
+		if code != 200 || !strings.Contains(body, `"serving":"`+newer+`"`) || !strings.Contains(body, `"newer":"`+newer+`"`) {
+			t.Fatalf("%d %s", code, body)
+		}
+		if len(az.Writes()) != writes {
+			t.Fatalf("%s: the newer deploy is touched: %v", health, writePaths(az)[writes:])
+		}
+		if got := summary(readReleases(t, e)); got != "v4 complete serving, v3 failed, v2 complete, v1 complete" {
+			t.Fatalf("%s", got)
+		}
+	}
+}
+
+func TestAConfigurationTooLargeToKeepLeavesTheEarlierOnes(t *testing.T) {
+	var clock time.Time
+	e, az := newReleasesAPI(t, &clock)
+	deployTwo(t, e, az, &clock)
+	before, _ := e.fv.value(configsKey("hello"))
+	random := rand.New(rand.NewSource(1))
+	noise := make([]byte, 40*1024)
+	for i := range noise {
+		noise[i] = byte('a' + random.Intn(26))
+	}
+	code, _, raw := deployHello(t, e, deployBody(helloTOML+"\n# "+string(noise)+"\n", "v3"))
+	if code != 200 {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if after, _ := e.fv.value(configsKey("hello")); after != before {
+		t.Fatal("the kept configurations are changed")
+	}
+	if !strings.Contains(e.logs.String(), "is too large to keep") {
+		t.Fatal("nothing is logged")
+	}
+	if code, _, raw := putBack(t, e, 3, ""); code != 409 || !strings.Contains(raw, "does not keep the configuration of release v3") {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if code, _, raw := putBack(t, e, 1, ""); code != 200 {
+		t.Fatalf("%d %s", code, raw)
+	}
+}
+
 func TestAPrivateAppStaysPrivateUntilItsPublicReleaseIsHealthy(t *testing.T) {
 	e, az, _ := newPrivateAPI(t)
 	code, res, raw := deployHello(t, e, deployBody(helloTOML, "v1"))

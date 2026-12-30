@@ -70,6 +70,10 @@ func packConfigs(list []keptConfig) []byte {
 	return b.Bytes()
 }
 
+func fitsEntry(packed []byte) bool {
+	return base64.StdEncoding.EncodedLen(len(packed))+2 <= maxValue
+}
+
 func (s *Server) readConfigs(ctx context.Context, app string) ([]keptConfig, error) {
 	var packed []byte
 	found, err := s.readSetting(ctx, configsKey(app), &packed)
@@ -98,11 +102,15 @@ func (s *Server) keepConfig(ctx context.Context, app string, kept keptConfig) {
 	if err == nil {
 		list = append(list, kept)
 		packed := packConfigs(list)
-		for base64.StdEncoding.EncodedLen(len(packed))+2 > maxValue {
+		for len(list) > 1 && !fitsEntry(packed) {
 			list = list[1:]
 			packed = packConfigs(list)
 		}
-		err = s.writeSetting(ctx, configsKey(app), packed)
+		if fitsEntry(packed) {
+			err = s.writeSetting(ctx, configsKey(app), packed)
+		} else {
+			err = fmt.Errorf("the configuration of %s is too large to keep, so that release cannot be put back; the earlier ones stay", kept.Revision)
+		}
 	}
 	if err != nil {
 		s.Log.Error("app.releases", "app", app, "step", "configuration", "error", err.Error())

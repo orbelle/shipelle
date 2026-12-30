@@ -30,6 +30,7 @@ type rollbackResult struct {
 	Serving     string
 	Activated   bool
 	Deactivated bool
+	Newer       string
 }
 
 func lastHealthy(revs []revisionRow, failed string) (revisionRow, bool) {
@@ -80,6 +81,10 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 	var live deployedApp
 	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &live); err != nil {
 		return out, err
+	}
+	if newest := live.Properties.LatestRevisionName; newest != "" && newest != failed && live.pinned() == "" {
+		out.Serving, out.Newer = live.serving(), newest
+		return out, nil
 	}
 	good, ok := lastHealthy(revs, failed)
 	if i := slices.IndexFunc(revs, func(r revisionRow) bool { return r.Name == live.pinned() }); i >= 0 && revs[i].Name != failed {
@@ -162,6 +167,6 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller)
 		s.armFail(w, "app.rollback", app, caller, err)
 		return
 	}
-	s.audit("app.rollback", caller, app, "failed", body.Failed, "serving", res.Serving, "activated", res.Activated, "deactivated", res.Deactivated)
-	writeJSON(w, http.StatusOK, map[string]any{"app": app, "failed": body.Failed, "serving": res.Serving, "activated": res.Activated, "deactivated": res.Deactivated})
+	s.audit("app.rollback", caller, app, "failed", body.Failed, "serving", res.Serving, "activated", res.Activated, "deactivated", res.Deactivated, "newer", res.Newer)
+	writeJSON(w, http.StatusOK, map[string]any{"app": app, "failed": body.Failed, "serving": res.Serving, "activated": res.Activated, "deactivated": res.Deactivated, "newer": res.Newer})
 }

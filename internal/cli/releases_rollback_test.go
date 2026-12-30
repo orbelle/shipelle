@@ -12,6 +12,7 @@ type fakePutBack struct {
 	health  string
 	first   string
 	refusal string
+	newer   string
 	calls   []string
 	bodies  []string
 }
@@ -40,6 +41,10 @@ func (f *fakePutBack) deps(t *testing.T) deps {
 			w.WriteHeader(409)
 			_, _ = io.WriteString(w, `{"error":"app web has no release v9 in env dev"}`)
 		case "POST /v1/apps/web/rollback":
+			if f.newer != "" {
+				_, _ = io.WriteString(w, `{"serving":"`+f.newer+`","newer":"`+f.newer+`"}`)
+				return
+			}
 			_, _ = io.WriteString(w, `{"serving":"web--d3","deactivated":true}`)
 		case "GET /v1/apps/web":
 			_, _ = io.WriteString(w, `{"env":"dev","app":{"name":"web","url":"https://web.example.com","revisions":[{"name":"web--d4","health":"`+f.health+`","state":"Running"}]}}`)
@@ -88,7 +93,7 @@ func TestReleasesRollbackThatFails(t *testing.T) {
 		want string
 	}{
 		"not healthy": {fakePutBack{health: "Unhealthy", first: stagedAnswer}, "revision web--d4 is not healthy"},
-		"refused":     {fakePutBack{health: "Healthy", first: stagedAnswer, refusal: "a newer change took its place"}, "could not take the traffic: shipelle server: a newer change took its place"},
+		"refused":     {fakePutBack{health: "Healthy", first: stagedAnswer, refusal: "secrets are not set"}, "could not take the traffic: shipelle server: secrets are not set"},
 	} {
 		code, out, errOut := runCmd(c.fake.deps(t), "releases", "rollback", "v1", "-a", "web")
 		if code != 1 || out != "" || !strings.Contains(errOut, c.want) || !strings.Contains(errOut, "revision web--d3 serves all traffic; web--d4 is deactivated") || !strings.Contains(errOut, presentSecrets) {
@@ -102,6 +107,19 @@ func TestReleasesRollbackThatFails(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &got); code != 1 || err != nil || got["serving"] != "web--d3" || got["rolledBack"] != true {
 			t.Errorf("%s: %d %s", name, code, out)
 		}
+	}
+}
+
+func TestReleasesRollbackLeavesTheTrafficToANewerChange(t *testing.T) {
+	f := &fakePutBack{health: "Healthy", first: stagedAnswer, refusal: "a newer change took its place", newer: "web--d5"}
+	code, out, errOut := runCmd(f.deps(t), "releases", "rollback", "v1", "-a", "web")
+	if code != 1 || out != "" || !strings.Contains(errOut, "a newer change, revision web--d5, took its place and the traffic is left as it is: revision web--d5 serves") || strings.Contains(errOut, "rolled back") {
+		t.Fatalf("%d %q %q", code, out, errOut)
+	}
+	code, out, _ = runCmd(f.deps(t), "releases", "rollback", "v1", "-a", "web", "--json")
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); code != 1 || err != nil || got["serving"] != "web--d5" || got["rolledBack"] != false {
+		t.Fatalf("%d %s", code, out)
 	}
 }
 
