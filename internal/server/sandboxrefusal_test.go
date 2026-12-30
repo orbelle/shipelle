@@ -10,6 +10,7 @@ import (
 const leftOut = " (the rest of Azure's answer is left out, because it may repeat the value of a secret)"
 
 var refusedCommands = map[string]struct{ at, method, path, body string }{
+	"deploy, sandbox list":  {"GET sandboxes", "POST", "/deploy", stepBody(sandboxTOML, "", 60)},
 	"deploy, image list":    {"GET diskimages", "POST", "/deploy", stepBody(sandboxTOML, "", 60)},
 	"deploy, image build":   {"POST diskimages", "POST", "/deploy", stepBody(sandboxTOML, "", 60)},
 	"deploy, create":        {"POST sandboxes", "POST", "/deploy", stepBody(sandboxTOML, "", 60)},
@@ -105,7 +106,7 @@ func TestARefusalLeavesOutACodeOrNameOfAnUnusualForm(t *testing.T) {
 	for name := range refusedCommands {
 		t.Run(name, func(t *testing.T) {
 			refused := refusedCommand(t, name)
-			for _, odd := range []string{"odd name", strings.Repeat("odd", 43), `odd\nname`} {
+			for _, odd := range []string{"ODD name", strings.Repeat("ODD", 43), `ODD\nname`} {
 				for answer, want := range map[string]string{
 					`{"error":{"code":"` + odd + `","message":"beside"}}`:              "400 Bad Request" + leftOut,
 					`{"errors":{"` + odd + `":["beside"]}}`:                            "400 Bad Request" + leftOut,
@@ -119,7 +120,7 @@ func TestARefusalLeavesOutACodeOrNameOfAnUnusualForm(t *testing.T) {
 					if !strings.Contains(said.Error, want) {
 						t.Errorf("%s lacks %s", raw, want)
 					}
-					if strings.Contains(raw+logs, "odd") || strings.Contains(raw+logs, "beside") {
+					if strings.Contains(raw+logs, "ODD") || strings.Contains(raw+logs, "beside") {
 						t.Errorf("an unusual name or a text of Azure is in %s or %s", raw, logs)
 					}
 				}

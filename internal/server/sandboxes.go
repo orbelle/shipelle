@@ -89,7 +89,7 @@ func (s *Server) sandboxRefusal(ctx context.Context, app string) string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, sandboxCheckLimit)
 	defer cancel()
-	s.listSandboxes(s.withValues(ctx, app, nil))
+	s.listSandboxes(withUnknownValues(ctx))
 	group := s.Sandboxes.GroupOf(app)
 	if group == "" {
 		return ""

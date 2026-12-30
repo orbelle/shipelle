@@ -14,6 +14,8 @@ import (
 
 var refusalName = regexp.MustCompile(`^[A-Za-z0-9_.$'\[\]-]{1,128}$`)
 
+var errUnknownValues = errors.New("the values of the app are not known yet")
+
 type valuesKey struct{}
 
 type appValues func() ([]string, error)
@@ -30,6 +32,10 @@ func (s *Server) withValues(ctx context.Context, app string, vars map[string]str
 
 func withKnownValues(ctx context.Context, vars map[string]string, set appSecretSet) context.Context {
 	return context.WithValue(ctx, valuesKey{}, appValues(func() ([]string, error) { return valuesOf(vars, set), nil }))
+}
+
+func withUnknownValues(ctx context.Context) context.Context {
+	return context.WithValue(ctx, valuesKey{}, appValues(func() ([]string, error) { return nil, errUnknownValues }))
 }
 
 func valuesOf(vars map[string]string, set appSecretSet) []string {
