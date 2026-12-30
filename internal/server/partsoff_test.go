@@ -28,6 +28,7 @@ func TestTheServerStartsWithTheRequiredSettingsAloneAndSaysWhatIsOff(t *testing.
 		"SHIPELLE_SERVER_STORAGE_ACCOUNT":         "devstorage",
 		"SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": "dev-",
 		"SHIPELLE_SERVER_DATA_APP":                "data",
+		"SHIPELLE_SERVER_REDIS_URL":               "rediss://redis.example.com:6380",
 		"SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID":    "id",
 		"SHIPELLE_SERVER_SMOKE_JOB":               "smoke",
 		"SHIPELLE_SERVER_ISOLATION_JOB":           "isolation",

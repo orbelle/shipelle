@@ -8,6 +8,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/orbelle/shipelle/internal/server"
+	"go.yaml.in/yaml/v3"
 )
 
 func TestTokenScript(t *testing.T) {
@@ -163,5 +166,44 @@ func TestEveryCallToTheAPISendsTheMark(t *testing.T) {
 	}
 	if found["run.sh"] != 3 || found["browser/live/agent.spec.ts"] != 1 {
 		t.Errorf("the calls found: %v", found)
+	}
+}
+
+var partsOffList = regexp.MustCompile(`(?s)\[ "\$parts_off" = "([^"]*)" \]`)
+
+func TestTheSmallestInstallExpectsThePartsThatAreOff(t *testing.T) {
+	content, err := os.ReadFile("compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var compose struct {
+		Services map[string]struct {
+			Environment map[string]string
+		}
+	}
+	if err := yaml.Unmarshal(content, &compose); err != nil {
+		t.Fatal(err)
+	}
+	env := compose.Services["smallest"].Environment
+	cfg, err := server.ConfigFromEnv(func(name string) string {
+		return strings.ReplaceAll(env[name], "${E2E_SMALLEST_PORT:?}", "8080")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var off []string
+	for _, p := range cfg.PartsOff() {
+		off = append(off, p.Part)
+	}
+	script, err := os.ReadFile("smallest.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected := partsOffList.FindStringSubmatch(string(script))
+	if expected == nil {
+		t.Fatal("smallest.sh does not name the parts that are off")
+	}
+	if want := strings.Join(off, "\n"); expected[1] != want {
+		t.Errorf("smallest.sh expects these parts to be off:\n%s\nthe server says:\n%s", expected[1], want)
 	}
 }
