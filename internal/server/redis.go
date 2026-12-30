@@ -137,7 +137,7 @@ func (s *Server) giveRedis(ctx context.Context, app string) (rolled, error) {
 			return rolled{}, err
 		}
 	}
-	return s.rollSecrets(ctx, app)
+	return s.rollSecrets(ctx, app, storedNames(redisVars)...)
 }
 
 func (s *Server) revokeRedis(ctx context.Context, app string) (bool, error) {

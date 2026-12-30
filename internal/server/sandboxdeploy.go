@@ -181,12 +181,8 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 			return
 		}
 	}
-	if _, ok := s.declaredSecrets(ctx, w, "app.deploy", caller, app, names); !ok {
-		return
-	}
-	set, err := s.appSecrets(ctx, app)
-	if err != nil {
-		refused(http.StatusBadGateway, "reading the secrets", err)
+	set, ok := s.deployedSecrets(ctx, w, "app.deploy", caller, app, names, nil)
+	if !ok {
 		return
 	}
 	ctx = withKnownValues(ctx, req.cfg.Vars, set)
@@ -221,14 +217,14 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		revision = app + "--" + revisionSuffix(time.Now())
 		s.audit("app.deploy.build", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision)
 		s.addRelease(ctx, app, storedRelease{Revision: revision, Image: registry + "/" + repo + ":" + tag, Digest: digest, DeployedAt: s.now().UTC().Truncate(time.Second), DeployedBy: caller.Name, State: releasePending}, req.config)
-		building = s.postOnce(ctx, imagePost, app, revision, req.timeout, func(ctx context.Context) (string, error) {
+		building = s.postOnce(ctx, imagePost, app, revision, nil, req.timeout, func(ctx context.Context) (string, error) {
 			d, err := s.Sandboxes.BuildImage(ctx, image, identity, s.Sandboxes.Labels(app, revision))
 			return d.ID, shown(ctx, err)
 		})
 	}
 
 	started = true
-	answer := map[string]any{"env": s.Env, "app": app, "type": appconfig.TypeSandbox, "image": image, "revision": revision, "previous": previous, "created": previous == "", "secrets": names, "group": s.Sandboxes.Home().Name}
+	answer := map[string]any{"env": s.Env, "app": app, "type": appconfig.TypeSandbox, "image": image, "revision": revision, "previous": previous, "created": previous == "", "group": s.Sandboxes.Home().Name}
 	unfinished := func(err error) {
 		if errors.Is(err, errNotYet) && !last {
 			answer["state"] = "building"
@@ -263,7 +259,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 			labels[k] = v
 		}
 		cpu, memory := sandboxSize(req.cfg)
-		box.ID, err = s.postOnce(ctx, sandboxPost, app, revision, req.timeout, func(ctx context.Context) (string, error) {
+		box.ID, err = s.postOnce(ctx, sandboxPost, app, revision, set.given(false), req.timeout, func(ctx context.Context) (string, error) {
 			made, err := s.createSandbox(ctx, app, revision, sandboxes.New{
 				DiskImage: disk.ID, PullIdentity: identity, CPU: cpu, Memory: memory, Labels: labels,
 				Environment: sandboxEnvironment(req.cfg.Vars, set), SuspendAfter: req.cfg.SuspendAfter(),
@@ -288,7 +284,12 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		refused(http.StatusBadGateway, "sandbox "+box.ID+" of "+app+" runs as "+revision+", but what it replaces is not all removed (run shipelle deploy again)", err)
 		return
 	}
-	s.audit("app.deploy", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision, "previous", previous, "created", previous == "", "secrets", names, "sandbox", box.ID, "group", s.Sandboxes.Home().Name)
+	var given []string
+	if made := s.posts.get(sandboxPost, revision); made != nil {
+		given = made.secrets
+	}
+	answer["secrets"] = given
+	s.audit("app.deploy", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision, "previous", previous, "created", previous == "", "secrets", given, "sandbox", box.ID, "group", s.Sandboxes.Home().Name)
 	s.endRelease(ctx, app, revision, releaseComplete)
 	answer["state"], answer["sandbox"] = "done", box.ID
 	writeJSON(w, http.StatusOK, answer)

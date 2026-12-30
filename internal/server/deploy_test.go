@@ -178,7 +178,7 @@ func TestDeployCreatesApp(t *testing.T) {
 		t.Fatal("a secret value reaches the template")
 	}
 	logs := e.logs.String()
-	if !strings.Contains(logs, `"msg":"app.deploy","caller":"dev@example.com"`) || !strings.Contains(logs, `"image":"sharedregistry.azurecr.io/shipelle-hello:v0.1.0"`) || !strings.Contains(logs, `"revision":"`+rev+`"`) || !strings.Contains(logs, `"secrets":["greeting"]`) || strings.Contains(logs, "hi there") {
+	if !strings.Contains(logs, `"msg":"app.deploy","caller":"dev@example.com"`) || !strings.Contains(logs, `"image":"sharedregistry.azurecr.io/shipelle-hello:v0.1.0"`) || !strings.Contains(logs, `"revision":"`+rev+`"`) || !strings.Contains(logs, `"secrets":["greeting","other"]`) || strings.Contains(logs, "hi there") {
 		t.Fatalf("audit:\n%s", logs)
 	}
 }

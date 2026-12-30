@@ -12,6 +12,7 @@ shipelle status hello
 
 - `shipelle config` fails, naming the problem, if `deploy/app.toml` is not valid.
 - A secret named in the file's `secrets` list must be set before the deploy, or the deploy is refused with the missing names. `--stage` stores it without rolling a revision; the deploy gives it to the app.
+- `shipelle deploy` names the secrets that the app was given, never a value: the app's own and the global ones, declared or not (`secrets` with `--json`). A secret that is stored but cannot be read makes the deploy fail with its name; one that was removed is left out. `shipelle help secrets` says more.
 - `shipelle deploy --no-wait` returns once Azure has the request (not for a sandbox); `--timeout` bounds the wait.
 - A public or private app answers at `https://<app>.shipelle.example.com` (its own name under the environment's wildcard certificate) as soon as the deploy is healthy; `shipelle deploy` prints that URL. An internal app has none.
 - `shipelle status <app>` shows the revisions, which one serves, health and the URL; `shipelle logs <app>` shows what the app printed.

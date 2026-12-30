@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -135,7 +136,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/apps/{app}/secrets-access", s.reader(aboutPathApp, s.secretsOf(s.getAccess)))
 	mux.HandleFunc("PUT /v1/apps/{app}/secrets-access", s.deployer(aboutPathApp, s.secretsOf(s.putAccess)))
 	mux.HandleFunc("GET /v1/apps/{app}/secrets/{name}", s.deployer(aboutPathApp, s.secretsOf(s.get)))
-	mux.HandleFunc("PUT /v1/apps/{app}/secrets/{name}", s.kicks("api:secrets.set", s.deployer(aboutPathApp, s.secretsOf(s.set))))
+	mux.HandleFunc("PUT /v1/apps/{app}/secrets/{name}", s.kicks("api:secrets.set", s.deployer(aboutPathApp, s.secretsOf(slow(s.set)))))
 	mux.HandleFunc("DELETE /v1/apps/{app}/secrets/{name}", s.kicks("api:secrets.unset", s.deployer(aboutPathApp, s.secretsOf(s.unset))))
 	mux.HandleFunc("POST /v1/apps/{app}/secrets/sync", s.kicks("api:secrets.sync", s.deployer(aboutPathApp, s.secretsOf(slow(s.syncSecrets)))))
 	mux.HandleFunc("POST /v1/apps/{app}/secrets/deploy", s.kicks("api:secrets.deploy", s.deployer(aboutPathApp, slow(s.deploySecrets))))
@@ -145,7 +146,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /v1/secrets-access", s.deployer(aboutEnv, s.putAccess))
 	mux.HandleFunc("GET /v1/settings", s.reader(aboutNoApp, s.settingsView))
 	mux.HandleFunc("GET /v1/secrets/{name}", s.deployer(aboutEnv, s.get))
-	mux.HandleFunc("PUT /v1/secrets/{name}", s.deployer(aboutEnv, s.set))
+	mux.HandleFunc("PUT /v1/secrets/{name}", s.deployer(aboutEnv, slow(s.set)))
 	mux.HandleFunc("DELETE /v1/secrets/{name}", s.deployer(aboutEnv, s.unset))
 	mux.HandleFunc("POST /v1/secrets/deploy", s.kicks("api:secrets.deploy", s.deployer(aboutEnv, slow(s.deployGlobalSecrets))))
 	mux.HandleFunc("POST /v1/apps/{app}/deploy", s.kicks("api:deploy", s.deployer(aboutPathApp, slow(s.deploy))))
@@ -269,14 +270,11 @@ func secretScope(r *http.Request) string {
 	return secretname.Global
 }
 
-func (s *Server) list(w http.ResponseWriter, r *http.Request, caller Caller) {
-	app := secretScope(r)
-	prefix := app + "--"
-	full, err := s.Vault.List(r.Context(), prefix)
+func (s *Server) storedEntries(ctx context.Context, scope string) ([]string, []map[string]string, error) {
+	prefix := scope + "--"
+	full, err := s.Vault.List(ctx, prefix)
 	if err != nil {
-		s.Log.Error("secrets.list", "caller", caller.Name, "app", app, "error", err.Error())
-		fail(w, http.StatusBadGateway, err.Error())
-		return
+		return nil, nil, err
 	}
 	sort.Strings(full)
 	names := make([]string, 0, len(full))
@@ -284,16 +282,25 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, caller Caller) {
 	for _, f := range full {
 		name := strings.TrimPrefix(f, prefix)
 		names = append(names, name)
-		value, err := s.Vault.Get(r.Context(), f)
+		value, err := s.Vault.Get(ctx, f)
 		if errors.Is(err, ErrSecretNotFound) {
 			continue
 		}
 		if err != nil {
-			s.Log.Error("secrets.list", "caller", caller.Name, "app", app, "error", err.Error())
-			fail(w, http.StatusBadGateway, err.Error())
-			return
+			return nil, nil, err
 		}
-		secrets = append(secrets, secretEntry(name, value, sourceOf(app)))
+		secrets = append(secrets, secretEntry(name, value, sourceOf(scope)))
+	}
+	return names, secrets, nil
+}
+
+func (s *Server) list(w http.ResponseWriter, r *http.Request, caller Caller) {
+	app := secretScope(r)
+	names, secrets, err := s.storedEntries(r.Context(), app)
+	if err != nil {
+		s.Log.Error("secrets.list", "caller", caller.Name, "app", app, "error", err.Error())
+		fail(w, http.StatusBadGateway, err.Error())
+		return
 	}
 	access, err := s.scopeAccess(r.Context(), app)
 	if err != nil {
@@ -307,15 +314,15 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, caller Caller) {
 		for _, n := range names {
 			own[n] = true
 		}
-		globals, err := s.scopeSecrets(r.Context(), secretname.Global)
+		_, globals, err := s.storedEntries(r.Context(), secretname.Global)
 		if err != nil {
 			s.Log.Error("secrets.list", "caller", caller.Name, "app", app, "error", err.Error())
 			fail(w, http.StatusBadGateway, err.Error())
 			return
 		}
 		for _, g := range globals {
-			if !own[g.name] {
-				secrets = append(secrets, secretEntry(g.name, g.value, "global"))
+			if n := g["name"]; !own[n] && n != authSecret && secretname.CheckSecret(n) == nil {
+				secrets = append(secrets, g)
 			}
 		}
 		globalAccess, err := s.scopeAccess(r.Context(), secretname.Global)
@@ -382,12 +389,22 @@ func (s *Server) set(w http.ResponseWriter, r *http.Request, caller Caller) {
 		fail(w, http.StatusBadRequest, "value must be 1 byte to 25 KB")
 		return
 	}
-	if err := s.Vault.Set(r.Context(), secretname.Vault(app, name), body.Value); err != nil {
+	listed, err := true, error(nil)
+	if app == s.Self {
+		err = s.Vault.Set(r.Context(), secretname.Vault(app, name), body.Value)
+	} else {
+		listed, err = s.storeListed(r.Context(), app, name, body.Value)
+	}
+	if err != nil {
 		s.Log.Error("secret.set", "caller", caller.Name, "app", app, "name", name, "error", err.Error())
 		fail(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	s.Log.Info("secret.set", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "name", name)
+	s.Log.Info("secret.set", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "name", name, "listed", listed)
+	if !listed {
+		fail(w, http.StatusServiceUnavailable, "secret "+name+" of "+app+" is stored, but the Key Vault did not list it within "+s.waiting().secretListed.String()+", so a deploy could still leave it out: run the same command again before you deploy")
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

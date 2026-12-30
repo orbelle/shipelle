@@ -9,6 +9,11 @@ shipelle secrets unset web OLD_KEY
 
 - `set <app> NAME` reads the value from stdin and rolls a new revision so the app gets `NAME`. `import <app>` reads `NAME=VALUE` lines from stdin (`#` comments and blank lines skipped) and rolls once. `unset <app> NAME...` removes them and rolls.
 - `--stage` on `set`, `import` and `unset` only stores the change; `shipelle secrets deploy <app>` rolls it out later, and so does the next `shipelle deploy`.
+- `set` and `import` report success once a deploy that starts afterwards gives the app the secret. The Key Vault may take a while to list a new or recovered secret, so the shipelle server waits up to 60 seconds for it. When that is not enough, the command says that the secret is stored but that a deploy could still leave it out, rolls nothing and exits 1: run the same command again before you deploy.
+- What a deploy does with a secret that is not there (`shipelle deploy`, `secrets deploy`, `secrets sync` and every other command that rolls a revision with the secrets):
+  - A secret that `deploy/app.toml` declares is read by its name, also when the Key Vault does not list it yet. When it is not set, `shipelle deploy` and `secrets sync` are refused with its name and change nothing.
+  - A secret that the Key Vault lists but does not give is read again for up to 20 seconds. After that the command fails with its name and rolls nothing. Run it again, and if it stays so, set the secret again or unset it.
+  - A secret that was removed is left out, also while the Key Vault still lists it, and does not stop the deploy.
 - A name is an environment variable name (capitals, digits and single underscores, starting with a letter, as `DATABASE_URL`) or lowercase letters, digits and single hyphens. `DATABASE_URL` and `database-url` are the same secret.
 - `list <app>` prints each name and the first 12 hex of its value's sha256, never a value. `get <app> NAME` prints the value only to a terminal or with `--reveal` (see the safety rules).
 - Each app sees its own secrets and the environment's global secrets, never another app's. An app's own secret of the same name wins over a global one.

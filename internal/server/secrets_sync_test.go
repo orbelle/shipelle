@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -94,7 +95,7 @@ func TestSyncMountsDeclaredAndGivesEveryAppSecretAsEnv(t *testing.T) {
 	t.Parallel()
 	e, fa := newSyncAPI(t, "", plainApp)
 	code, body := e.call(t, "POST", "/v1/apps/web/secrets/sync", e.is.sign("k1", claims(nil)), `{"names":["a"]}`)
-	if code != 200 || !strings.Contains(body, `"mount":"/mnt/secrets"`) || !strings.Contains(body, `"newRevision":true`) || !strings.Contains(body, `"names":["a"]`) {
+	if code != 200 || !strings.Contains(body, `"mount":"/mnt/secrets"`) || !strings.Contains(body, `"newRevision":true`) || !strings.Contains(body, `"names":["a"]`) || !strings.Contains(body, `"secrets":["a","b"]`) {
 		t.Fatalf("sync: %d %s", code, body)
 	}
 	if strings.Contains(body, "value-a") {
@@ -211,8 +212,8 @@ func TestSyncRefuses(t *testing.T) {
 	if code, _ := e.call(t, "POST", "/v1/apps/web/secrets/sync", "", `{"names":["a"]}`); code != 401 {
 		t.Errorf("anonymous: %d", code)
 	}
-	if len(fa.calls) != 0 {
-		t.Fatalf("ARM called for a refused sync: %v", fa.calls)
+	if slices.ContainsFunc(fa.calls, func(c string) bool { return !strings.HasPrefix(c, "GET ") }) {
+		t.Fatalf("a refused sync changed something: %v", fa.calls)
 	}
 	e.fv.secrets["ghost--a"] = "v"
 	if code, body := e.call(t, "POST", "/v1/apps/ghost/secrets/sync", tok, `{"names":["a"]}`); code != 404 || !strings.Contains(body, "not found in env dev") {

@@ -385,6 +385,7 @@ type SyncResult struct {
 	Env         string   `json:"env"`
 	App         string   `json:"app"`
 	Names       []string `json:"names"`
+	Secrets     []string `json:"secrets"`
 	Mount       string   `json:"mount,omitempty"`
 	NewRevision bool     `json:"newRevision"`
 	Restarted   []string `json:"restarted"`
