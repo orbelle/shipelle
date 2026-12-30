@@ -222,6 +222,7 @@ type SecretsDeployResult struct {
 	Env      string   `json:"env"`
 	App      string   `json:"app"`
 	Names    []string `json:"names"`
+	Secrets  []string `json:"secrets"`
 	Vars     []string `json:"vars"`
 	Revision string   `json:"revision"`
 	State    string   `json:"state"`

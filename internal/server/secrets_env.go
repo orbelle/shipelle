@@ -87,18 +87,32 @@ func (s *Server) readStored(ctx context.Context, scope, name string, listed bool
 func (s *Server) storeListed(ctx context.Context, scope, name, value string) (listed bool, err error) {
 	full := secretname.Vault(scope, name)
 	_, since, had := s.Vault.get(ctx, full)
+	var removed int64
+	if had != nil {
+		stale, err := s.Vault.items(ctx, full)
+		if err != nil {
+			return false, err
+		}
+		for _, i := range stale {
+			if path.Base(i.ID) == full {
+				removed = i.Attributes.Updated
+			}
+		}
+	}
 	updated, err := s.Vault.put(ctx, full, value)
 	if err != nil {
 		return false, err
 	}
-	if had != nil {
+	if had != nil || since == 0 {
 		since = updated
 	}
 	every := s.waiting().secretEvery
 	until := time.Now().Add(s.waiting().secretListed)
 	for {
 		items, err := s.Vault.items(ctx, full)
-		if err == nil && slices.ContainsFunc(items, func(i secretItem) bool { return path.Base(i.ID) == full && i.Attributes.Updated >= since }) {
+		if err == nil && since > 0 && slices.ContainsFunc(items, func(i secretItem) bool {
+			return path.Base(i.ID) == full && i.Attributes.Updated >= since && i.Attributes.Updated > removed
+		}) {
 			return true, nil
 		}
 		if !time.Now().Add(every).Before(until) || pause(ctx, every) != nil {
@@ -233,6 +247,7 @@ func (e *rollRefusal) Error() string {
 
 type rolled struct {
 	set      appSecretSet
+	given    []string
 	revision string
 	status   int
 }
@@ -283,7 +298,7 @@ func (s *Server) rollSecrets(ctx context.Context, app string, named ...string) (
 	if err := s.followApp(ctx, app, def.Tags, containers, volumes, set.Config); err != nil {
 		return rolled{}, err
 	}
-	return rolled{set: set, revision: app + "--" + suffix, status: status}, nil
+	return rolled{set: set, given: set.given(slices.ContainsFunc(containers, mounted)), revision: app + "--" + suffix, status: status}, nil
 }
 
 func (s *Server) deploySecrets(w http.ResponseWriter, r *http.Request, caller Caller) {
@@ -302,8 +317,8 @@ func (s *Server) deploySecrets(w http.ResponseWriter, r *http.Request, caller Ca
 		s.armFail(w, "secrets.deploy", app, caller, err)
 		return
 	}
-	s.audit("secrets.deploy", caller, app, "names", res.set.Names, "revision", res.revision)
-	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "names": res.set.Names, "vars": res.set.Vars, "revision": res.revision, "state": state(res.status)})
+	s.audit("secrets.deploy", caller, app, "names", res.given, "revision", res.revision)
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "names": res.set.Names, "secrets": res.given, "vars": res.set.Vars, "revision": res.revision, "state": state(res.status)})
 }
 
 func (s *Server) deployGlobalSecrets(w http.ResponseWriter, r *http.Request, caller Caller) {

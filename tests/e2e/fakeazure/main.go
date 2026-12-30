@@ -535,6 +535,7 @@ type vault struct {
 	mu      sync.Mutex
 	secrets map[string]string
 	deleted map[string]string
+	updated map[string]int64
 }
 
 func main() {
@@ -543,7 +544,7 @@ func main() {
 		log.Fatal(err)
 	}
 	identityHeader := os.Getenv("FAKE_IDENTITY_HEADER")
-	v := &vault{secrets: map[string]string{"shipelle--agent-key": e2eAgentKey, "shipelle--clerk-client-secret": dashboardSecret, "shipelle--clerk-issuer": clerkIssuer, "shipelle--clerk-cli-client-id": cliClient, "shipelle--clerk-dashboard-client-id": dashboardClient}, deleted: map[string]string{}}
+	v := &vault{secrets: map[string]string{"shipelle--agent-key": e2eAgentKey, "shipelle--clerk-client-secret": dashboardSecret, "shipelle--clerk-issuer": clerkIssuer, "shipelle--clerk-cli-client-id": cliClient, "shipelle--clerk-dashboard-client-id": dashboardClient}, deleted: map[string]string{}, updated: map[string]int64{}}
 	mux := http.NewServeMux()
 	newFakeClerk(key).routes(mux)
 	mux.HandleFunc("GET /clerk/.well-known/jwks.json", func(w http.ResponseWriter, _ *http.Request) {
@@ -727,9 +728,9 @@ func (v *vault) serve(w http.ResponseWriter, r *http.Request) {
 			names = append(names, n)
 		}
 		sort.Strings(names)
-		value := []map[string]string{}
+		value := []map[string]any{}
 		for _, n := range names {
-			value = append(value, map[string]string{"id": "http://fakeazure:8090/vault/secrets/" + n})
+			value = append(value, map[string]any{"id": "http://fakeazure:8090/vault/secrets/" + n, "attributes": map[string]int64{"updated": v.updated[n]}})
 		}
 		writeJSON(w, 200, map[string]any{"value": value})
 	case r.Method == http.MethodGet && len(parts) == 2 && parts[0] == "secrets":
@@ -738,7 +739,7 @@ func (v *vault) serve(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 404, map[string]any{"error": map[string]string{"code": "SecretNotFound"}})
 			return
 		}
-		writeJSON(w, 200, map[string]string{"id": parts[1], "value": val})
+		writeJSON(w, 200, map[string]any{"id": parts[1], "value": val, "attributes": map[string]int64{"updated": v.updated[parts[1]]}})
 	case r.Method == http.MethodPut && len(parts) == 2 && parts[0] == "secrets":
 		if _, gone := v.deleted[parts[1]]; gone {
 			writeJSON(w, 409, map[string]any{"error": map[string]string{"code": "Conflict"}})
@@ -749,7 +750,8 @@ func (v *vault) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		v.secrets[parts[1]] = b.Value
-		writeJSON(w, 200, map[string]string{"id": parts[1]})
+		v.updated[parts[1]] = time.Now().Unix()
+		writeJSON(w, 200, map[string]any{"id": parts[1], "attributes": map[string]int64{"updated": v.updated[parts[1]]}})
 	case r.Method == http.MethodDelete && len(parts) == 2 && parts[0] == "secrets":
 		val, ok := v.secrets[parts[1]]
 		if !ok {

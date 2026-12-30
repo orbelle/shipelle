@@ -216,6 +216,47 @@ func TestSetSaysThatADeployCouldLeaveTheSecretOut(t *testing.T) {
 	}
 }
 
+func TestSetDoesNotTakeTheEntryOfTheRemovedSecretForTheNewOne(t *testing.T) {
+	t.Parallel()
+	for name, prepare := range map[string]func(*fakeVault){
+		"the vault gives no time": func(v *fakeVault) { v.untimed = true },
+		"set in the same second":  func(v *fakeVault) { v.clockStops = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e, _ := newDeployAPI(t, "shipelle")
+			e.fastSecrets()
+			if code, body := e.as(t, "PUT", "/v1/apps/hello/secrets/late", `{"value":"before"}`); code != 204 {
+				t.Fatalf("set: %d %s", code, body)
+			}
+			e.fv.lagFor(always)
+			if code, body := e.as(t, "DELETE", "/v1/apps/hello/secrets/late", ""); code != 204 {
+				t.Fatalf("unset: %d %s", code, body)
+			}
+			prepare(e.fv)
+			if code, body := e.as(t, "PUT", "/v1/apps/hello/secrets/late", `{"value":"now"}`); code != 503 || !strings.Contains(body, "is stored, but") {
+				t.Errorf("%d %s", code, body)
+			}
+		})
+	}
+}
+
+func TestSecretsDeployNamesOnlyWhatTheAppCanRead(t *testing.T) {
+	t.Parallel()
+	const mount = `"volumes":[{"name":"shipelle-secrets","storageType":"Secret"}],"containers":[{"volumeMounts":[{"volumeName":"shipelle-secrets","mountPath":"/mnt/secrets"}],`
+	for _, c := range []struct{ app, want string }{
+		{runningApp, `"secrets":["greeting","other"]`},
+		{strings.Replace(runningApp, `"containers":[{`, mount, 1), `"secrets":["1x","greeting","other"]`},
+	} {
+		e, az := newDeployAPI(t, "shipelle")
+		az.ARM[appsPath+"hello"] = c.app
+		e.fv.secrets["hello--1x"] = "no variable"
+		if code, body := e.as(t, "POST", "/v1/apps/hello/secrets/deploy", ""); code != 200 || !strings.Contains(body, c.want) || strings.Contains(body, "no variable") {
+			t.Errorf("%d %s, not %s", code, body, c.want)
+		}
+	}
+}
+
 func (v *fakeVault) ghost(name string) {
 	v.mu.Lock()
 	v.secrets[name] = "gone"

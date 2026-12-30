@@ -207,7 +207,7 @@ func secrets(d deps, args []string, stdout, stderr io.Writer) int {
 		}
 		rs := rollState(app, res, err)
 		if *asJSON {
-			printJSON(stdout, map[string]any{"env": envLabel, "app": app, "restart": rs.state, "revision": rs.revision, "secrets": res.Names})
+			printJSON(stdout, map[string]any{"env": envLabel, "app": app, "restart": rs.state, "revision": rs.revision, "secrets": res.Secrets})
 		} else if rs.note != "" {
 			fmt.Fprintln(stdout, rs.note)
 		}

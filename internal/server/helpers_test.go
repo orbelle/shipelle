@@ -205,6 +205,8 @@ type fakeVault struct {
 	recovering  map[string]int
 	updated     map[string]int64
 	clock       int64
+	clockStops  bool
+	untimed     bool
 	views       []vaultView
 	tokens      []string
 	pageSize    int
@@ -313,8 +315,14 @@ func (v *fakeVault) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		v.secrets[name] = body.Value
-		v.clock++
+		if !v.clockStops {
+			v.clock++
+		}
 		v.updated[name] = v.clock
+		if v.untimed {
+			_, _ = w.Write([]byte("{"))
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": "x", "attributes": map[string]int64{"updated": v.clock}})
 	case r.Method == http.MethodDelete && len(parts) == 2 && parts[0] == "secrets":
 		name := parts[1]
