@@ -53,7 +53,7 @@ func (s *Server) shareTraffic(w http.ResponseWriter, r *http.Request, caller Cal
 	}
 	traffic := []any{map[string]any{"revisionName": earlier, "weight": 100 - share}, map[string]any{"revisionName": revision, "weight": share}}
 	patch := map[string]any{"properties": map[string]any{"configuration": map[string]any{"ingress": map[string]any{"traffic": traffic}}}}
-	o, err := s.ARM.Update(r.Context(), http.MethodPatch, appPath(app), appsAPI, patch, nil, opEvery, opTries)
+	o, err := s.ARM.Update(r.Context(), http.MethodPatch, appPath(app), appsAPI, patch, nil, s.waiting().opEvery, s.waiting().opTries)
 	if err == nil && o.Failed() {
 		err = &opFailure{verb: "share the traffic of", app: app, o: o}
 	}

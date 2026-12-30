@@ -60,6 +60,7 @@ func startCanary(t *testing.T) (e *apiEnv, az *azfake.Server, earlier, made stri
 }
 
 func TestACanaryGetsItsShareThenAllTraffic(t *testing.T) {
+	t.Parallel()
 	e, az, earlier, made := startCanary(t)
 	code, res, raw := callCanary(t, e, helloTOML, made, 10)
 	if code != 200 || res["previous"] != earlier || res["share"] != 10.0 {
@@ -113,6 +114,7 @@ func undoCanary(t *testing.T, e *apiEnv, az *azfake.Server, made, answer string)
 }
 
 func TestAnUnhealthyCanaryGivesTheEarlierReleaseAllTraffic(t *testing.T) {
+	t.Parallel()
 	for _, first := range []bool{true, false} {
 		e, az, earlier, made := startCanary(t)
 		traffic := split(earlier, 40, made, 60)
@@ -134,6 +136,7 @@ func TestAnUnhealthyCanaryGivesTheEarlierReleaseAllTraffic(t *testing.T) {
 }
 
 func TestACanaryThatIsTakenBackLeavesTheShareOfANewerOne(t *testing.T) {
+	t.Parallel()
 	const newer = "hello--newer"
 	for _, c := range []struct {
 		traffic func(earlier string) string
@@ -162,6 +165,7 @@ func TestACanaryThatIsTakenBackLeavesTheShareOfANewerOne(t *testing.T) {
 }
 
 func TestACanaryThatIsRefusedChangesNothing(t *testing.T) {
+	t.Parallel()
 	e, az, earlier, made := startCanary(t)
 	writes := len(az.Writes())
 	newPort := strings.Replace(helloTOML, "port = 8080", "port = 9090", 1)
@@ -192,6 +196,7 @@ func TestACanaryThatIsRefusedChangesNothing(t *testing.T) {
 }
 
 func TestTheFirstReleaseOfAnAppIsNoCanary(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, _ := newReleasesAPI(t, &clock)
 	if code, res, raw := callCanary(t, e, helloTOML, "", 10); code != 200 || res["state"] == "staged" || res["created"] != true {
