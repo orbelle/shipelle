@@ -37,13 +37,12 @@ func runWithPostgres(m *testing.M) int {
 		fmt.Fprintf(os.Stderr, "pgadmin: %v\n", err)
 		return 1
 	}
-	defer pg.Stop()
 	pgAddr = pg.Addr
 	if err := prepare(); err != nil {
 		fmt.Fprintf(os.Stderr, "pgadmin: preparing Postgres: %v\n", err)
-		return 1
+		return pg.Finish(1)
 	}
-	return m.Run()
+	return pg.Finish(m.Run())
 }
 
 func connect(ctx context.Context, user, password, database string, params map[string]string) (*pgx.Conn, error) {
