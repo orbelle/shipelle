@@ -41,8 +41,9 @@ const (
 )
 
 type Scale struct {
-	Min int `json:"min"`
-	Max int `json:"max"`
+	Min         int `json:"min"`
+	Max         int `json:"max"`
+	Concurrency int `json:"concurrency,omitempty"`
 }
 
 type Port struct {

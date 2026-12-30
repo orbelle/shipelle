@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -191,5 +192,51 @@ func TestADeployThatFailedWhileItWaitedForItsTurnMakesNoSandbox(t *testing.T) {
 	eventually(t, "the turn is over", func() bool { return strings.Contains(h.logs.String(), "failed before the sandbox was made") })
 	if h.posts("sandboxes") != 0 || h.f.left() != oldBox {
 		t.Errorf("left %s after %v", h.f.left(), h.f.writes())
+	}
+}
+
+func TestADeployGoesOnOnlyWithARevisionOfItsOwnApp(t *testing.T) {
+	hold := func(t *testing.T, app string) (*heldDeploy, func(string, string) (int, map[string]any, string), string) {
+		h := holding(t, "diskimages", false)
+		h.fv.secrets[app+"--greeting"] = h.fv.secrets["hello--greeting"]
+		deploy := func(name, revision string) (int, map[string]any, string) {
+			config := strings.Replace(sandboxTOML, `name = "hello"`, `name = "`+name+`"`, 1)
+			code, raw := h.call(t, "POST", "/v1/apps/"+name+"/deploy", h.is.sign("k1", claims(nil)), stepBody(config, revision, 600))
+			var res map[string]any
+			_ = json.Unmarshal([]byte(raw), &res)
+			return code, res, raw
+		}
+		code, res, raw := deploy(app, "")
+		rev, _ := res["revision"].(string)
+		if code != 200 || res["state"] != "building" || !strings.HasPrefix(rev, app+"--") {
+			t.Fatalf("%d %s", code, raw)
+		}
+		return h, deploy, rev
+	}
+	for _, app := range []string{"other", "hello-admin"} {
+		t.Run(app, func(t *testing.T) {
+			h, deploy, rev := hold(t, app)
+			h.f.mu.Lock()
+			h.f.calls = nil
+			h.f.mu.Unlock()
+			code, _, refusal := deploy("hello", rev)
+			if code != 400 || strings.Contains(refusal, app) {
+				t.Errorf("%d %s", code, refusal)
+			}
+			if code, _, raw := deploy("hello", app+"--dgone"); code != 400 || raw != refusal {
+				t.Errorf("a revision that does not exist: %d %s, want %s", code, raw, refusal)
+			}
+			h.f.mu.Lock()
+			calls := strings.Join(h.f.calls, ", ")
+			h.f.mu.Unlock()
+			if calls != "GET sandboxes, GET sandboxes" {
+				t.Errorf("more than the check of the path of each request: %s", calls)
+			}
+			h.release()
+			sandboxStep = time.Minute
+			if code, res, raw := deploy(app, rev); code != 200 || res["state"] != "done" || res["revision"] != rev || h.posts("sandboxes") != 1 {
+				t.Errorf("the build of %s: %d %s after %v", app, code, raw, h.f.writes())
+			}
+		})
 	}
 }

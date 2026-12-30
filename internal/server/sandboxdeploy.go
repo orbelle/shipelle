@@ -92,6 +92,10 @@ func (s *Server) sandboxesOf(ctx context.Context, app string) ([]sandboxes.Sandb
 
 func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Caller, req sandboxRequest) {
 	app := req.cfg.Name
+	if req.revision != "" && !strings.HasPrefix(req.revision, app+"--") {
+		fail(w, http.StatusBadRequest, "revision must begin with "+app+"--: a deploy of "+app+" goes on only with a revision of "+app)
+		return
+	}
 	if s.Sandboxes == nil {
 		fail(w, http.StatusConflict, "app "+app+" has type sandbox, but this shipelle server has no sandbox group: the operator sets "+sandboxes.Setting+" (docs/settings.md)")
 		return

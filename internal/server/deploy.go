@@ -58,6 +58,11 @@ type deployedApp struct {
 				CustomDomains []customDomain `json:"customDomains"`
 			} `json:"ingress"`
 		} `json:"configuration"`
+		Template struct {
+			Scale struct {
+				Rules []map[string]any `json:"rules"`
+			} `json:"scale"`
+		} `json:"template"`
 	} `json:"properties"`
 }
 
@@ -132,6 +137,30 @@ func replicas(cfg appconfig.Config) (int, int) {
 		}
 	}
 	return min, max
+}
+
+func scaleFor(cfg appconfig.Config, existing deployedApp) map[string]any {
+	min, max := replicas(cfg)
+	scale := map[string]any{"minReplicas": min, "maxReplicas": max}
+	current := existing.Properties.Template.Scale.Rules
+	rules := []map[string]any{}
+	for _, r := range current {
+		if r["name"] != apps.RequestsRule {
+			rules = append(rules, r)
+		}
+	}
+	changed := len(rules) < len(current)
+	if cfg.Scale != nil && cfg.Scale.Concurrency > 0 {
+		changed = true
+		rules = append(rules, map[string]any{
+			"name": apps.RequestsRule,
+			"http": map[string]any{"metadata": map[string]string{"concurrentRequests": strconv.Itoa(cfg.Scale.Concurrency)}},
+		})
+	}
+	if changed {
+		scale["rules"] = rules
+	}
+	return scale
 }
 
 func containerFor(cfg appconfig.Config, image string) map[string]any {
@@ -322,7 +351,6 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 	}
 	volumes = append(volumes, mounted...)
 	release := cfg.ReleaseCommand()
-	min, max := replicas(cfg)
 	configuration := map[string]any{
 		"activeRevisionsMode": "Single",
 		"ingress": map[string]any{
@@ -350,7 +378,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		"containers":     containers,
 		"initContainers": releaseInits(release, containers),
 		"volumes":        volumes,
-		"scale":          map[string]int{"minReplicas": min, "maxReplicas": max},
+		"scale":          scaleFor(cfg, existing),
 	}
 	tags := map[string]string{"Environment": s.Env, appTag: app, "ManagedBy": DeployedBy, accessTag: access}
 	for _, k := range []string{databaseTag, databaseRoleTag, databaseHostTag, dataSetsTag, dataURLTag, dataAudienceTag} {

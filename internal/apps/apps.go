@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,6 +73,7 @@ type Status struct {
 	LastDeploy  time.Time         `json:"lastDeploy"`
 	Revisions   []Revision        `json:"revisions"`
 	Ports       []Port            `json:"ports,omitempty"`
+	Concurrency int               `json:"concurrency,omitempty"`
 
 	Provisioning Provisioning `json:"provisioning"`
 }
@@ -152,6 +154,16 @@ type containerApp struct {
 			Containers []struct {
 				Image string `json:"image"`
 			} `json:"containers"`
+			Scale struct {
+				Rules []struct {
+					Name string `json:"name"`
+					HTTP struct {
+						Metadata struct {
+							ConcurrentRequests string `json:"concurrentRequests"`
+						} `json:"metadata"`
+					} `json:"http"`
+				} `json:"rules"`
+			} `json:"scale"`
 		} `json:"template"`
 	} `json:"properties"`
 }
@@ -163,6 +175,7 @@ const (
 	ByTerraformTag = "managed by Terraform, tag ManagedBy=terraform"
 	ByAnotherOwner = "not made by shipelle, no tag ManagedBy=shipelle"
 	ManagedBy      = "shipelle"
+	RequestsRule   = "shipelle-requests"
 )
 
 func SelfProtection(name, self string) string {
@@ -227,6 +240,16 @@ func (a containerApp) image() string {
 		return ""
 	}
 	return a.Properties.Template.Containers[0].Image
+}
+
+func (a containerApp) concurrency() int {
+	for _, r := range a.Properties.Template.Scale.Rules {
+		if r.Name == RequestsRule {
+			n, _ := strconv.Atoi(r.HTTP.Metadata.ConcurrentRequests)
+			return n
+		}
+	}
+	return 0
 }
 
 func (a containerApp) ports() []Port {
@@ -438,7 +461,7 @@ func trafficWeights(a containerApp) (map[string]int, bool) {
 
 func statusOf(ctx context.Context, c arm.Client, a containerApp, suffix, self string, now time.Time) (Status, error) {
 	weights, fromIngress := trafficWeights(a)
-	st := Status{Name: a.Name, Image: a.image(), URL: a.url(), URLs: a.urls(suffix), Access: a.access(), Identity: a.Identity.PrincipalID, Identities: a.identities(), Ports: a.ports()}
+	st := Status{Name: a.Name, Image: a.image(), URL: a.url(), URLs: a.urls(suffix), Access: a.access(), Identity: a.Identity.PrincipalID, Identities: a.identities(), Ports: a.ports(), Concurrency: a.concurrency()}
 	st.ProtectedBy = Protection(a.Name, a.Tags, self)
 	st.Protected = st.ProtectedBy != ""
 	st.Tags = AppTags(a.Tags)
