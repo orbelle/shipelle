@@ -794,6 +794,7 @@ type Status struct {
 	LastDeploy  time.Time         `json:"lastDeploy"`
 	Revisions   []Revision        `json:"revisions"`
 	Ports       []Port            `json:"ports,omitempty"`
+	Concurrency int               `json:"concurrency,omitempty"`
 
 	Provisioning Provisioning `json:"provisioning"`
 
