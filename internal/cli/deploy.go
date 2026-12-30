@@ -97,7 +97,7 @@ func rollBack(ctx context.Context, c client.Client, app, label string, res clien
 	return servingRevision{message: "the roll back failed (" + err.Error() + "); shipelle status " + app + " shows which revision serves"}, false
 }
 
-func deploySandbox(ctx context.Context, d deps, c client.Client, app, config, tag, source string, timeout time.Duration) (client.DeployResult, error) {
+func untilBuilt(d deps, timeout time.Duration, step func(revision string, left time.Duration) (client.DeployResult, error)) (client.DeployResult, error) {
 	now := d.now
 	if now == nil {
 		now = time.Now
@@ -105,7 +105,7 @@ func deploySandbox(ctx context.Context, d deps, c client.Client, app, config, ta
 	deadline := now().Add(timeout)
 	image, revision := "", ""
 	for {
-		res, err := c.DeploySandbox(ctx, app, config, tag, source, revision, max(deadline.Sub(now()), time.Second))
+		res, err := step(revision, max(deadline.Sub(now()), time.Second))
 		if err != nil {
 			return res, err
 		}
@@ -202,7 +202,9 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 	}
 	var res client.DeployResult
 	if cfg.IsSandbox() {
-		res, err = deploySandbox(ctx, d, c, app, string(raw), *tag, source, *timeout)
+		res, err = untilBuilt(d, *timeout, func(revision string, left time.Duration) (client.DeployResult, error) {
+			return c.DeploySandbox(ctx, app, string(raw), *tag, source, revision, left)
+		})
 	} else {
 		res, err = c.DeployFrom(ctx, app, string(raw), *tag, source)
 	}

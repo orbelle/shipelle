@@ -104,6 +104,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `POST /v1/apps/{app}/create` | `internal/server/registry.go` | Inside, also for a name that does not exist yet |
 | `POST /v1/apps/{app}/deploy` | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml) |
 | `POST /v1/apps/{app}/rollback` | `internal/server/rollback.go` | Inside. The failed revision must already be one of the app |
+| `POST /v1/apps/{app}/releases/{version}/rollback` | `internal/server/releases.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml), as they are now, for the file that the release kept |
 | `POST /v1/apps/{app}/scale` | `internal/server/operate.go` | Inside |
 | `POST /v1/apps/{app}/restart` | `internal/server/operate.go` | Inside. A deployer may restart the server's own app today; a limited one may not |
 | `POST /v1/apps/{app}/stop` | `internal/server/operate.go` | Inside |

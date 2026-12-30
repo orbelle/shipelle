@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -76,7 +77,14 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 	if err != nil {
 		return out, err
 	}
+	var live deployedApp
+	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &live); err != nil {
+		return out, err
+	}
 	good, ok := lastHealthy(revs, failed)
+	if i := slices.IndexFunc(revs, func(r revisionRow) bool { return r.Name == live.pinned() }); i >= 0 && revs[i].Name != failed {
+		good, ok = revs[i], true
+	}
 	if !ok {
 		return out, errNoHealthyRevision
 	}

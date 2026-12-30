@@ -2,6 +2,8 @@ package client
 
 import (
 	"context"
+	"fmt"
+	"math"
 	"time"
 )
 
@@ -29,4 +31,8 @@ func (c Client) Releases(ctx context.Context, app string) (Releases, error) {
 		return out, err
 	}
 	return out, c.read(ctx, p, &out)
+}
+
+func (c Client) RollbackRelease(ctx context.Context, app string, version int, revision string, left time.Duration) (DeployResult, error) {
+	return c.deploy(ctx, app, fmt.Sprintf("releases/%d/rollback", version), map[string]any{"revision": revision, "timeoutSeconds": int(math.Ceil(left.Seconds()))})
 }

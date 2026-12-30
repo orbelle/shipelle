@@ -31,11 +31,8 @@ var (
 var errNotYet = errors.New("not yet")
 
 type sandboxRequest struct {
-	cfg      appconfig.Config
-	tag      string
-	source   string
-	revision string
-	timeout  time.Duration
+	cfg appconfig.Config
+	deployRequest
 }
 
 func sandboxCoresAndGi(cfg appconfig.Config) (cores, gi float64) {
@@ -203,23 +200,29 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 
 	image := ""
 	if revision == "" {
-		repo := req.cfg.Image
+		repo, tag, digest := req.cfg.Image, req.tag, ""
 		if req.source == "shipelle" {
 			registry, repo = s.Registry.Server, AppsRepoPrefix+app
 		}
-		digest, err := s.Images.Digest(ctx, registry, clientID, repo, req.tag)
+		if req.back != nil {
+			registry, repo, tag = req.back.source()
+			digest = req.back.Digest
+		}
+		if digest == "" {
+			digest, err = s.Images.Digest(ctx, registry, clientID, repo, tag)
+		}
 		if err != nil {
 			status := http.StatusBadGateway
 			if errors.Is(err, errImageAbsent) {
 				status = http.StatusConflict
 			}
-			refused(status, "finding the digest of "+registry+"/"+repo+":"+req.tag, err)
+			refused(status, "finding the digest of "+registry+"/"+repo+":"+tag, err)
 			return
 		}
 		image = registry + "/" + repo + "@" + digest
 		revision = app + "--" + revisionSuffix(time.Now())
 		s.audit("app.deploy.build", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision)
-		s.addRelease(ctx, app, storedRelease{Revision: revision, Image: registry + "/" + repo + ":" + req.tag, Digest: digest, DeployedAt: s.now().UTC().Truncate(time.Second), DeployedBy: caller.Name, State: releasePending})
+		s.addRelease(ctx, app, storedRelease{Revision: revision, Image: registry + "/" + repo + ":" + tag, Digest: digest, DeployedAt: s.now().UTC().Truncate(time.Second), DeployedBy: caller.Name, State: releasePending}, req.config)
 		building = s.postOnce(ctx, imagePost, app, revision, req.timeout, func(ctx context.Context) (string, error) {
 			d, err := s.Sandboxes.BuildImage(ctx, image, identity, s.Sandboxes.Labels(app, revision))
 			return d.ID, shown(ctx, err)

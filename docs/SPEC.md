@@ -109,8 +109,9 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - scale, restart and every other command for something that a sandbox does not have are refused with the reason, and nothing is changed.
 - shipelle certs add gives an app a domain of its own, as fly certs does. The environment makes and renews its certificate, and the domain stays when the app is deployed again. While the DNS records are missing, the command prints them and changes nothing: shipelle makes no DNS record. On a private app, sign-in works at that domain.
 - shipelle certs remove takes the domain off again, with the certificate that shipelle made and the sign-in address, and nothing else. shipelle destroy does the same for the domains of the app.
-- shipelle releases lists the releases of an app, newest first, as fly releases does: the version, the image and its digest, when, who deployed it and the state, and which one serves. A deploy that was rolled back is shown as failed. The server records each deploy as it makes it, for a container app and a sandbox alike, and keeps the newest.
-- An app may have a return to an earlier release and scheduled jobs. These are in fly.io and not yet in Shipelle.
+- shipelle releases lists the releases of an app, newest first, as fly releases does: the version, the image and its digest, when, who deployed it and the state, and which one serves. A deploy that was rolled back is shown as failed. The server records each deploy as it makes it, for a container app and a sandbox alike, with its deploy/app.toml, and keeps the newest.
+- shipelle releases rollback puts an earlier release back by its version, as a new release: the same image and deploy/app.toml, with the present secrets, which the output says. The release that serves is not touched until the other is healthy, and goes on serving when it does not become healthy. A version that is not in the list, or whose configuration the server does not keep, is refused and nothing is changed. Data is not put back.
+- An app may have scheduled jobs. These are in fly.io and not yet in Shipelle.
 
 ## Access
 

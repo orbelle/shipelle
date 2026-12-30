@@ -193,8 +193,16 @@ func containerFor(cfg appconfig.Config, image string) map[string]any {
 	}
 }
 
+type deployRequest struct {
+	config   string
+	tag      string
+	source   string
+	revision string
+	timeout  time.Duration
+	back     *storedRelease
+}
+
 func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
-	app := r.PathValue("app")
 	var body struct {
 		Config string `json:"config"`
 		Tag    string `json:"tag"`
@@ -219,7 +227,12 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 	if body.Source == "shipelle" && s.noRegistry(w) {
 		return
 	}
-	cfg, err := appconfig.Parse(body.Config, s.Env)
+	s.deployConfig(w, r, caller, deployRequest{config: body.Config, tag: body.Tag, source: body.Source, revision: body.Revision, timeout: time.Duration(body.TimeoutSeconds) * time.Second})
+}
+
+func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Caller, dr deployRequest) {
+	app := r.PathValue("app")
+	cfg, err := appconfig.Parse(dr.config, s.Env)
 	if err != nil {
 		fail(w, http.StatusBadRequest, appconfig.File+" is not valid: "+err.Error())
 		return
@@ -237,7 +250,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		return
 	}
 	if cfg.IsSandbox() {
-		s.deploySandbox(w, r, caller, sandboxRequest{cfg: cfg, tag: body.Tag, source: body.Source, revision: body.Revision, timeout: time.Duration(body.TimeoutSeconds) * time.Second})
+		s.deploySandbox(w, r, caller, sandboxRequest{cfg: cfg, deployRequest: dr})
 		return
 	}
 	if s.runsAsSandbox(app) {
@@ -293,6 +306,16 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 	if exists && s.failProtected(w, "app.deploy", app, caller, protectedRefusal("deploy", app, apps.Protection(app, existing.Tags, s.Self))) {
 		return
 	}
+	if !exists && dr.back != nil {
+		s.armFail(w, "app.rollback", app, caller, arm.ErrNotFound)
+		return
+	}
+	staged := dr.back != nil && dr.revision == "" && existing.routed() != ""
+	promoted := dr.back != nil && dr.revision != ""
+	if promoted && existing.Properties.LatestRevisionName != dr.revision {
+		fail(w, http.StatusConflict, "revision "+dr.revision+" is not the newest of "+app+", so it does not take the traffic: a newer change took its place")
+		return
+	}
 	ad, err := s.appDomain(r.Context())
 	if err != nil {
 		s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "step", "app domain", "error", err.Error())
@@ -311,21 +334,31 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		fail(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	configSecrets, scope, err := s.withSignIn(r.Context(), private, set)
+	wasPrivate := exists && existing.private()
+	configSecrets, scope, err := s.withSignIn(r.Context(), private || staged && wasPrivate, set)
 	if err != nil {
 		s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "step", "sign-in secret", "error", err.Error())
 		fail(w, signInStatus(err), "shipelle deploy could not get the shared Entra sign-in secret for private app "+app+": "+err.Error())
 		return
 	}
-	wasPrivate := exists && existing.private()
 	opening := private && !wasPrivate
-	repo := cfg.Image
-	if body.Source == "shipelle" {
+	repo, tag := cfg.Image, dr.tag
+	if dr.source == "shipelle" {
 		registry, repo = s.Registry.Server, AppsRepoPrefix+app
 	}
-	image := registry + "/" + repo + ":" + body.Tag
+	if dr.back != nil {
+		registry, repo, tag = dr.back.source()
+	}
+	taggedImage := registry + "/" + repo + ":" + tag
+	image := taggedImage
+	if dr.back != nil && dr.back.Digest != "" {
+		image += "@" + dr.back.Digest
+	}
 	suffix := revisionSuffix(time.Now())
 	revision := app + "--" + suffix
+	if promoted {
+		revision = dr.revision
+	}
 	containers, volumes := withSecretsMount([]map[string]any{containerFor(cfg, image)}, nil, len(secrets) > 0)
 	if vars := attachedVars(existing.Tags, app); vars != nil {
 		withDatabaseEnv(containers[0], vars)
@@ -394,6 +427,22 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 	}
 	props := map[string]any{"configuration": configuration, "template": template}
 	req := map[string]any{"tags": tags, "properties": props}
+	switch {
+	case staged:
+		props["configuration"] = map[string]any{
+			"activeRevisionsMode": "Multiple",
+			"ingress":             map[string]any{"traffic": []any{map[string]any{"revisionName": existing.routed(), "weight": 100}}},
+			"registries":          configuration["registries"],
+			"secrets":             configSecrets,
+		}
+		delete(req, "tags")
+	case promoted:
+		delete(props, "template")
+		if err := s.waitProvisioned(r.Context(), app); err != nil {
+			s.armFail(w, "app.deploy", app, caller, err)
+			return
+		}
+	}
 	method := http.MethodPatch
 	if !exists || !existing.hasIdentity(identity) || !existing.hasIdentities(named) || !existing.systemAssigned() {
 		req["identity"] = identityBlock(identity, named, existing.Identity.UserAssignedIdentities)
@@ -414,13 +463,18 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		}
 		fail(w, http.StatusBadGateway, msg)
 	}
-	if private && !opening {
+	if private && !opening && !staged {
 		if err := s.enableSignIn(r.Context(), app, envID, ad, addedHosts(existing.customDomains())); err != nil {
 			signInFail(err)
 			return
 		}
 	}
-	made := storedRelease{Revision: revision, Image: image, Digest: s.releaseDigest(r.Context(), app, registry, repo, body.Tag), DeployedAt: s.now().UTC().Truncate(time.Second), DeployedBy: caller.Name, State: releasePending}
+	made := storedRelease{Revision: revision, Image: taggedImage, DeployedAt: s.now().UTC().Truncate(time.Second), DeployedBy: caller.Name, State: releasePending}
+	if dr.back != nil {
+		made.Digest = dr.back.Digest
+	} else {
+		made.Digest = s.releaseDigest(r.Context(), app, registry, repo, tag)
+	}
 	var written deployedApp
 	outcome, err := s.ARM.Update(r.Context(), method, appPath(app), appsAPI, req, &written, opEvery, opTries)
 	if err != nil && busy(err) {
@@ -435,7 +489,9 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 	if outcome.Failed() {
 		made.State = releaseFailed
 	}
-	s.addRelease(r.Context(), app, made)
+	if !promoted {
+		s.addRelease(r.Context(), app, made, dr.config)
+	}
 	if outcome.Failed() {
 		failed := &opFailure{verb: "deploy", app: app, o: outcome}
 		s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "image", image, "code", outcome.Code, "error", failed.Error())
@@ -447,6 +503,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		status = http.StatusAccepted
 	}
 	switch {
+	case staged:
 	case opening:
 		if err := s.waitProvisioned(r.Context(), app); err != nil {
 			signInFail(err)
@@ -485,5 +542,9 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 	if ad.on() && access != appconfig.Internal {
 		url = "https://" + ad.host(app)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "image": image, "revision": revision, "previous": previous, "created": !exists, "secrets": names, "access": access, "principalId": principal, "identities": identities, "state": state(status), "url": url})
+	answered := state(status)
+	if staged {
+		answered = releaseStaged
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "image": image, "revision": revision, "previous": previous, "created": !exists, "secrets": names, "access": access, "principalId": principal, "identities": identities, "state": answered, "url": url})
 }
