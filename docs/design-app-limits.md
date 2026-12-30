@@ -58,7 +58,7 @@ An admin cannot be limited, because each thing that only an admin may do is abou
 ### An install without limits changes nothing
 
 - An entry without a colon is read exactly as today, and so is an unset `SHIPELLE_SERVER_DEPLOYERS`.
-- No answer, page, registry token, scope map or container app changes for a server whose list has no limited entry. Each change below that touches apps of other people is marked "while an entry is limited".
+- No answer, page, registry token, scope map or container app changes for a server whose list has no limited entry and that does not set the new `SHIPELLE_SERVER_SHARED_IMAGES`. Each change below that touches apps of other people is marked "while an entry is limited".
 - One fault is corrected for everyone: a sandbox deploy that names the revision of another app is refused. No correct call does that. See [Ways out](#ways-from-an-app-inside-to-one-outside).
 
 ### Going back a version
@@ -69,7 +69,7 @@ A version from before the limit does not start with a limited entry, so it never
 
 1. **One place.** `allow` in `internal/server/people.go` answers today whether a level is enough. It gets the app as well, and the caller carries their limit from then on. The dashboard's actions and the app tokens ask the same function.
 2. **Each route says what it is about.** With its registration in `internal/server/server.go`, a route names one of: nothing of an app, the app in the path, the app in the body or the query, or the whole environment. A limited entry is refused at a route that says nothing, and a test fails for such a route.
-3. **Refused before anything is read.** The check comes after the sign-in and before any call to Azure or the vault. An app that exists and one that does not get the same answer. For an app in the body it comes as soon as the body is read.
+3. **Refused before anything is read.** The check comes after the sign-in and before any call to Azure or the vault. An app that exists and one that does not get the same answer. For an app in the body it comes as soon as the body is read. Whose a bucket is, or which apps a database has, is known only from Azure, so there that is read first. What is outside and what does not exist then get the same 403, which names the bucket or the database and not the app that has it.
 4. **The refusal** is 403 and names the limit, for example: `bob@example.com is limited to the apps orders-api, web in env dev by SHIPELLE_SERVER_DEPLOYERS, and this is about payments`. For something of the whole environment it ends `and this is about the whole environment`. It is logged as `denied`, as today.
 5. **A limit counts when the server starts**, as the list does today. An open `exec` or `db connect` goes on until Azure stops the old revision of the server.
 
@@ -107,10 +107,10 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `POST /v1/apps/{app}/restart` | `internal/server/operate.go` | Inside. A deployer may restart the server's own app today; a limited one may not |
 | `POST /v1/apps/{app}/stop` | `internal/server/operate.go` | Inside |
 | `POST /v1/apps/{app}/start` | `internal/server/operate.go` | Inside |
-| `DELETE /v1/apps/{app}` | `internal/server/operate.go` | Inside. It removes only what carries the app's name: secrets, repository, tokens, scope map, volumes and sandboxes |
+| `DELETE /v1/apps/{app}` | `internal/server/operate.go` | Inside. It removes only what carries the app's name: secrets, tokens, scope map, volumes, sandboxes and the repository. The repository [stays when others need it](#destroying-an-app-whose-images-others-use) |
 | `GET /v1/apps/{app}/exec` | `internal/server/exec.go` | Inside, once the app is [kept from the pull identity](#ways-from-an-app-inside-to-one-outside) |
 | `POST /v1/apps/{app}/exec` | `internal/server/sandboxoperate.go` | Inside |
-| `POST /v1/apps/{app}/images/prune` | `internal/server/images.go` | Inside. It reads and removes only in `apps/<app>` |
+| `POST /v1/apps/{app}/images/prune` | `internal/server/images.go` | Inside. It reads and removes only in `apps/<app>`, and keeps each image that any app runs, as today. Refused when `apps/<app>` is a [shared image](#shared-images) |
 
 ### Secrets
 
@@ -151,8 +151,8 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `POST /v1/apps/{app}/volumes` | `internal/server/volumes.go` | Inside |
 | `DELETE /v1/apps/{app}/volumes/{volume}` | `internal/server/volumes.go` | Inside |
 | `GET /v1/storage` | `internal/server/storage.go` | See the buckets of the apps inside. The others are left out |
-| `POST /v1/storage/{bucket}` | `internal/server/storage.go` | Inside, by the app in the body. A bucket of another app is refused already |
-| `DELETE /v1/storage/{bucket}` | `internal/server/storage.go` | Inside, by the app that the bucket's metadata names. A bucket that names none is outside |
+| `POST /v1/storage/{bucket}` | `internal/server/storage.go` | Inside, by the app in the body. A bucket of another app is refused already, but the message names that app (`makeBucket`). For a limited caller it says only that the bucket belongs to another app |
+| `DELETE /v1/storage/{bucket}` | `internal/server/storage.go` | Inside, by the app that the bucket's metadata names. A bucket that names none is outside. The 403 does not say whose the bucket is |
 
 ### Databases
 
@@ -229,7 +229,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 | `GET /{$}` | `internal/front/front.go`, `internal/front/sandboxes.go` | See the list, with the rows outside [reduced](#what-the-list-shows) and without a link |
 | `GET /apps/{app}` | `internal/front/front.go`, `internal/front/sandboxes.go` | Inside. It shows the status, the names of the secrets and their access |
 | `GET /apps/{app}/logs` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside |
-| `POST /apps/{app}/{action}` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside. The actions are scale, restart, stop, start and destroy |
+| `POST /apps/{app}/{action}` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside. The actions are scale, restart, stop, start and destroy. Destroy keeps a repository that others need, as the route does |
 | `POST /apps/{app}/secrets-access` | `internal/front/settings.go`, `internal/server/dashsettings.go` | Inside |
 | `GET /settings` | `internal/front/settings.go`, `internal/server/dashsettings.go` | See it, with the names of the global secrets read-only |
 | `POST /settings/user` | `internal/front/settings.go`, `internal/server/dashsettings.go` | Change their own setting for agents, as a deployer |
@@ -254,8 +254,8 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 | `shipelle auth docker` with an app token | `internal/server/registry.go` | Reads and writes `apps/<app>`, for an hour | The same, and reads the shared images |
 | `shipelle deploy` with the image in the file | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Runs an image of any repository | Only `apps/<app>` and the shared images |
 | `shipelle deploy --image` | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Runs an image of `apps/<app>` | The same |
-| `shipelle images prune` | `internal/server/images.go` | The server removes images of one app with a token of its own, which it never gives out | Inside |
-| `shipelle destroy` | `internal/server/registry.go` | The server removes the app's repository in the same way | Inside |
+| `shipelle images prune` | `internal/server/images.go` | The server removes images of one app with a token of its own, which it never gives out | Inside, and not in a shared image |
+| `shipelle destroy` | `internal/server/registry.go` | The server removes the app's whole repository in the same way, and does not look who else runs its images | Inside. The repository [stays when others need it](#destroying-an-app-whose-images-others-use) |
 | `shipelle release` | `internal/server/release.go`, `internal/server/image.go` | Finds the digest of a version of the server | Refused |
 | Code in a running app, with the pull identity | `internal/server/deploy.go` | Can read every image: see [Ways out](#ways-from-an-app-inside-to-one-outside) | Closed before a limited entry may push, deploy or exec |
 
@@ -307,7 +307,8 @@ Whoever may deploy or exec runs code as the app. So the question is not only wha
 | Other identities of the sandbox group | They are available in every sandbox of the group | **Stays open** in shipelle. The operator keeps only the pull identity on the first group |
 | Another app's image, by deploying it | See [the rules for the file](#the-rules-for-deployapptoml) | **Closed** |
 | An image inside that an app outside runs | A container app is deployed by tag. Whoever may push can move the tag, and the app outside runs the new image at its next start | **Closed for new deploys** while an entry is limited: the server writes the digest, as it does for a sandbox. An app that was deployed before **stays open** until it is deployed again. A later deploy from that repository is the choice of whoever deploys |
-| A shared image | Everyone may write `apps/*` | **Closed.** A limited entry only reads it |
+| The repository of an app inside, by destroying the app | `shipelle destroy` removes all of `apps/<app>` (`removeRepository` in `internal/server/registry.go`). An app outside that runs an image of it, by tag or by digest, cannot start again | **Closed.** For a limited caller the repository [stays when others need it](#destroying-an-app-whose-images-others-use) |
+| A shared image | Everyone may write `apps/*` | **Closed.** A limited entry only reads it, and removes nothing from it. When the operator shares the repository of an app inside, whoever may push that app writes it for everyone: that is the operator's choice |
 | The build of another app's sandbox | A deploy may name a revision that is under way, and the server does not check whose it is (`deploySandbox` in `internal/server/sandboxdeploy.go`, `openPosts` in `internal/server/sandboxposts.go`). With the revision of another app it would run that app's image, or remove it | **Closed** for everyone, as the first story: the revision must begin with the app's name and `--` |
 | The environment's network | Every container app reaches every other by its name, internal apps and extra ports included, with no sign-in | **Stays open.** Only another environment closes it. An app that must not trust the others checks its callers itself |
 | The network of a sandbox | Set on the sandbox group, not by shipelle | **Stays open.** The operator decides it for the group |
@@ -318,13 +319,24 @@ Whoever may deploy or exec runs code as the app. So the question is not only wha
 
 What an app was given before the limit stays: a database, an attached service or an identity. Before limiting someone, the operator looks at what the apps inside already have.
 
+### Destroying an app whose images others use
+
+A destroy by a limited caller, by command or in the dashboard, treats `apps/<app>` so:
+
+1. **Before anything is removed**, the server reads which images are in use, with `imagesInUse` in `internal/server/images.go`, as `shipelle images prune` does. That covers container apps with their active and last healthy revisions, jobs and sandboxes. When it cannot be read, the destroy is refused and nothing is removed.
+2. **The repository stays as a whole** when anything but the app itself uses an image of it, by tag or by digest, or when it is a [shared image](#shared-images). `imagesInUse` does not say today which app uses an image. It will, so that the app's own use does not count.
+3. **All else of the app is removed.** The answer says that the repository was kept, and whether because it is shared or because something else runs an image of it. It does not name what runs it.
+4. **Someone without a limit removes the repository** by running `shipelle destroy` for the name again. For them destroy stays as it is today.
+
+A deploy of an app outside that starts between the reading and the removal is not seen. That moment **stays open**; the image must then be pushed again.
+
 ## The registry sign-in
 
 ### What changes
 
 Today everybody gets a token on the scope map `shipelle-apps-push`, which reads and writes `apps/*`. An app token gets one on `shipelle-app-<app>-push`, for one repository. `ensureScopeMap` leaves a scope map alone when one of that name exists.
 
-A limited entry gets a token on a scope map of its own rights:
+A limited person or agent gets a token on a scope map of its own rights:
 
 | Repository | Actions |
 |---|---|
@@ -333,18 +345,20 @@ A limited entry gets a token on a scope map of its own rights:
 
 - **Every app in one sign-in.** Docker keeps one sign-in for a registry, so one token has to serve all the apps inside. `--app` narrows it to one app, and an app outside is refused with 403.
 - **An app that still has the pull identity in its code's reach is left out**, because a new image under its tag would run with it. The answer names the app and says that someone without a limit deploys it first or, when shipelle did not make it, that it stays out.
-- **The name** is `shipelle-limit-` and 32 hexadecimal digits of the SHA-256 of the sorted rights. That is 47 of the 50 characters that Azure allows. A changed limit gives another name, so an old scope map never serves a new limit. Two people with the same limit share one.
-- **An existing scope map is compared** with the rights, and written again when they differ.
+- **The name** of the scope map is `shipelle-limit-` and 32 hexadecimal digits of the SHA-256 of the sorted rights. That is 47 of the 50 characters that Azure allows. A changed limit gives another name, so an old scope map never serves a new limit. Two people with the same limit share one.
+- **An existing scope map is compared** with the rights, and written again when they differ. This holds for the scope map of a limit and for that of an app token.
 - **Removal.** When it issues a token, the server also removes scope maps named `shipelle-limit-` that no token uses and that no entry needs any more.
 - **The answer** keeps `repositories` as one text, with the names joined by a comma and a space, so the CLI of today can read it. A new field lists what may only be read.
 
 ### Shared images
 
-A new optional setting, `SHIPELLE_SERVER_SHARED_IMAGES`, names repositories that everyone may read, such as `apps/base,tools/build`. They are whole names without patterns, at most 100, and an entry that cannot be read stops the start of the server.
+A new optional setting, `SHIPELLE_SERVER_SHARED_IMAGES`, names repositories that a limited entry and an app token may read besides their own, such as `apps/base,tools/build`. They are whole names without patterns, at most 100, and an entry that cannot be read stops the start of the server.
 
 - A limited entry can pull them, build on them and deploy them, and cannot push them. When a shared image is also the repository of an app inside, the right to write it comes from the app.
-- An app token can read them too, so that a pipeline can build on them. It then uses a scope map named as above. While the setting is unset, app tokens keep the scope map of today.
-- Someone without a limit pushes to a shared image under `apps/`. The operator fills any other repository, as they do for `shipelle`.
+- An app token can read them too, so that a pipeline can build on them. It keeps the scope map of its app, `shipelle-app-<app>-push`, which gets the reading of the shared images added. App tokens never use a `shipelle-limit-` scope map. While the setting is unset, the scope map is that of today.
+- So destroying an app still ends the registry sign-ins of its app tokens at once: `dropAppScopeMap` in `internal/server/registry.go` removes the tokens on that one scope map and then the scope map, and touches no sign-in of anyone else.
+- Nobody who is limited removes a shared image: `shipelle images prune` is refused there, and `shipelle destroy` [keeps it](#destroying-an-app-whose-images-others-use).
+- Someone without a limit reads and writes `apps/*` as today, and pushes to a shared image under `apps/`. The operator fills any other repository, as they do for `shipelle`.
 
 ### Rights in Azure
 
@@ -354,7 +368,9 @@ The number of tokens and scope maps depends on the tier of the registry: 100 of 
 
 ### What stays open for an hour
 
-A registry token lasts an hour, and Azure checks it, not the server. One that was issued before the limit still writes to `apps/*` until it ends. An operator who cannot wait deletes the registry's tokens that begin with `shipellepush-`; everyone then runs `shipelle auth docker` again.
+A registry token lasts an hour, and Azure checks it, not the server. One that was issued before the limit still writes to `apps/*` until it ends, and one from before a limit was narrowed still writes to the apps of the old limit. An operator who cannot wait deletes the registry's tokens that begin with `shipellepush-`; everyone then runs `shipelle auth docker` again.
+
+Destroying an app ends the sign-ins of its app tokens, but not those of people and agents, limited or not. This is so today. Such a sign-in can write to `apps/<app>` again until its hour is over. For a limited person that repository is inside the limit, so it opens nothing outside.
 
 ## Not verified
 
@@ -364,7 +380,7 @@ Nothing here was tried against Azure. These points come from Azure's documents, 
 |---|---|---|
 | That `identitySettings` with `None` really keeps the pull identity from code in a container app, while Azure still pulls with it | It closes the reading of every image | Story 5, in a real environment |
 | Whether setting it on a running app starts a new revision, and whether a later change with the older API version drops it | Existing apps have to get it without an outage, and keep it | Story 5 |
-| That a scope map with several repositories and different actions works for `docker push` and `docker pull`, and how soon a new one counts | The sign-in depends on it | Story 6 |
+| That a scope map with several repositories and different actions works for `docker push` and `docker pull`, and how soon a new or changed one counts | The sign-in depends on it | Story 6 |
 | Whether a push that Docker tries to speed up by mounting a layer from another repository falls back to an upload | A push by a limited person could fail | Story 6 |
 | Whether code in one private app can use a sign-in, or a token for the shared Entra application, at another private app | It may be one more way out | Story 10 |
 | Whether every published service refuses an app that is not attached | It is up to each service | The operator, for their services |
@@ -394,9 +410,9 @@ Each can be released alone. A limited entry starts with almost nothing, and each
 1. **A sandbox deploy continues only a revision of its own app.** The server refuses a revision that does not begin with the app's name and `--`, before it looks for the build. It corrects a fault for everyone and needs no limit.
 2. **An entry can name apps, and is refused nearly everything.** The setting, its errors, the refusal, and what each route is about. A limited entry can use the routes about the caller and the server, read the reduced list, and read the status and logs of the apps inside. All else is refused, and so are the dashboard and the app tokens of a limited maker. A test fails for a route that does not say what it is about.
 3. **The dashboard follows the limit.** The backend learns who asks for the list and for an app. Every action and page has the limit.
-4. **A limited deployer runs the apps inside, without new code.** Create, scale, restart, stop, start, destroy, secrets and their access, removing images, volumes and buckets.
+4. **A limited deployer runs the apps inside, without new code.** Create, scale, restart, stop, start, destroy, secrets and their access, removing images, volumes and buckets. Destroy keeps a repository whose images something else runs, from this story on.
 5. **Apps are kept from the pull identity, and run by digest.** Both only while an entry is limited. The server sets the first also on the apps inside a limit that already run, if shipelle made them. A deploy sets it as well. While an app that runs does not have it, stories 6 and 7 let a limited entry neither push to it nor exec into it. This story comes before them because whoever can replace an image can run code.
-6. **The registry sign-in follows the limit.** The scope maps, `SHIPELLE_SERVER_SHARED_IMAGES` and `shipelle auth docker`.
+6. **The registry sign-in follows the limit.** The scope maps, `SHIPELLE_SERVER_SHARED_IMAGES` and `shipelle auth docker`. App tokens read the shared images on the scope map of their app. With the setting, destroy and `shipelle images prune` by a limited entry leave a shared image alone.
 7. **A limited deployer deploys, rolls back and runs commands.** The rules for `deploy/app.toml`, for container apps and for sandboxes, and `shipelle exec`.
 8. **App tokens carry the limit of their maker.** Making, listing and revoking them, and the check on every call.
 9. **Databases, services and proxy follow the limit.** What is attached is used, what is not is refused, and the server follows no redirect for a limited caller.

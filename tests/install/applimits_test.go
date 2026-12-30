@@ -101,12 +101,14 @@ func TestTheLimitsDesignCoversWhatBelongsToNoApp(t *testing.T) {
 func TestTheLimitsDesignSaysForEachWayOutWhetherItIsClosed(t *testing.T) {
 	section := limitsSection(t, "Ways from an app inside to one outside")
 	needLines(t, section, map[string][]string{
-		"| Attaching a service":         {"**Closed.**"},
-		"| Volume |":                    {"**Closed**"},
-		"| Database, by attaching |":    {"**Closed.**"},
-		"| An identity of the operator": {"**Closed**"},
-		"| Another app's image":         {"**Closed**"},
-		"| The environment's network |": {"**Stays open.**"},
+		"| Attaching a service":                            {"**Closed.**"},
+		"| Volume |":                                       {"**Closed**"},
+		"| Database, by attaching |":                       {"**Closed.**"},
+		"| An identity of the operator":                    {"**Closed**"},
+		"| Another app's image":                            {"**Closed**"},
+		"| The environment's network |":                    {"**Stays open.**"},
+		"| The repository of an app inside, by destroying": {"by tag or by digest", "**Closed.**"},
+		"2. **The repository stays":                        {"by tag or by digest", "shared image"},
 	})
 	for _, line := range strings.Split(section, "\n") {
 		if !strings.HasPrefix(line, "| ") || strings.HasPrefix(line, "| Way |") {
@@ -124,6 +126,8 @@ func TestTheLimitsDesignSaysHowTheRegistryIsLimited(t *testing.T) {
 		"| `apps/<app>`, for each app inside |": {"`content/write`"},
 		"| Each shared image |":                 {"`content/read`"},
 		"**None beyond those of today.**":       {"Registry token issuer"},
+		"- An app token can read them":          {"`shipelle-app-<app>-push`", "never use a `shipelle-limit-` scope map"},
+		"- So destroying an app still ends":     {"`dropAppScopeMap`", "no sign-in of anyone else"},
 	})
 	for _, line := range strings.Split(section, "\n") {
 		if strings.HasPrefix(line, "| Each shared image |") && strings.Contains(line, "content/write") {
