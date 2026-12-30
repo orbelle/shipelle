@@ -260,11 +260,11 @@ func TestTheOtherSignInsWorkBesideAgents(t *testing.T) {
 func TestParseAgents(t *testing.T) {
 	t.Parallel()
 	got := people(t, "Agent:Deploy-Bot=deployer, agent:"+strings.Repeat("a", 56)+"=reader, dev@example.com=admin")
-	if len(got) != 3 || got["agent:deploy-bot"] != Deployer {
+	if len(got) != 3 || got["agent:deploy-bot"].Level != Deployer {
 		t.Fatalf("people: %v", got)
 	}
 	for _, raw := range []string{"agent:=reader", "agent:bot", "agent:bot=owner", "agent:my_bot=reader", "agent:-bot=reader", "agent:a--b=reader", "agent:bot@example.com=reader", "agent:" + strings.Repeat("a", 57) + "=reader", "agent:bot=reader,agent:BOT=admin", "deploy-bot=deployer"} {
-		if p, err := ParsePeople(raw); err == nil || !strings.Contains(err.Error(), PeopleSetting) {
+		if p, err := ParsePeople(raw, "shipelle"); err == nil || !strings.Contains(err.Error(), PeopleSetting) {
 			t.Errorf("%q: %v %v", raw, p, err)
 		}
 	}

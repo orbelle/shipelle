@@ -14,9 +14,9 @@ import (
 
 const peopleList = "Read@example.com=reader, dev@example.com=deployer, boss@example.com=Admin"
 
-func people(t *testing.T, raw string) map[string]Level {
+func people(t *testing.T, raw string) map[string]Person {
 	t.Helper()
-	p, err := ParsePeople(raw)
+	p, err := ParsePeople(raw, "shipelle")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,14 +202,14 @@ func TestDashboardFollowsTheLevels(t *testing.T) {
 func TestParsePeople(t *testing.T) {
 	t.Parallel()
 	got := people(t, peopleList+",")
-	if len(got) != 3 || got["read@example.com"] != Reader || got["dev@example.com"] != Deployer || got["boss@example.com"] != Admin {
+	if len(got) != 3 || got["read@example.com"].Level != Reader || got["dev@example.com"].Level != Deployer || got["boss@example.com"].Level != Admin {
 		t.Fatalf("people: %v", got)
 	}
-	if p, err := ParsePeople(""); p != nil || err != nil {
+	if p, err := ParsePeople("", "shipelle"); p != nil || err != nil {
 		t.Fatalf("unset: %v %v", p, err)
 	}
 	for _, raw := range []string{" ", ",", "dev@example.com", "dev@example.com=", "dev@example.com=owner", "dev=reader", "@example.com=reader", "dev@=reader", "a@example.com b@example.com=admin", "a@example.com=reader,A@example.com=admin"} {
-		if p, err := ParsePeople(raw); err == nil || !strings.Contains(err.Error(), PeopleSetting) {
+		if p, err := ParsePeople(raw, "shipelle"); err == nil || !strings.Contains(err.Error(), PeopleSetting) {
 			t.Errorf("%q: %v %v", raw, p, err)
 		}
 	}

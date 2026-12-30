@@ -263,7 +263,7 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_SERVER_CLERK_ISSUER` | Clerk's issuer address | Sign-in |
 | `SHIPELLE_SERVER_CLERK_CLI_CLIENT_ID` | The CLI application's client id | Sign-in |
 | `SHIPELLE_SERVER_CLERK_DASHBOARD_CLIENT_ID` | The dashboard application's client id | Dashboard |
-| `SHIPELLE_SERVER_DEPLOYERS` | Comma-separated `<address>=<level>`, and `agent:<name>=<level>` for an agent | Who may use the environment. See [People](#people) |
+| `SHIPELLE_SERVER_DEPLOYERS` | Comma-separated `<address>=<level>`, and `agent:<name>=<level>` for an agent. `:<app>+<app>` after the level limits it to these apps | Who may use the environment. See [People](#people) |
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated addresses | The admins, when `SHIPELLE_SERVER_DEPLOYERS` is unset: who may change settings for everyone, and read and change the server's own secrets. One of the two is needed for [First sign-in](#9-first-sign-in) |
 | `SHIPELLE_SERVER_STORAGE_ACCOUNT` | Storage account name | Buckets and volumes |
 | `SHIPELLE_SERVER_REDIS_URL` | `rediss://<host>:6380`, without a password | `shipelle redis`. See [Redis](#redis) |
@@ -289,6 +289,8 @@ Set `SHIPELLE_SERVER_DEPLOYERS` to name the people of the environment with a lev
 Each level includes the one before it. Everyone who is not on the list is refused, and `SHIPELLE_SERVER_ADMINS` is not used, so give at least one person the level `admin`. The app tokens a person made stop working when they leave the list or become a reader. The list is only in the container app's environment: change it there, and Azure starts a new revision that reads it.
 
 An agent that creates, deploys or removes apps by itself gets an entry of its own, such as `agent:deploy-bot=deployer`, and a credential that an admin stores: see [Agents that sign in](settings.md#agents-that-sign-in).
+
+App names after the level limit an entry to these apps, such as `bob@example.com=deployer:web+orders-api` or `agent:deploy-bot=deployer:web`. So far a limited entry may run `shipelle env`, `shipelle check login` and `shipelle settings`, see the list of apps, and read the status and logs of its own apps. It is refused everything else, the dashboard and the app tokens that it made included. Limits are not finished. Do not use them to separate teams. The server does not start with a limit that it cannot read, or with one on an admin. See [Limiting an entry to named apps](settings.md#limiting-an-entry-to-named-apps).
 
 Never put a secret in an environment variable. The server exits with code 2 and names every required variable that is missing.
 
@@ -385,6 +387,7 @@ To go back, release the tag of the version before, or, when your code updates th
 | `shipelle certs add` says Azure made no certificate | The app was stopped, or a CAA record of the domain does not allow `digicert.com`. Correct it and run the command again |
 | `shipelle deploy` says that the app is deployed but its schedules are not in line, with no access to `jobs` | The server's identity lacks the role Scheduled jobs on the resource group. Assign it and deploy again. See [Rights](#3-the-servers-rights) |
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
+| A person or an agent is refused with 403 that says they are limited to apps | Their entry in `SHIPELLE_SERVER_DEPLOYERS` names apps after the level. See [People](#people) |
 | A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |
 | `shipelle apps` says a sandbox group could not be read | The server's identity lacks the role Sandbox reader on that group, or `SHIPELLE_SERVER_SANDBOX_GROUPS` gives the wrong region or name. See [Rights](#3-the-servers-rights) |
 | The deploy of a sandbox says there is no access to `diskimages` or `sandboxes` | The server's identity lacks the role Sandbox deployer on the first sandbox group. See [Rights](#3-the-servers-rights) |

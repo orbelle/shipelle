@@ -30,6 +30,7 @@ type Caller struct {
 	TokenID    string
 	TokenScope string
 	Agent      string
+	Apps       []string
 }
 
 type AuthError struct {
