@@ -257,7 +257,7 @@ Each level includes the one before it. Everyone who is not on the list is refuse
 
 An agent that creates, deploys or removes apps by itself gets an entry of its own, such as `agent:deploy-bot=deployer`, and a credential that an admin stores: see [Agents that sign in](settings.md#agents-that-sign-in).
 
-App names after the level limit an entry to these apps, such as `bob@example.com=deployer:web+orders-api` or `agent:deploy-bot=deployer:web`. So far a limited entry may only run `shipelle env`, see the list of apps and read the status and logs of its own apps; it is refused everything else, the dashboard included. Limits are not finished. Do not use them to separate teams. The server does not start with a limit that it cannot read, or with one on an admin. See [Limiting an entry to named apps](settings.md#limiting-an-entry-to-named-apps).
+App names after the level limit an entry to these apps, such as `bob@example.com=deployer:web+orders-api` or `agent:deploy-bot=deployer:web`. So far a limited entry may run `shipelle env`, `shipelle check login` and `shipelle settings`, see the list of apps, and read the status and logs of its own apps. It is refused everything else, the dashboard and the app tokens that it made included. Limits are not finished. Do not use them to separate teams. The server does not start with a limit that it cannot read, or with one on an admin. See [Limiting an entry to named apps](settings.md#limiting-an-entry-to-named-apps).
 
 Never put a secret in an environment variable. The server exits with code 2 and names every required variable that is missing.
 

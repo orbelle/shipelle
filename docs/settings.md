@@ -142,7 +142,7 @@ App names after the level, behind a colon and joined with `+`, limit a person or
 
 | A limited entry, whatever its level | |
 |---|---|
-| May use | `shipelle env`, which also shows the limit, `shipelle check login`, and the reading of the agent settings with `GET /v1/settings` |
+| May use | `shipelle env`, which also shows the limit, `shipelle check login`, `shipelle settings`, and `GET /v1/me`, which also shows the limit |
 | Sees in `shipelle apps` | Every app and sandbox. Of those outside the limit only the name, the type, the size, the state and the tags. A sandbox that shipelle did not deploy has its id, group and region in place of a name |
 | Reads | The status and logs of the apps inside the limit |
 | Is refused | Everything else, also for the apps inside: every change, secrets, databases, buckets, services, the registry sign-in and the dashboard. The app tokens that it made are refused too |

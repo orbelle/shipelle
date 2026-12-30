@@ -366,17 +366,28 @@ func TestWithoutALimitNothingChanges(t *testing.T) {
 func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 	for name, wants := range map[string][]string{
 		"../../docs/SPEC.md":     {"to named apps"},
-		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100"},
+		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`"},
 		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`"},
-		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`", "`shipelle env`"},
+		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`"},
 	} {
 		b, err := os.ReadFile(name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range append(wants, notFinished, "status and logs") {
+		start := "So far a limited "
+		if strings.HasSuffix(name, "settings.md") {
+			start = "### Limiting an entry to named apps\n\n**Limits are not finished."
+		}
+		for _, want := range append(wants, notFinished) {
 			if !strings.Contains(string(b), want) {
 				t.Errorf("%s lacks %q", name, want)
+			}
+		}
+		_, allowed, _ := strings.Cut(string(b), start)
+		allowed, _, _ = strings.Cut(allowed, "Limits are not finished")
+		for _, want := range []string{"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "status and logs", "dashboard", "tokens"} {
+			if !strings.Contains(strings.ToLower(allowed), want) {
+				t.Errorf("%s does not say %q of what a limited entry may do", name, want)
 			}
 		}
 	}
