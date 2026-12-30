@@ -276,6 +276,17 @@ shipelle db users remove notes dev@example.com
 - `shipelle db users set-role <db> <person|app> <role>` changes the role; `shipelle db users remove <db> <person|app>` takes it away.
 - `shipelle db users list <db>` shows each member, their role, whether it is a person or an app, and which app `shipelle db attach` attached. An attached app's role changes with `shipelle db attach <db> -a <app> --role <role>` and goes with `shipelle db detach`, which also handle its variables.
 
+### The times a database can be restored to, as fly mpg backup list
+
+```sh
+shipelle db backup list notes
+```
+
+- `shipelle db backup list <db>` shows the earliest and the latest time that `<db>` can be restored to, and the backups that Azure has completed between them, the newest first. Any time from the earliest to the latest can be chosen, not only that of a backup. Times are in UTC. `--json` gives them as `earliest`, `latest` and `backups`; without a time to restore to, `earliest` and `latest` are left out.
+- The latest time is five minutes ago, because Azure can take that long to save a change.
+- The command only reads. It restores nothing and creates no server.
+- shipelle has no command that restores. Azure restores the whole Postgres server, with every database on it, as a new server that costs money until it is removed. To put a mistake right, give the operator the database, the server and the time to go back to; they restore it in Azure.
+
 ### Connect to a database, as fly mpg connect
 
 A person with a role on a database opens psql on it as themselves. The server stays private: the shipelle server reaches it in the environment's network and relays the session.

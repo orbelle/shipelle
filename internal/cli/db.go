@@ -15,7 +15,7 @@ import (
 	"github.com/orbelle/shipelle/internal/secretname"
 )
 
-const dbUsage = "shipelle: usage: shipelle db list | create <db> | attach <db> -a <app> [--role schema_admin|writer|reader] | detach <db> -a <app> | users list|add|set-role|remove <db> ... | connect <db> [-- psql args]  [--env NAME] [--json]"
+const dbUsage = "shipelle: usage: shipelle db list | create <db> | attach <db> -a <app> [--role schema_admin|writer|reader] | detach <db> -a <app> | users list|add|set-role|remove <db> ... | backup list <db> | connect <db> [-- psql args]  [--env NAME] [--json]"
 
 const usersUsage = `shipelle: usage: shipelle db users list <db> [--env NAME] [--json]
 shipelle: usage: shipelle db users add <db> <person@domain|app> [--role schema_admin|writer|reader] [--env NAME] [--json]
@@ -47,6 +47,8 @@ func db(d deps, args []string, stdout, stderr io.Writer) int {
 		return dbAttach(d, args[0], args[1:], stdout, stderr)
 	case "users":
 		return dbUsers(d, args[1:], stdout, stderr)
+	case "backup":
+		return dbBackup(d, args[1:], stdout, stderr)
 	case "connect":
 		return dbConnect(d, args[1:], stdout, stderr)
 	}

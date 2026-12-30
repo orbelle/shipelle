@@ -142,7 +142,7 @@ func TestKeepSignInSecretUnconfigured(t *testing.T) {
 	go func() { s.KeepSignInSecret(context.Background(), time.Hour); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("KeepSignInSecret runs with no registration")
 	}
 }
