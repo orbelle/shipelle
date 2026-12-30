@@ -108,7 +108,7 @@ func rollbackRelease(d deps, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "put v%d of %s back in env %s: sandbox %s in group %s is Running %s as %s, which does not prove that the program in it runs; %s\n", version, app, label, res.Sandbox, res.Group, res.Image, res.Revision, secrets)
 		return 0
 	}
-	got := waitRevision(ctx, d, c, app, res.Revision, timeout)
+	got := waitRevision(ctx, d, c, app, res.Revision, 0, timeout)
 	reason := "revision " + res.Revision + " is not healthy: " + got.reason
 	served, problem := got.healthy, ""
 	if served && res.State == client.DeployStaged {
@@ -122,6 +122,9 @@ func rollbackRelease(d deps, args []string, stdout, stderr io.Writer) int {
 	if !served {
 		sv, rolledBack := rollBack(ctx, c, app, label, res)
 		out["serving"], out["rolledBack"] = sv.revision, rolledBack
+		if sv.newer != "" {
+			out["newer"] = sv.newer
+		}
 		if *asJSON {
 			printJSON(stdout, out)
 		}

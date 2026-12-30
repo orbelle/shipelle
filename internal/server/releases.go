@@ -189,15 +189,36 @@ func (s *Server) releaseDigest(ctx context.Context, app, registry, repo, tag str
 	return digest
 }
 
-func (a deployedApp) pinned() string {
+func (a deployedApp) pinnedBeside(other string) string {
+	name := ""
 	if in := a.Properties.Configuration.Ingress; in != nil {
 		for _, t := range in.Traffic {
-			if t.RevisionName != "" && t.Weight > 0 {
+			if t.RevisionName == "" || t.Weight == 0 {
+				continue
+			}
+			if t.RevisionName != other {
 				return t.RevisionName
+			}
+			name = t.RevisionName
+		}
+	}
+	return name
+}
+
+func (a deployedApp) pinned() string {
+	return a.pinnedBeside(a.Properties.LatestRevisionName)
+}
+
+func (a deployedApp) weight(revision string) int {
+	n := 0
+	if in := a.Properties.Configuration.Ingress; in != nil {
+		for _, t := range in.Traffic {
+			if t.RevisionName == revision {
+				n += t.Weight
 			}
 		}
 	}
-	return ""
+	return n
 }
 
 func (a deployedApp) routed() string {

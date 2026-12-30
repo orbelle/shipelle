@@ -104,6 +104,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `GET /v1/apps/{app}/releases` | `internal/server/releases.go` | Inside |
 | `POST /v1/apps/{app}/create` | `internal/server/registry.go` | Inside, also for a name that does not exist yet |
 | `POST /v1/apps/{app}/deploy` | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml) |
+| `POST /v1/apps/{app}/canary` | `internal/server/canary.go`, `internal/server/deploy.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml) |
 | `POST /v1/apps/{app}/rollback` | `internal/server/rollback.go` | Inside. The failed revision must already be one of the app |
 | `POST /v1/apps/{app}/releases/{version}/rollback` | `internal/server/releases.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml), as they are now, for the file that the release kept |
 | `POST /v1/apps/{app}/scale` | `internal/server/operate.go` | Inside |

@@ -230,7 +230,7 @@ Every change is one JSON line in the server's log with who asked, never a secret
 
 | Area | `msg` |
 |------|-------|
-| Apps | `app.create`, `app.deploy`, `app.rollback`, `app.scale`, `app.stop`, `app.start`, `app.restart`, `app.destroy`, `app.release` |
+| Apps | `app.create`, `app.deploy`, `app.canary`, `app.rollback`, `app.scale`, `app.stop`, `app.start`, `app.restart`, `app.destroy`, `app.release` |
 | Secrets and settings | `secret.set`, `secret.unset`, `secret.read`, `secrets.deploy`, `secrets.sync`, `secrets.export`, `secrets.access`, `settings.change` |
 | Tokens | `token.create`, `token.revoke`, `registry.token` |
 | Databases | `db.create`, `db.attach`, `db.detach`, `db.users.add`, `db.users.remove`, `db.connect.start`, `db.connect.end` |

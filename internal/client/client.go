@@ -473,6 +473,7 @@ type RollbackResult struct {
 	Activated   bool   `json:"activated"`
 	Deactivated bool   `json:"deactivated"`
 	Newer       string `json:"newer"`
+	NewerShare  int    `json:"newerShare"`
 }
 
 func (c Client) Rollback(ctx context.Context, app, failed string) (RollbackResult, error) {
@@ -512,6 +513,10 @@ func (c Client) DeployFrom(ctx context.Context, app, config, tag, source string)
 
 func (c Client) DeploySandbox(ctx context.Context, app, config, tag, source, revision string, left time.Duration) (DeployResult, error) {
 	return c.deploy(ctx, app, "deploy", map[string]any{"config": config, "tag": tag, "source": source, "revision": revision, "timeoutSeconds": int(math.Ceil(left.Seconds()))})
+}
+
+func (c Client) DeployCanary(ctx context.Context, app, config, tag, source, revision string, share int) (DeployResult, error) {
+	return c.deploy(ctx, app, "canary", map[string]any{"config": config, "tag": tag, "source": source, "revision": revision, "share": share})
 }
 
 func (c Client) deploy(ctx context.Context, app, action string, body map[string]any) (DeployResult, error) {
