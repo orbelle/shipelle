@@ -51,9 +51,9 @@ An entry that names apps, in `SHIPELLE_SERVER_DEPLOYERS`:
 What such a person or agent can do in this version, whatever the level:
 
 - Run `shipelle env`, which shows the limit, `shipelle check login` and `shipelle settings`. `shipelle login`, `logout`, `update`, `help` and `version` work as for everyone.
-- See every app and sandbox in `shipelle apps`. Of those that the entry does not name, the list shows only the name, the type, the size, the state and the tags. A sandbox that shipelle did not deploy has its id, group and region in place of a name.
+- See every app and sandbox in `shipelle apps`. Of a container app that the entry does not name, the list has only the name, the type, the state and health, the number of replicas, whether it is protected, and the tags. Of such a sandbox, it has only the name, the type, the size, the state, when it was made, and the labels. A sandbox that shipelle did not deploy has its id and group in place of a name, and with `--json` its region. The table leaves out some of this, such as the tags of an app and the size of a sandbox that has a name. `--json` has all of it.
 - Read the status and the logs of the named apps, with `shipelle status` and `shipelle logs`.
-- In the dashboard, a person sees the same list, the page, load and logs of the named apps with the names of their secrets, the settings with the names of the global secrets, and the install page. A `deployer` can also change their own setting for agents, and nothing else.
+- In the dashboard, a person sees every app and sandbox in the list too, and no more than that of those that the entry does not name. They also see the page, load and logs of the named apps with the names of their secrets, the settings with the names of the global secrets, and the install page. A `deployer` can also change their own setting for agents, and nothing else.
 
 Everything else is still refused, also for the named apps:
 

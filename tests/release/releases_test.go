@@ -711,9 +711,10 @@ func TestV0110SaysWhatChangedSinceV0100(t *testing.T) {
 		}},
 		{"what a limited entry can do", between(settings, may, refused), []string{
 			"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "`shipelle apps`", "`shipelle status` and `shipelle logs`",
-			"only the name, the type, the size, the state and the tags",
+			"Of a container app that the entry does not name, the list has only the name, the type, the state and health, the number of replicas, whether it is protected, and the tags.", "Of such a sandbox, it has only the name, the type, the size, the state, when it was made, and the labels.",
+			"A sandbox that shipelle did not deploy has its id and group in place of a name, and with `--json` its region.", "`--json` has all of it.",
 			"See every app and sandbox in `shipelle apps`.", "Read the status and the logs of the named apps",
-			"In the dashboard, a person sees the same list, the page, load and logs of the named apps", "A `deployer` can also change their own setting for agents, and nothing else.",
+			"In the dashboard, a person sees every app and sandbox in the list too, and no more than that of those that the entry does not name. They also see the page, load and logs of the named apps", "A `deployer` can also change their own setting for agents, and nothing else.",
 		}},
 		{"what a limited entry is refused", between(settings, refused, beyond), []string{
 			"Every change, such as `shipelle deploy`, `scale`, `restart`, `stop` and `destroy`, by command and in the dashboard.", "A limited `deployer` cannot deploy.",
