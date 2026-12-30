@@ -1,6 +1,6 @@
 # Design: limiting a person or an agent to named apps
 
-**Only stories 1 and 2 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and is refused nearly everything. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
+**Only stories 1 to 3 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and is refused nearly everything. By command it sees the reduced list, and the status and logs of the apps inside. The dashboard follows the limit: a limited person sees the list, the page, load and logs of the apps inside, and the settings, and changes only their own setting for agents, as a deployer. Every action on an app and on the access of its secrets is refused, also inside, until story 4. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
 
 It was written from the code of v0.8.1 and of `shipelle certs` and `shipelle redis`, which came after that version. What the code or Azure's documents did not settle is in [Not verified](#not-verified), and what only the owner can settle is in [Decisions for the owner](#decisions-for-the-owner).
 
@@ -240,7 +240,7 @@ A deploy by a limited entry, or with a token that one made, is refused with 403 
 
 ## Every action of the dashboard
 
-The pages are registered in `internal/front/front.go`. They ask the backend in `internal/dashback/server.go`, which calls the actions in `internal/server/dashsource.go` and `internal/server/dashsettings.go`. The limit is checked in the backend. `ListApps` and `GetApp` do not say who asks today, so they get the caller in `proto/shipelle/dashboard/v1/dashboard.proto`.
+The pages are registered in `internal/front/front.go`. They ask the backend in `internal/dashback/server.go`, which calls the actions in `internal/server/dashsource.go` and `internal/server/dashsettings.go`. The limit is checked in the backend, in `internal/server/dashlimit.go`. `ListApps` and `GetApp` say who asks, as the other calls for an app do, in `proto/shipelle/dashboard/v1/dashboard.proto`, and a call that does not say it is refused.
 
 | Page or action | File | A limited person may |
 |---|---|---|

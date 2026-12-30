@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -61,6 +62,7 @@ type Front struct {
 	Sessions    *Sessions
 	AgentKey    AgentKey
 	Admit       func(email string) error
+	LimitOf     func(email string) []string
 	Backend     dashpb.DashboardClient
 	Install     func() *InstallPanel
 	Log         *slog.Logger
@@ -91,6 +93,7 @@ type appPage struct {
 	Secrets      []string
 	SecretsError string
 	Access       *accessView
+	Limited      bool
 	Since        string
 	Windows      []string
 }
@@ -267,6 +270,13 @@ func (f *Front) signedIn(h func(http.ResponseWriter, *http.Request, Session)) ht
 	}
 }
 
+func (f *Front) limitOf(sess Session) []string {
+	if f.LimitOf == nil {
+		return nil
+	}
+	return f.LimitOf(sess.Email)
+}
+
 func callerOf(sess Session) *dashpb.Caller {
 	return &dashpb.Caller{Name: sess.Email, Oid: sess.UserID}
 }
@@ -314,7 +324,7 @@ func staleNote(snap interface{ GetError() string }) string {
 }
 
 func (f *Front) appList(w http.ResponseWriter, r *http.Request, sess Session) {
-	snap, err := f.Backend.ListApps(r.Context(), &dashpb.ListAppsRequest{})
+	snap, err := f.Backend.ListApps(r.Context(), &dashpb.ListAppsRequest{Caller: callerOf(sess)})
 	if err != nil {
 		_, msg := grpcHTTP(err)
 		f.log().Error("apps.list", "caller", sess.Email, "error", msg)
@@ -326,6 +336,11 @@ func (f *Front) appList(w http.ResponseWriter, r *http.Request, sess Session) {
 		list = append(list, appOf(a))
 	}
 	list = append(list, sandboxApps(snap.GetSandboxes())...)
+	if limit := f.limitOf(sess); limit != nil {
+		for i := range list {
+			list[i].Outside = !slices.Contains(limit, list[i].Name)
+		}
+	}
 	f.log().Info("apps.list", "caller", sess.Email, "oid", sess.UserID, "env", f.Env, "via", "dashboard", "collected", snap.GetCollectedUnixMs())
 	data := buildAppList(list, r.URL.Query())
 	data.Sandboxes = sandboxesOf(snap.GetSandboxes(), time.Now()).notDeployed()
@@ -472,7 +487,7 @@ func (f *Front) appView(w http.ResponseWriter, r *http.Request, sess Session) {
 		f.failPage(w, http.StatusBadRequest, err.Error(), &sess)
 		return
 	}
-	d, err := f.Backend.GetApp(r.Context(), &dashpb.GetAppRequest{Name: app})
+	d, err := f.Backend.GetApp(r.Context(), &dashpb.GetAppRequest{Name: app, Caller: callerOf(sess)})
 	if err != nil {
 		code, msg := grpcHTTP(err)
 		if code == http.StatusNotFound && f.sandboxView(w, r, sess, app) {
@@ -484,14 +499,14 @@ func (f *Front) appView(w http.ResponseWriter, r *http.Request, sess Session) {
 				f.fragment(w, "error.html", "gone", msg, 0)
 				return
 			}
-		} else {
+		} else if code != http.StatusForbidden {
 			f.log().Error("app.status", "caller", sess.Email, "app", app, "error", msg)
 		}
 		f.failPage(w, code, msg, &sess)
 		return
 	}
 	f.log().Info("app.status", "caller", sess.Email, "oid", sess.UserID, "env", f.Env, "app", app, "via", "dashboard")
-	data := appPage{CSRF: sess.CSRF, App: statusOf(d), Since: sinceOf(r), Windows: LogWindows}
+	data := appPage{CSRF: sess.CSRF, App: statusOf(d), Since: sinceOf(r), Windows: LogWindows, Limited: f.limitOf(sess) != nil}
 	switch {
 	case d.GetSecretsError() != "":
 		data.SecretsError = d.GetSecretsError()
@@ -516,7 +531,11 @@ func (f *Front) appLogs(w http.ResponseWriter, r *http.Request, sess Session) {
 	data := logsPage{Name: app, Since: sinceOf(r), Windows: LogWindows}
 	logs, err := f.Backend.AppLogs(r.Context(), &dashpb.AppLogsRequest{Name: app, Since: data.Since, Caller: callerOf(sess)})
 	if err != nil {
-		_, data.LogsError = grpcHTTP(err)
+		var code int
+		if code, data.LogsError = grpcHTTP(err); code == http.StatusForbidden {
+			f.failPage(w, code, data.LogsError, &sess)
+			return
+		}
 	}
 	for _, l := range logs.GetLines() {
 		data.Lines = append(data.Lines, Line{Time: fromMs(l.GetTimeUnixMs()), Revision: l.GetRevision(), Stream: l.GetStream(), Line: l.GetLine()})

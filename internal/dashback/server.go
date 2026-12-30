@@ -15,6 +15,8 @@ import (
 )
 
 type Actions interface {
+	MayRead(caller *dashpb.Caller, app string) error
+	Shown(caller *dashpb.Caller, snap *dashpb.Snapshot) (*dashpb.Snapshot, error)
 	Act(ctx context.Context, caller *dashpb.Caller, app, action string, min, max int, confirm string) (string, error)
 	Logs(ctx context.Context, caller *dashpb.Caller, app, since string) ([]*dashpb.LogLine, error)
 	Load(ctx context.Context, caller *dashpb.Caller, app string) (*dashpb.Load, error)
@@ -72,11 +74,22 @@ func (s *Server) SetSecretAccess(ctx context.Context, r *dashpb.SetSecretAccessR
 	return s.St.SetSecretAccess(ctx, r.GetCaller(), r.GetScope(), r.GetAccessDefault(), r.GetOperatorOnly(), r.GetAll())
 }
 
-func (s *Server) ListApps(context.Context, *dashpb.ListAppsRequest) (*dashpb.Snapshot, error) {
-	return s.C.Snapshot(), nil
+var errNoApps = status.Error(codes.Unavailable, "the apps are not available")
+
+func (s *Server) ListApps(_ context.Context, r *dashpb.ListAppsRequest) (*dashpb.Snapshot, error) {
+	if s.A == nil {
+		return nil, errNoApps
+	}
+	return s.A.Shown(r.GetCaller(), s.C.Snapshot())
 }
 
 func (s *Server) GetApp(_ context.Context, r *dashpb.GetAppRequest) (*dashpb.AppDetail, error) {
+	if s.A == nil {
+		return nil, errNoApps
+	}
+	if err := s.A.MayRead(r.GetCaller(), r.GetName()); err != nil {
+		return nil, err
+	}
 	d, ok := s.C.Detail(r.GetName())
 	if !ok {
 		return nil, status.Errorf(codes.NotFound, "app %s is not in the dashboard's last collection", r.GetName())

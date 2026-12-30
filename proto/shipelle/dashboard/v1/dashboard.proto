@@ -105,10 +105,13 @@ message Sandboxes {
   bool pending = 3;
 }
 
-message ListAppsRequest {}
+message ListAppsRequest {
+  Caller caller = 1;
+}
 
 message GetAppRequest {
   string name = 1;
+  Caller caller = 2;
 }
 
 message Caller {

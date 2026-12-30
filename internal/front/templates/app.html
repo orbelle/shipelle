@@ -10,7 +10,7 @@
   <button type="submit">Show</button>
 </form>
 <div id="logs" data-testid="logs-box" data-src="/apps/{{.App.Name}}/logs?since={{.Since}}&amp;part=1"><p class="muted"><a href="/apps/{{.App.Name}}/logs?since={{.Since}}" data-testid="logs-link">Show the logs</a></p></div>
-<h2>Delete</h2>
+{{if not .Limited}}<h2>Delete</h2>
 <section class="panel" data-testid="destroy-panel">
   <p>Deleting {{.App.Name}} removes, as <code>shipelle destroy {{.App.Name}}</code> does: the app with its revisions, its own identity and its custom domain; its own secrets{{with .Secrets}} ({{len .}}){{end}}; its registry repository <code>apps/{{.App.Name}}</code> with every tag; its deploy tokens; and its volumes with their data. Global secrets, databases and storage buckets stay. It cannot be undone.</p>
   <form method="post" action="/apps/{{.App.Name}}/destroy" class="toolbar" data-testid="destroy">
@@ -19,7 +19,7 @@
     <button type="submit" data-testid="destroy-button">Delete {{.App.Name}}</button>
   </form>
 </section>
-{{end}}{{end}}
+{{end}}{{end}}{{end}}
 
 {{define "state"}}<section class="panel">
   <h1>{{.App.Name}}</h1>
@@ -31,7 +31,7 @@
     <dt>Image</dt><dd class="mono">{{.App.Image}}</dd>
     <dt>Last deploy</dt><dd>{{or (when .App.LastDeploy) "never"}}</dd>
   </dl>
-  <div class="actions">
+  {{if not .Limited}}<div class="actions">
     <form method="post" action="/apps/{{.App.Name}}/scale" data-testid="scale">
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <label>min <input type="number" name="min" min="0" max="300" value="0" required></label>
@@ -52,7 +52,7 @@
       <input type="hidden" name="csrf" value="{{.CSRF}}">
       <button type="submit">Start</button>
     </form>{{end}}
-  </div>
+  </div>{{end}}
 </section>
 <h2>Revisions (deploy history)</h2>
 <div class="scroll"><table>

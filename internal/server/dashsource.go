@@ -90,6 +90,9 @@ func (d DashActions) Logs(ctx context.Context, c *dashpb.Caller, app, since stri
 	if msg := checkNames(app, ""); msg != "" {
 		return nil, status.Error(codes.InvalidArgument, msg)
 	}
+	if err := d.within(c, "app.logs", target{about: aboutPathApp, app: app, open: true}); err != nil {
+		return nil, err
+	}
 	ok := false
 	for _, w := range LogWindows {
 		ok = ok || w == since
@@ -128,6 +131,9 @@ func metricPB(m apps.Metric) *dashpb.Metric {
 }
 
 func (d DashActions) Load(ctx context.Context, c *dashpb.Caller, app string) (*dashpb.Load, error) {
+	if err := d.within(c, "app.load", target{about: aboutPathApp, app: app, open: true}); err != nil {
+		return nil, err
+	}
 	s, caller := d.S, callerFrom(c)
 	ctx, cancel := context.WithTimeout(ctx, loadLimit)
 	defer cancel()
@@ -148,8 +154,12 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 	if msg := checkNames(app, ""); msg != "" {
 		return "", status.Error(codes.InvalidArgument, msg)
 	}
+	about := target{about: aboutPathApp, app: app}
+	if err := d.within(c, "app."+action, about); err != nil {
+		return "", err
+	}
 	caller := callerFrom(c)
-	if err := s.allow(caller.Name, Deployer, target{}); err != nil {
+	if err := s.allow(caller.Name, Deployer, about); err != nil {
 		s.Log.Warn("app."+action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "reason", err.Error(), "via", "dashboard")
 		return "", grpcError(err)
 	}

@@ -46,12 +46,19 @@ func (d DashActions) settingsPB(ctx context.Context, caller Caller) (*dashpb.Set
 }
 
 func (d DashActions) GetSettings(ctx context.Context, c *dashpb.Caller) (*dashpb.Settings, error) {
+	if err := d.within(c, "settings.view", target{about: aboutNoApp}); err != nil {
+		return nil, err
+	}
 	return d.settingsPB(ctx, callerFrom(c))
 }
 
 func (d DashActions) SetUserSetting(ctx context.Context, c *dashpb.Caller, agents string) (*dashpb.Settings, error) {
+	about := target{about: aboutNoApp}
+	if err := d.within(c, "settings.change", about); err != nil {
+		return nil, err
+	}
 	caller := callerFrom(c)
-	err := d.S.allow(caller.Name, Deployer, target{})
+	err := d.S.allow(caller.Name, Deployer, about)
 	if err == nil {
 		_, err = d.S.changeUserSetting(ctx, caller, agents)
 	}
@@ -63,6 +70,9 @@ func (d DashActions) SetUserSetting(ctx context.Context, c *dashpb.Caller, agent
 }
 
 func (d DashActions) SetCompanySetting(ctx context.Context, c *dashpb.Caller, def string, denyAll bool) (*dashpb.Settings, error) {
+	if err := d.within(c, "settings.change", target{about: aboutEnv}); err != nil {
+		return nil, err
+	}
 	caller := callerFrom(c)
 	if _, err := d.S.changeCompanySetting(ctx, caller, def, &denyAll); err != nil {
 		d.S.Log.Warn("settings.change refused", "caller", caller.Name, "oid", caller.OID, "env", d.S.Env, "setting", "company", "reason", err.Error(), "via", "dashboard")
@@ -100,6 +110,9 @@ func (d DashActions) GetSecretAccess(ctx context.Context, c *dashpb.Caller, scop
 	if err := checkScope(scope); err != nil {
 		return nil, err
 	}
+	if err := d.within(c, "secrets.access.view", scopeTarget(scope, true)); err != nil {
+		return nil, err
+	}
 	if err := d.S.maySecretsOf(callerFrom(c), scope); err != nil {
 		return nil, grpcError(err)
 	}
@@ -114,9 +127,13 @@ func (d DashActions) SetSecretAccess(ctx context.Context, c *dashpb.Caller, scop
 	if err := checkScope(scope); err != nil {
 		return nil, err
 	}
+	about := scopeTarget(scope, false)
+	if err := d.within(c, "secrets.access", about); err != nil {
+		return nil, err
+	}
 	caller := callerFrom(c)
 	var a ScopeAccess
-	err := d.S.allow(caller.Name, Deployer, target{})
+	err := d.S.allow(caller.Name, Deployer, about)
 	if err == nil {
 		err = d.S.maySecretsOf(caller, scope)
 	}

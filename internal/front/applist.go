@@ -96,7 +96,10 @@ func yesNo(b bool) string {
 func rowOf(a App) appRow {
 	r := appRow{App: a, Active: activeOf(a)}
 	if !a.Sandbox {
-		r.HealthTag, r.AccessTag = healthOf(a), accessOf(a)
+		r.HealthTag = healthOf(a)
+	}
+	if !a.Sandbox && !a.Outside {
+		r.AccessTag = accessOf(a)
 	}
 	return r
 }
@@ -105,7 +108,11 @@ func (r appRow) shipelleTags() []string {
 	if r.Sandbox {
 		return []string{"active:" + yesNo(r.Active), "type:" + appconfig.TypeSandbox}
 	}
-	out := []string{"active:" + yesNo(r.Active), "type:" + appconfig.TypeContainer, "access:" + r.AccessTag, "health:" + r.HealthTag}
+	out := []string{"active:" + yesNo(r.Active), "type:" + appconfig.TypeContainer}
+	if r.AccessTag != "" {
+		out = append(out, "access:"+r.AccessTag)
+	}
+	out = append(out, "health:"+r.HealthTag)
 	if r.Protected {
 		out = append(out, "protected:yes")
 	}
