@@ -51,7 +51,7 @@ func (d DashActions) GetSettings(ctx context.Context, c *dashpb.Caller) (*dashpb
 
 func (d DashActions) SetUserSetting(ctx context.Context, c *dashpb.Caller, agents string) (*dashpb.Settings, error) {
 	caller := callerFrom(c)
-	err := d.S.allow(caller.Name, Deployer)
+	err := d.S.allow(caller.Name, Deployer, target{})
 	if err == nil {
 		_, err = d.S.changeUserSetting(ctx, caller, agents)
 	}
@@ -116,7 +116,7 @@ func (d DashActions) SetSecretAccess(ctx context.Context, c *dashpb.Caller, scop
 	}
 	caller := callerFrom(c)
 	var a ScopeAccess
-	err := d.S.allow(caller.Name, Deployer)
+	err := d.S.allow(caller.Name, Deployer, target{})
 	if err == nil {
 		err = d.S.maySecretsOf(caller, scope)
 	}

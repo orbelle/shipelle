@@ -100,6 +100,20 @@ func TestRunLogsWhatEveryoneMayDoWithoutAList(t *testing.T) {
 	}
 }
 
+func TestALimitThatCannotBeReadStopsTheStart(t *testing.T) {
+	for _, entry := range []string{"bob@example.com=deployer:", "bob@example.com=deployer:web*", "agent:deploy-bot=deployer:global", "bob@example.com=deployer:own-app", "bob@example.com=reader:web+web", "bob@example.com=admin:web", "bob@example.com=deployer:" + strings.Repeat("web+", 100) + "web"} {
+		set := map[string]string{"SHIPELLE_SERVER_DEPLOYERS": "ann@example.com=admin," + entry, "CONTAINER_APP_NAME": "own-app"}
+		for _, name := range server.RequiredSettings() {
+			set[name] = "x"
+		}
+		var stderr strings.Builder
+		code := run(func(k string) string { return set[k] }, &stderr)
+		if out := stderr.String(); code != 2 || strings.Count(out, "\n") != 1 || !strings.Contains(out, "SHIPELLE_SERVER_DEPLOYERS") || !strings.Contains(out, entry) {
+			t.Errorf("%s: exit %d: %s", entry, code, out)
+		}
+	}
+}
+
 func TestARefusedClientIsToldTheServersOwnAddress(t *testing.T) {
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

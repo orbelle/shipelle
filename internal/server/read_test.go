@@ -17,6 +17,10 @@ import (
 )
 
 func newReadAPI(t *testing.T, ui UI) (*apiEnv, *azfake.Server) {
+	return newReadAPIWith(t, func(s *Server) { s.UI = ui })
+}
+
+func newReadAPIWith(t *testing.T, mod func(*Server)) (*apiEnv, *azfake.Server) {
 	is := newIssuer(t)
 	az := azfake.New(t)
 	azfake.Dev(az)
@@ -30,10 +34,10 @@ func newReadAPI(t *testing.T, ui UI) (*apiEnv, *azfake.Server) {
 		Vault:    Vault{URL: fv.URL(), Tokens: staticTokens("vault-tok"), HTTP: fv.Client()},
 		ARM:      arm.Client{BaseURL: az.URL, Scope: Scope(cfg), Tokens: staticTokens("arm-tok"), HTTP: az.Client()},
 		Logs:     loganalytics.Client{BaseURL: az.URL, Tokens: staticTokens("logs-tok"), HTTP: az.Client()},
-		UI:       ui,
 		Log:      slog.New(slog.NewJSONHandler(logs, nil)),
 		Registry: Registry{Server: testRegistry},
 	}
+	mod(s)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
 	return &apiEnv{is: is, fv: fv, srv: srv, logs: logs}, az

@@ -55,7 +55,7 @@ type Config struct {
 	CacheDatabase          string
 	CacheDSN               string
 	Admins                 string
-	People                 map[string]Level
+	People                 map[string]Person
 	AppIdentities          string
 	SandboxGroups          []sandboxes.Group
 	SandboxURL             string
@@ -153,7 +153,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		c.RedisPasswordName = DefaultRedisPasswordName
 	}
 	c.Admins = strings.TrimSpace(getenv("SHIPELLE_SERVER_ADMINS"))
-	people, err := ParsePeople(getenv(PeopleSetting))
+	people, err := ParsePeople(getenv(PeopleSetting), c.Self)
 	if err != nil {
 		return Config{}, err
 	}
