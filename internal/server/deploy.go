@@ -55,6 +55,7 @@ type deployedApp struct {
 		ManagedEnvironmentID    string `json:"managedEnvironmentId"`
 		Configuration           struct {
 			Ingress *struct {
+				TargetPort    int            `json:"targetPort"`
 				CustomDomains []customDomain `json:"customDomains"`
 				Traffic       []struct {
 					RevisionName string `json:"revisionName"`
@@ -200,34 +201,44 @@ type deployRequest struct {
 	revision string
 	timeout  time.Duration
 	back     *storedRelease
+	canary   bool
 }
 
-func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
-	var body struct {
-		Config string `json:"config"`
-		Tag    string `json:"tag"`
-		Source string `json:"source"`
+type sentDeploy struct {
+	Config string `json:"config"`
+	Tag    string `json:"tag"`
+	Source string `json:"source"`
 
-		Revision       string `json:"revision"`
-		TimeoutSeconds int    `json:"timeoutSeconds"`
-	}
+	Revision       string `json:"revision"`
+	TimeoutSeconds int    `json:"timeoutSeconds"`
+	Share          int    `json:"share"`
+}
+
+func (b sentDeploy) request() deployRequest {
+	return deployRequest{config: b.Config, tag: b.Tag, source: b.Source, revision: b.Revision, timeout: time.Duration(b.TimeoutSeconds) * time.Second}
+}
+
+func (s *Server) readDeploy(w http.ResponseWriter, r *http.Request) (body sentDeploy, ok bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxDeployBody)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Config) == "" {
 		fail(w, http.StatusBadRequest, "body must be {\"config\": \"<deploy/app.toml>\", \"tag\": \"<image tag>\"} of at most 64 KB")
-		return
+		return body, false
 	}
 	if !imageTag.MatchString(body.Tag) {
 		fail(w, http.StatusBadRequest, "tag must be an image tag (letters, digits, _ . -, up to 128), for example v1.2.3")
-		return
+		return body, false
 	}
 	if body.Source != "" && body.Source != "shipelle" {
 		fail(w, http.StatusBadRequest, "source must be empty (the image deploy/app.toml names, shipelle deploy --tag) or shipelle (apps/<app>, shipelle deploy --image)")
-		return
+		return body, false
 	}
-	if body.Source == "shipelle" && s.noRegistry(w) {
-		return
+	return body, body.Source != "shipelle" || !s.noRegistry(w)
+}
+
+func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
+	if body, ok := s.readDeploy(w, r); ok {
+		s.deployConfig(w, r, caller, body.request())
 	}
-	s.deployConfig(w, r, caller, deployRequest{config: body.Config, tag: body.Tag, source: body.Source, revision: body.Revision, timeout: time.Duration(body.TimeoutSeconds) * time.Second})
 }
 
 func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Caller, dr deployRequest) {
@@ -247,6 +258,10 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	}
 	if msg := checkSecretNames(cfg.Secrets); msg != "" {
 		fail(w, http.StatusBadRequest, msg)
+		return
+	}
+	if cfg.IsSandbox() && dr.canary {
+		fail(w, http.StatusBadRequest, "app "+app+" has type sandbox, which has no traffic to share, so it takes no canary; nothing is changed")
 		return
 	}
 	if cfg.IsSandbox() {
@@ -310,10 +325,15 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		s.armFail(w, "app.rollback", app, caller, arm.ErrNotFound)
 		return
 	}
-	staged := dr.back != nil && dr.revision == "" && existing.routed() != ""
-	promoted := dr.back != nil && dr.revision != ""
+	beside := dr.back != nil || dr.canary
+	staged := beside && dr.revision == "" && existing.routed() != ""
+	promoted := beside && dr.revision != ""
 	if promoted && existing.Properties.LatestRevisionName != dr.revision {
 		fail(w, http.StatusConflict, "revision "+dr.revision+" is not the newest of "+app+", so it does not take the traffic: a newer change took its place")
+		return
+	}
+	if in := existing.Properties.Configuration.Ingress; dr.canary && staged && in != nil && in.TargetPort != 0 && in.TargetPort != cfg.Port {
+		fail(w, http.StatusConflict, fmt.Sprintf("app %s serves on port %d and %s names port %d: an app has one port for all its traffic, so this deploy takes no canary; nothing is changed", app, in.TargetPort, appconfig.File, cfg.Port))
 		return
 	}
 	allJobs, err := s.listJobs(r.Context())
@@ -542,6 +562,9 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		principal = existing.Identity.PrincipalID
 	}
 	previous := existing.serving()
+	if staged {
+		previous = existing.routed()
+	}
 	var scheduleErr error
 	schedules := []string{}
 	if !staged {

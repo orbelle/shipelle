@@ -105,7 +105,8 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 		return out, nil
 	}
 	good, ok := lastHealthy(revs, failed)
-	if i := slices.IndexFunc(revs, func(r revisionRow) bool { return r.Name == live.pinned() }); i >= 0 && revs[i].Name != failed {
+	pinned := live.pinnedBeside(failed)
+	if i := slices.IndexFunc(revs, func(r revisionRow) bool { return r.Name == pinned }); i >= 0 && revs[i].Name != failed {
 		good, ok = revs[i], true
 	}
 	if !ok {
@@ -133,7 +134,7 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 	}
 	delete(configuration, "secrets")
 	ingress, _ := configuration["ingress"].(map[string]any)
-	if ingress != nil {
+	if ingress != nil && (pinned == "" || live.weight(failed) > 0) {
 		ingress["traffic"] = []any{map[string]any{"revisionName": good.Name, "weight": 100}}
 	}
 	configuration["activeRevisionsMode"] = "Multiple"

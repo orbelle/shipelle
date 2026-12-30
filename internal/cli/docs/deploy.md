@@ -17,6 +17,20 @@ shipelle status hello
 - `shipelle status <app>` shows the revisions, which one serves, health and the URL; `shipelle logs <app>` shows what the app printed.
 - An app's database is never created by `shipelle deploy` (a `database` or `redis` in `deploy/app.toml` is refused). See "Databases, as fly mpg" and "Redis" below.
 
+## Canary: part of the traffic first
+
+```sh
+shipelle deploy --tag "$TAG" --canary 10 --canary-for 15m
+```
+
+- `--canary` is a percentage from 1 to 99. The new release starts without traffic and gets that share once it is healthy; the earlier release keeps the rest.
+- `--canary-for` (default 5m) is how long it must then stay healthy. After that it gets all traffic, and `shipelle deploy` exits 0.
+- When it becomes unhealthy, the earlier release gets all traffic again, the new one is deactivated, and the exit code is 1. The same happens when another change of the app, such as a secret or a scale, makes a newer revision meanwhile; a newer `shipelle deploy` keeps the traffic it has.
+- Only health counts, not the errors that the release answers with.
+- `shipelle deploy` watches the canary, so `--no-wait` is refused with it. When the command is stopped, the traffic stays shared: the next `shipelle deploy` without `--canary` ends that.
+- The port, access, tags and `[[schedules]]` of the app change when the new release gets all traffic. A deploy that changes `port` is refused with `--canary`, because an app has one port for all its traffic, and so is a sandbox. When a schedule cannot be set up, the release serves all the same, and the command says so (`problem` with `--json`) and exits 1.
+- When no earlier release serves, the new one gets all traffic at once and the command says so. `--json` gives the share as `canary`, which is then 0.
+
 ## Sandboxes: the same image as an Azure sandbox
 
 An app runs as an Azure container app unless its file names the type `sandbox`. The same image then runs as an Azure sandbox, in the first sandbox group of the environment:

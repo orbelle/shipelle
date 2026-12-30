@@ -89,6 +89,10 @@ var routeRules = []routeRule{
 	{pattern: "DELETE /v1/secrets/{name}", leavesApp: vaultOnly},
 	{pattern: "POST /v1/secrets/deploy", skips: []routeCall{{"/v1/secrets/deploy", ""}}},
 	{pattern: "POST /v1/apps/{app}/deploy", refuses: []routeCall{{"/v1/apps/theirs/deploy", deployBody(strings.Replace(helloTOML, `name = "hello"`, `name = "theirs"`, 1), "v1")}}},
+	{pattern: "POST /v1/apps/{app}/canary", refuses: []routeCall{
+		{"/v1/apps/theirs/canary", canaryBody(strings.Replace(helloTOML, `name = "hello"`, `name = "theirs"`, 1), "", 10)},
+		{"/v1/apps/theirs/canary", canaryBody(strings.Replace(helloTOML, `name = "hello"`, `name = "theirs"`, 1), "theirs--r2", 10)},
+	}},
 	{pattern: "POST /v1/apps/{app}/rollback", refuses: []routeCall{{"/v1/apps/theirs/rollback", `{"failed":"theirs--r2"}`}}},
 	{pattern: "POST /v1/apps/{app}/releases/{version}/rollback", refuses: []routeCall{{"/v1/apps/theirs/releases/1/rollback", "{}"}}},
 	{pattern: "POST /v1/apps/{app}/create", refuses: []routeCall{{"/v1/apps/theirs/create", ""}}},

@@ -514,6 +514,10 @@ func (c Client) DeploySandbox(ctx context.Context, app, config, tag, source, rev
 	return c.deploy(ctx, app, "deploy", map[string]any{"config": config, "tag": tag, "source": source, "revision": revision, "timeoutSeconds": int(math.Ceil(left.Seconds()))})
 }
 
+func (c Client) DeployCanary(ctx context.Context, app, config, tag, source, revision string, share int) (DeployResult, error) {
+	return c.deploy(ctx, app, "canary", map[string]any{"config": config, "tag": tag, "source": source, "revision": revision, "share": share})
+}
+
 func (c Client) deploy(ctx context.Context, app, action string, body map[string]any) (DeployResult, error) {
 	var out DeployResult
 	p, err := appPath(app, action)

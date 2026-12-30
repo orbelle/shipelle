@@ -143,6 +143,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/secrets/{name}", s.deployer(aboutEnv, s.unset))
 	mux.HandleFunc("POST /v1/secrets/deploy", s.kicks("api:secrets.deploy", s.deployer(aboutEnv, slow(s.deployGlobalSecrets))))
 	mux.HandleFunc("POST /v1/apps/{app}/deploy", s.kicks("api:deploy", s.deployer(aboutPathApp, slow(s.deploy))))
+	mux.HandleFunc("POST /v1/apps/{app}/canary", s.kicks("api:canary", s.deployer(aboutPathApp, slow(s.canary))))
 	mux.HandleFunc("POST /v1/apps/{app}/rollback", s.kicks("api:rollback", s.deployer(aboutPathApp, slow(s.rollback))))
 	mux.HandleFunc("POST /v1/apps/{app}/releases/{version}/rollback", s.kicks("api:releases.rollback", s.deployer(aboutPathApp, slow(s.rollbackRelease))))
 	mux.HandleFunc("POST /v1/apps/{app}/create", s.kicks("api:create", s.deployer(aboutPathApp, slow(s.createApp))))
