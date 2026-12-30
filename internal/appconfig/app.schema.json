@@ -206,7 +206,7 @@
     },
     "redis": {
       "type": "boolean",
-      "description": "Refused by shipelle deploy: shipelle offers no Redis."
+      "description": "Refused by shipelle deploy: give the app the environment's Redis with shipelle redis attach."
     },
     "publish": {
       "type": "boolean",

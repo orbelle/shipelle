@@ -259,6 +259,7 @@ type destroyResult struct {
 	Volumes   []string
 	Sandbox   []string
 	Schedules []string
+	Redis     bool
 }
 
 type confirmError struct {
@@ -317,6 +318,11 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	removed, left, serr := s.dropAppSecrets(ctx, app)
 	repo, rerr := s.removeRepository(ctx, caller, app)
 	revoked, terr := s.revokeAppTokens(ctx, app)
+	redisRevoked := false
+	var kerr error
+	if s.Redis.URL != "" {
+		redisRevoked, kerr = s.revokeRedis(ctx, app)
+	}
 	s.dropScopeAccess(ctx, app)
 	s.dropReleases(ctx, app)
 	merr := s.dropAppScopeMap(ctx, app)
@@ -324,11 +330,11 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 		beforeVolumes()
 	}
 	vols, volsLeft, verr := s.dropAppVolumes(ctx, app)
-	if absent && len(boxes) == 0 && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && rerr == nil && len(revoked) == 0 && terr == nil && merr == nil && len(vols) == 0 && verr == nil && len(schedules) == 0 && jerr == nil {
+	if absent && len(boxes) == 0 && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && rerr == nil && len(revoked) == 0 && terr == nil && merr == nil && len(vols) == 0 && verr == nil && len(schedules) == 0 && jerr == nil && !redisRevoked && kerr == nil {
 		return destroyResult{}, arm.ErrNotFound
 	}
-	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes, "schedulesRemoved", schedules)
-	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols, Schedules: schedules}
+	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes, "schedulesRemoved", schedules, "redisRevoked", redisRevoked)
+	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, Tokens: revoked, Volumes: vols, Schedules: schedules, Redis: redisRevoked}
 	var problems []string
 	for _, p := range certProblems {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "certificate removal", "error", p)
@@ -348,6 +354,10 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	if terr != nil {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "deploy token revocation", "error", terr.Error())
 		problems = append(problems, "its deploy tokens are not all revoked ("+terr.Error()+")")
+	}
+	if kerr != nil {
+		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "Redis credential removal", "error", kerr.Error())
+		problems = append(problems, "its Redis credential may still work ("+kerr.Error()+")")
 	}
 	if merr != nil {
 		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "push scope map removal", "error", merr.Error())
@@ -394,7 +404,7 @@ func (s *Server) destroy(w http.ResponseWriter, r *http.Request, caller Caller) 
 	if res.Gone {
 		st = "gone"
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"app": app, "destroyed": true, "state": st, "secretsRemoved": res.Secrets, "repositoryRemoved": res.Repo, "tokensRevoked": res.Tokens, "volumesRemoved": res.Volumes, "sandboxRemoved": res.Sandbox, "schedulesRemoved": res.Schedules})
+	writeJSON(w, http.StatusOK, map[string]any{"app": app, "destroyed": true, "state": st, "secretsRemoved": res.Secrets, "repositoryRemoved": res.Repo, "tokensRevoked": res.Tokens, "volumesRemoved": res.Volumes, "sandboxRemoved": res.Sandbox, "schedulesRemoved": res.Schedules, "redisRevoked": res.Redis})
 }
 
 func (s *Server) dropAppSecrets(ctx context.Context, app string) (removed, left []string, err error) {

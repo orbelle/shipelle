@@ -395,6 +395,31 @@ func TestServiceAttachReachesTheSchedules(t *testing.T) {
 	}
 }
 
+func TestRedisReachesTheSchedules(t *testing.T) {
+	withFastOps(t)
+	e, az, _ := newRedisAPI(t)
+	az.ARM[appsPath+"hello"] = strings.Replace(attachedJSON, `"Database":"orders",`, "", 1)
+	withJobs(az, nightlyJSON)
+	if code, body := e.as(t, "POST", "/v1/apps/hello/redis", ""); code != 200 {
+		t.Fatalf("attach: %d %s", code, body)
+	}
+	env := envOf(oneJobWrite(t, az, "PATCH"))
+	if env["REDIS_URL"]["secretRef"] != "redis-url" || env["REDIS_KEY_PREFIX"]["secretRef"] != "redis-key-prefix" {
+		t.Fatalf("job after attach: %v", env)
+	}
+	if code, body := e.as(t, "DELETE", "/v1/apps/hello/redis", ""); code != 200 {
+		t.Fatalf("detach: %d %s", code, body)
+	}
+	w := jobWrites(az)
+	var last map[string]any
+	if err := json.Unmarshal([]byte(w[len(w)-1].Body), &last); err != nil {
+		t.Fatal(err)
+	}
+	if env := envOf(last); len(w) != 2 || env["REDIS_URL"] != nil || env["REDIS_KEY_PREFIX"] != nil {
+		t.Fatalf("job after detach: %d writes, %v", len(w), env)
+	}
+}
+
 func TestScheduleJobName(t *testing.T) {
 	app := strings.Repeat("a", 32)
 	long, other := scheduleJobName(app, "nightly"), scheduleJobName(app, "hourly")

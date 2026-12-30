@@ -50,6 +50,7 @@ type Server struct {
 	Kick          func(reason string)
 	ExportPolicy  ExportPolicy
 	Storage       Storage
+	Redis         Redis
 	Admins        []string
 	People        map[string]Level
 	Images        ImageCheck
@@ -106,8 +107,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/databases/{db}/users/{who}", s.deployer(s.removeDatabaseUser))
 	mux.HandleFunc("GET /v1/databases/{db}/connect", s.deployer(s.connectDatabase))
 	mux.HandleFunc("GET /v1/storage", s.reader(s.listStorage))
-	mux.HandleFunc("POST /v1/storage/{bucket}", s.kicks("api:storage.create", s.deployer(s.createStorage)))
-	mux.HandleFunc("DELETE /v1/storage/{bucket}", s.kicks("api:storage.destroy", s.deployer(s.destroyStorage)))
+	mux.HandleFunc("POST /v1/storage/{bucket}", s.kicks("api:storage.create", s.deployer(slow(s.createStorage))))
+	mux.HandleFunc("DELETE /v1/storage/{bucket}", s.kicks("api:storage.destroy", s.deployer(slow(s.destroyStorage))))
 	mux.HandleFunc("GET /v1/data", s.reader(s.dataSets))
 	mux.HandleFunc("GET /v1/data/attachments", s.serviceAttachments)
 	mux.HandleFunc("GET /v1/services", s.reader(s.listServices))
@@ -156,6 +157,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /v1/apps/{app}", s.kicks("api:destroy", s.deployer(slow(s.destroy))))
 	mux.HandleFunc("GET /v1/apps/{app}/exec", s.deployer(s.exec))
 	mux.HandleFunc("POST /v1/apps/{app}/exec", s.deployer(slow(s.execSandbox)))
+	mux.HandleFunc("POST /v1/apps/{app}/redis", s.kicks("api:redis.attach", s.deployer(slow(s.attachRedis))))
+	mux.HandleFunc("DELETE /v1/apps/{app}/redis", s.kicks("api:redis.detach", s.deployer(slow(s.detachRedis))))
 	mux.HandleFunc("GET /v1/apps/{app}/volumes", s.reader(s.listVolumes))
 	mux.HandleFunc("POST /v1/apps/{app}/volumes", s.kicks("api:volumes.create", s.deployer(s.createVolume)))
 	mux.HandleFunc("DELETE /v1/apps/{app}/volumes/{volume}", s.kicks("api:volumes.destroy", s.deployer(s.destroyVolume)))
