@@ -441,6 +441,10 @@ func (s *Server) attachService(w http.ResponseWriter, r *http.Request, caller Ca
 	current := parseDataSets(a.Tags[svc.setsTag()])
 	for _, c := range current {
 		if c.Dataset == dataset && c.Role == role && a.Tags[svc.urlTag()] == svc.URL && a.Tags[svc.audienceTag()] == svc.Audience {
+			if err := s.followApp(r.Context(), app, a.Tags, a.Properties.Template.Containers, a.Properties.Template.Volumes, nil); err != nil {
+				s.armFail(w, "services.attach", app, caller, err)
+				return
+			}
 			writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "service": svc.Name, "dataset": dataset, "app": app, "role": role, "url": svc.URL, "vars": svc.Vars, "attached": false, "attachments": current})
 			return
 		}
@@ -573,9 +577,17 @@ func (s *Server) serviceAttachments(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "principal must be a managed identity's principal id (a GUID)")
 		return
 	}
+	jobs, err := s.listJobs(ctx)
+	if err != nil {
+		s.armFail(w, "data.lookup", "", Caller{Name: "unknown", OID: oid}, err)
+		return
+	}
 	var found *publishedApp
 	for i, a := range all {
-		if a.Identity.PrincipalID != "" && strings.EqualFold(a.Identity.PrincipalID, principal) && apps.Protection(a.Name, a.Tags, s.Self) == "" {
+		scheduled := slices.ContainsFunc(jobs, func(j scheduledJob) bool {
+			return j.isOf(a.Name) && strings.EqualFold(j.Identity.PrincipalID, principal)
+		})
+		if (scheduled || a.Identity.PrincipalID != "" && strings.EqualFold(a.Identity.PrincipalID, principal)) && apps.Protection(a.Name, a.Tags, s.Self) == "" {
 			found = &all[i]
 			break
 		}

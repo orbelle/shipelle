@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/parser"
 	gotoken "go/token"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -13,7 +12,7 @@ import (
 
 func cliPackages(t *testing.T) map[string]string {
 	t.Helper()
-	out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}} {{.Dir}}", "github.com/orbelle/shipelle/cmd/shipelle").Output()
+	out, err := goCommand("list", "-deps", "-f", "{{.ImportPath}} {{.Dir}}", "github.com/orbelle/shipelle/cmd/shipelle").Output()
 	if err != nil {
 		t.Fatalf("go list: %v", err)
 	}

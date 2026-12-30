@@ -456,6 +456,7 @@ type DeployResult struct {
 	State    string   `json:"state"`
 	Sandbox  string   `json:"sandbox"`
 	Group    string   `json:"group"`
+	Problem  string   `json:"problem"`
 }
 
 const (
@@ -835,6 +836,8 @@ type Env struct {
 	ResourceGroup string `json:"resourceGroup"`
 	Location      string `json:"location"`
 	Registry      string `json:"registry,omitempty"`
+
+	Apps []string `json:"apps,omitempty"`
 }
 
 func (c Client) read(ctx context.Context, p string, out any) error {

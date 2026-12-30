@@ -99,6 +99,8 @@ func TestOperationScope(t *testing.T) {
 	for _, link := range []string{
 		sub + "/providers/Microsoft.App/locations/westeurope/containerappOperationStatuses/" + id + "?api-version=2024-03-01&azureAsyncOperation=true&t=639317215373723709&c=MIIH&s=eqQn&h=PBfh",
 		sub + "/providers/Microsoft.App/locations/westeurope/containerappOperationResults/" + id + "?api-version=2024-03-01",
+		sub + "/providers/Microsoft.App/locations/westeurope/containerappsjobOperationStatuses/" + id + "?api-version=2024-03-01",
+		sub + "/providers/Microsoft.App/locations/westeurope/containerappsjobOperationResults/" + id + "?api-version=2024-03-01",
 		sub + "/resourceGroups/" + s.ResourceGroup + "/providers/Microsoft.App/containerApps/web/operations/x",
 	} {
 		if err := c.operationInScope(link); err != nil {

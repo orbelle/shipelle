@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/orbelle/shipelle/internal/auth"
@@ -59,8 +60,10 @@ func commands() []command {
 		{name: "status", topic: "apps", summary: "Show one app's revisions, traffic, health and URL", run: showStatus},
 		{name: "releases", topic: "apps", subs: []string{"rollback"}, summary: "List an app's releases, newest first: version, image, digest, when, by whom, state, and which one serves (as fly releases); releases rollback <version> puts an earlier one back", run: listReleases},
 		{name: "logs", topic: "apps", summary: "Show an app's recent logs; --follow keeps polling", run: showLogs},
+		{name: "runs", topic: "apps", summary: "Show the runs of an app's scheduled commands: when each ran, its result and its output", run: showRuns},
 		{name: "db", topic: "deploy", subs: []string{"list", "create", "attach", "detach", "users", "backup", "connect"}, summary: "Create, list, attach or detach the environment's Postgres databases, manage who uses them (db users), list the times one can be restored to (db backup) and open psql on one as yourself (db connect), as fly mpg (Entra sign-in, no passwords)", run: db},
 		{name: "storage", topic: "storage", subs: []string{"create", "list", "destroy"}, summary: "Create, list or destroy a persistent object storage bucket, its access set on an app as secrets (as fly storage; the Azure Blob API)", run: storageCmd},
+		{name: "redis", topic: "deploy", subs: []string{"attach", "detach"}, summary: "Attach or detach an app to the environment's Redis: its address and a credential of the app's own as secrets, for keys under <app>: only", run: redisCmd},
 		{name: "data", topic: "data", subs: []string{"list", "describe", "attach", "detach"}, summary: "List and describe the data service's data sets, and attach or detach one to an app (DATA_URL, read with the app's managed identity, no key)", run: dataCmd},
 		{name: "services", topic: "services", subs: []string{"list", "describe"}, summary: "List and describe the internal APIs that apps publish (the register), from each service's own markdown", run: servicesCmd},
 		{name: "attach", topic: "services", summary: "Attach an app to a published service or one of its data sets: its URL and audience as <SERVICE>_URL and <SERVICE>_AUDIENCE, read with the app's managed identity", run: attachCmd("attach")},
@@ -159,6 +162,9 @@ func showEnv(d deps, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	fmt.Fprintf(stdout, "account         %s\nenv             %s\nsubscription    %s\nresource group  %s\nlocation        %s\n", v.Account, v.Env, v.Subscription, v.ResourceGroup, v.Location)
+	if len(v.Apps) > 0 {
+		fmt.Fprintf(stdout, "limited to      %s\n", strings.Join(v.Apps, ", "))
+	}
 	return 0
 }
 

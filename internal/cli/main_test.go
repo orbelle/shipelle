@@ -4,17 +4,24 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/orbelle/shipelle/internal/client"
 )
 
+var userEnv = os.Environ()
+
+func goCommand(args ...string) *exec.Cmd {
+	cmd := exec.Command("go", args...)
+	cmd.Env = userEnv
+	return cmd
+}
+
 func TestMain(m *testing.M) {
-	home, err := os.MkdirTemp("", "shipelle-cli-test")
-	if err != nil {
-		panic(err)
-	}
+	home := filepath.Join(os.DevNull, "home")
 	for _, kv := range os.Environ() {
 		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "SHIPELLE_") {
 			_ = os.Unsetenv(name)
@@ -23,9 +30,7 @@ func TestMain(m *testing.M) {
 	for _, name := range []string{"HOME", "XDG_CONFIG_HOME", "AppData"} {
 		_ = os.Setenv(name, home)
 	}
-	code := m.Run()
-	_ = os.RemoveAll(home)
-	os.Exit(code)
+	os.Exit(m.Run())
 }
 
 func newNamedHealthServer(h http.Handler) *httptest.Server {

@@ -410,7 +410,7 @@ func TestDeployRefusesDatabaseAndRedis(t *testing.T) {
 		}
 		_ = json.Unmarshal([]byte(raw), &res)
 		body := res.Error
-		if code != 400 || !strings.Contains(body, "shipelle db create <db>") || !strings.Contains(body, "shipelle db attach <db> -a hello") || !strings.Contains(body, "Redis is not offered") {
+		if code != 400 || !strings.Contains(body, "shipelle db create <db>") || !strings.Contains(body, "shipelle db attach <db> -a hello") || !strings.Contains(body, "shipelle redis attach -a hello") {
 			t.Errorf("%s: %d %s", extra, code, body)
 		}
 	}

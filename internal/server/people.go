@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+
+	"github.com/orbelle/shipelle/internal/secretname"
 )
 
 const (
@@ -31,11 +33,41 @@ func (l Level) String() string {
 	return "none"
 }
 
-func ParsePeople(raw string) (map[string]Level, error) {
+const maxLimitApps = 100
+
+type Person struct {
+	Level Level
+	Apps  []string
+}
+
+func parseLimit(entry, raw, self string) ([]string, error) {
+	apps := strings.Split(raw, "+")
+	if len(apps) > maxLimitApps {
+		return nil, fmt.Errorf("%s: %q names %d apps: a limit has at most %d", PeopleSetting, entry, len(apps), maxLimitApps)
+	}
+	for i, app := range apps {
+		app = strings.TrimSpace(app)
+		switch err := secretname.CheckApp(app); {
+		case app == "":
+			return nil, fmt.Errorf("%s: %q has an empty app name: write <level>:<app>+<app>, or only the level for no limit", PeopleSetting, entry)
+		case err != nil:
+			return nil, fmt.Errorf("%s: %q cannot be limited to %q: %w", PeopleSetting, entry, app, err)
+		case strings.EqualFold(app, self):
+			return nil, fmt.Errorf("%s: %q names %s, the shipelle server's own app, which is outside every limit", PeopleSetting, entry, app)
+		case slices.Contains(apps[:i], app):
+			return nil, fmt.Errorf("%s: %q names the app %s twice", PeopleSetting, entry, app)
+		}
+		apps[i] = app
+	}
+	slices.Sort(apps)
+	return apps, nil
+}
+
+func ParsePeople(raw, self string) (map[string]Person, error) {
 	if raw == "" {
 		return nil, nil
 	}
-	out := map[string]Level{}
+	out := map[string]Person{}
 	for _, entry := range strings.Split(raw, ",") {
 		entry = strings.ToLower(strings.TrimSpace(entry))
 		if entry == "" {
@@ -53,6 +85,8 @@ func ParsePeople(raw string) (map[string]Level, error) {
 		} else if at := strings.LastIndex(email, "@"); at < 1 || at == len(email)-1 || strings.ContainsAny(email, " \t\r\n;") {
 			return nil, fmt.Errorf("%s: %q is not one email address", PeopleSetting, email)
 		}
+		name, limit, limited := strings.Cut(name, ":")
+		name = strings.TrimSpace(name)
 		level, ok := levels[name]
 		if !ok {
 			return nil, fmt.Errorf("%s: %q is not a level for %s: use reader, deployer or admin", PeopleSetting, name, email)
@@ -60,7 +94,17 @@ func ParsePeople(raw string) (map[string]Level, error) {
 		if _, dup := out[email]; dup {
 			return nil, fmt.Errorf("%s names %s twice", PeopleSetting, email)
 		}
-		out[email] = level
+		person := Person{Level: level}
+		if limited {
+			if level == Admin {
+				return nil, fmt.Errorf("%s: %q limits an admin, and an admin cannot be limited: use reader or deployer, or name no apps", PeopleSetting, entry)
+			}
+			var err error
+			if person.Apps, err = parseLimit(entry, limit, self); err != nil {
+				return nil, err
+			}
+		}
+		out[email] = person
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("%s is set but names nobody", PeopleSetting)
@@ -70,8 +114,8 @@ func ParsePeople(raw string) (map[string]Level, error) {
 
 func (c Config) peopleAdmins() []string {
 	out := []string{}
-	for email, level := range c.People {
-		if level == Admin {
+	for email, person := range c.People {
+		if person.Level == Admin {
 			out = append(out, email)
 		}
 	}
@@ -79,19 +123,65 @@ func (c Config) peopleAdmins() []string {
 	return out
 }
 
-func (s *Server) allow(email string, need Level) error {
+type about int
+
+const (
+	aboutUnsaid about = iota
+	aboutNoApp
+	aboutPathApp
+	aboutRequestApp
+	aboutEnv
+)
+
+type target struct {
+	about about
+	app   string
+	open  bool
+}
+
+var limitedRoutes = map[string]bool{
+	"GET /v1/apps":            true,
+	"GET /v1/apps/{app}":      true,
+	"GET /v1/apps/{app}/logs": true,
+}
+
+func (s *Server) limitOf(who string) []string {
+	return s.People[strings.ToLower(who)].Apps
+}
+
+func (s *Server) withinLimit(who string, t target) error {
+	apps := s.limitOf(who)
+	if apps == nil || t.about == aboutNoApp {
+		return nil
+	}
+	why := "this is not open to a limited entry yet"
+	switch {
+	case t.about == aboutPathApp && !slices.Contains(apps, t.app):
+		why = "this is about " + t.app
+	case t.open && t.about != aboutUnsaid:
+		return nil
+	case t.about == aboutEnv:
+		why = "this is about the whole environment"
+	}
+	return &AuthError{Status: http.StatusForbidden, Reason: who + " is limited to the apps " + strings.Join(apps, ", ") + " in env " + s.Env + " by " + PeopleSetting + ", and " + why}
+}
+
+func (s *Server) allow(email string, need Level, t target) error {
+	if err := s.withinLimit(email, t); err != nil {
+		return err
+	}
 	if s.People == nil {
 		if strings.HasPrefix(email, AgentPrefix) {
 			return &AuthError{Status: http.StatusForbidden, Reason: "no agent is admitted to env " + s.Env + " while " + PeopleSetting + " is unset: an operator names " + email + " there"}
 		}
 		return nil
 	}
-	level, ok := s.People[strings.ToLower(email)]
+	person, ok := s.People[strings.ToLower(email)]
 	if !ok {
 		return &AuthError{Status: http.StatusForbidden, Reason: email + " is not one of the people of env " + s.Env + ": an operator names them in " + PeopleSetting}
 	}
-	if level < need {
-		return &AuthError{Status: http.StatusForbidden, Reason: email + " has the level " + level.String() + " in env " + s.Env + ", and this needs the level " + need.String()}
+	if person.Level < need {
+		return &AuthError{Status: http.StatusForbidden, Reason: email + " has the level " + person.Level.String() + " in env " + s.Env + ", and this needs the level " + need.String()}
 	}
 	return nil
 }

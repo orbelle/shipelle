@@ -98,11 +98,12 @@ type Config struct {
 	Mounts     []Mount           `json:"mounts,omitempty"`
 	Tags       map[string]string `json:"tags,omitempty"`
 	Identities []string          `json:"identities,omitempty"`
+	Schedules  []Schedule        `json:"schedules,omitempty"`
 }
 
 var ReservedTags = []string{"active", "access", "health", "protected", "order"}
 
-var containerOnly = []string{"port", "health", "scale", "access", "ingress", "database", "redis", "publish", "deploy", "ports", "mounts", "identities"}
+var containerOnly = []string{"port", "health", "scale", "access", "ingress", "database", "redis", "publish", "deploy", "ports", "mounts", "identities", "schedules"}
 
 func (c Config) IsSandbox() bool { return c.Type == TypeSandbox }
 
@@ -263,6 +264,9 @@ func Parse(text, env string) (Config, error) {
 		return Config{}, p
 	}
 	if p := checkIdentities(cfg.Identities); p != nil {
+		return Config{}, p
+	}
+	if p := checkSchedules(cfg.Schedules); p != nil {
 		return Config{}, p
 	}
 	if cfg.Publish && cfg.AccessType() != Internal {

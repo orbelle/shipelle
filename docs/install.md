@@ -52,14 +52,33 @@ Leave out what you do not want. The server starts without it and refuses only th
 |---|---|---|
 | `shipelle db`, and a dashboard cache that survives restarts | Postgres flexible server | Version 16 or later; 17 is what shipelle is tested on. Entra sign-in on, password sign-in off, private access through the delegated subnet, a private DNS zone linked to the network whose name ends in `.postgres.database.azure.com`, and the server's identity as an Entra administrator, by its principal (object) id. Shipelle makes the databases and roles, its own cache database included |
 | `shipelle storage` and `shipelle volumes` | Storage account, StorageV2 | Any redundancy. Reachable from the Container Apps environment and by whoever holds a bucket's key, shared key access on, public blob access off, TLS 1.2, and soft delete for blobs, containers and shares. Shared keys are needed because Azure Files mounts and bucket keys depend on them |
+| `shipelle redis` | A Redis or Valkey that you run | See [Redis](#redis) |
 | Private apps, which is the default access for an app | Entra application | See [Entra](#4-entra) |
 | An app's own domain, with `shipelle certs` | None to create | The role App certificates in [Rights](#3-the-servers-rights), and an environment that is reachable from the internet. Azure makes and renews the certificate |
 | `<app>.<domain>` addresses | Wildcard certificate on the Container Apps environment | See [DNS and certificate](#6-dns-and-certificate) |
 | Sandboxes shown beside the apps | Azure sandbox groups (`Microsoft.App/sandboxGroups`) | In the resource group of the environment. Shipelle shows the sandboxes in them |
 | Apps with `type = "sandbox"` | The first of those sandbox groups | The pull identity assigned to it as a user-assigned identity. Shipelle makes the disk images and sandboxes in it |
+| Commands on a schedule, with `[[schedules]]` in `deploy/app.toml` | None to create | The role Scheduled jobs in [Rights](#3-the-servers-rights). Shipelle makes the jobs |
 | `shipelle test` | Two manually started Container Apps jobs | See [The test jobs](#the-test-jobs) |
 
-Shipelle does not use Redis, a deploy pipeline, a Front Door or a secret store of any other kind. Do not create them for shipelle.
+Shipelle does not use a deploy pipeline, a Front Door or a secret store of any other kind. Do not create them for shipelle.
+
+### Redis
+
+Shipelle does not make the Redis. It makes a user of its own in it for each attached app, which reaches only the keys and channels that start with `<app>:`. The Redis must have:
+
+- Redis 7 or later, or Valkey, as one server that is not a cluster. A replica does not get the users.
+- The commands `ACL SETUSER`, `ACL DELUSER` and `ACL SAVE`, for a user whose password you give the server.
+- An `aclfile` on storage that survives a restart. Without one a restart would lose the credentials, so `shipelle redis attach` is refused.
+- An address that the server and the apps both reach, over TLS (`rediss://`) with a certificate that they trust. `redis://` sends the credentials unencrypted: use it only inside a network that is yours alone.
+
+Azure Managed Redis does not fit: its access keys open every key, and its limits for one user need an Entra token that the app renews, which cannot be kept as a secret.
+
+Set `SHIPELLE_SERVER_REDIS_URL` to the address, such as `rediss://<host>:6380`, or `rediss://<user>@<host>:6380` when the user is not `default`. It never holds the password. After the [first sign-in](#9-first-sign-in) an admin stores that, and no restart is needed:
+
+```sh
+shipelle secrets set <server-app> redis-password --stage < <file>
+```
 
 ## 3. The server's rights
 
@@ -67,7 +86,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 
 | Role | Scope | For |
 |---|---|---|
-| Reader | Resource group | Finding what is there, and the load of an app on the dashboard |
+| Reader | Resource group | Finding what is there, the Azure jobs of schedules and their runs included, and the load of an app on the dashboard. The server looks for those jobs whenever it deploys, changes or destroys an app, also one without schedules |
 | Container Apps Contributor | Resource group | Creating and changing apps, exec, sign-in on private apps, address bindings |
 | Key Vault Secrets Officer | The Key Vault | Secrets, tokens and settings |
 | Log Analytics Reader | The workspace | `shipelle logs` |
@@ -76,6 +95,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 | Storage Account Contributor | The storage account | Buckets and volumes |
 | Environment storage (custom, below) | The Container Apps environment | Mounting volumes |
 | App certificates (custom, below) | The Container Apps environment | `shipelle certs`: a certificate for an app's own domain |
+| Scheduled jobs (custom, below) | Resource group | Only for apps with `[[schedules]]`: making, changing and removing the Azure jobs that run their commands |
 | Container Apps Jobs Operator | Each test job | `shipelle test` |
 | Managed Identity Operator | Each identity in `SHIPELLE_SERVER_APP_IDENTITIES` | Letting an app run as an identity you allow |
 | Sandbox reader (custom, below) | Each sandbox group in `SHIPELLE_SERVER_SANDBOX_GROUPS` | Showing its sandboxes |
@@ -84,7 +104,7 @@ Assign these to the **server** identity, at the scope shown and no wider.
 
 Assign to the **pull** identity: AcrPull on the registry, and nothing else.
 
-The custom roles exist so the server gets no broader built-in one. These three have only actions, with no data actions:
+The custom roles exist so the server gets no broader built-in one. These four have only actions, with no data actions:
 
 ```
 Registry token issuer
@@ -111,6 +131,18 @@ App certificates
   Microsoft.App/managedEnvironments/managedCertificates/write
   Microsoft.App/managedEnvironments/managedCertificates/delete
 ```
+
+```
+Scheduled jobs
+  Microsoft.App/jobs/read
+  Microsoft.App/jobs/write
+  Microsoft.App/jobs/delete
+  Microsoft.App/jobs/executions/read
+```
+
+Scheduled jobs is assigned on the resource group because the jobs do not exist before the first deploy, and Azure has no narrower scope that covers a job to come. Container Apps Contributor does not cover jobs. Reader covers the two reads, so without Scheduled jobs everything works for an app that has no schedules, and only setting up, changing and removing schedules fails. The built-in role Container Apps Jobs Contributor works in its place, but it also permits starting jobs and listing their secrets. The server changes only jobs that it made.
+
+A scheduled command runs as an identity of its own, which Azure makes with its job. Shipelle gives that identity the databases, data sets and services of the app. An Azure role that you assign by hand to the app's own identity does not reach it. When a scheduled command needs such a role, assign the role to a user-assigned identity, list that in `SHIPELLE_SERVER_APP_IDENTITIES`, and let the app name it in `identities` in its `deploy/app.toml`: the app and its scheduled commands then both carry it.
 
 Sandbox reader has no actions and one data action:
 
@@ -231,9 +263,10 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_SERVER_CLERK_ISSUER` | Clerk's issuer address | Sign-in |
 | `SHIPELLE_SERVER_CLERK_CLI_CLIENT_ID` | The CLI application's client id | Sign-in |
 | `SHIPELLE_SERVER_CLERK_DASHBOARD_CLIENT_ID` | The dashboard application's client id | Dashboard |
-| `SHIPELLE_SERVER_DEPLOYERS` | Comma-separated `<address>=<level>`, and `agent:<name>=<level>` for an agent | Who may use the environment. See [People](#people) |
+| `SHIPELLE_SERVER_DEPLOYERS` | Comma-separated `<address>=<level>`, and `agent:<name>=<level>` for an agent. `:<app>+<app>` after the level limits it to these apps | Who may use the environment. See [People](#people) |
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated addresses | The admins, when `SHIPELLE_SERVER_DEPLOYERS` is unset: who may change settings for everyone, and read and change the server's own secrets. One of the two is needed for [First sign-in](#9-first-sign-in) |
 | `SHIPELLE_SERVER_STORAGE_ACCOUNT` | Storage account name | Buckets and volumes |
+| `SHIPELLE_SERVER_REDIS_URL` | `rediss://<host>:6380`, without a password | `shipelle redis`. See [Redis](#redis) |
 | `SHIPELLE_SERVER_ENTRA_TENANT_ID`, `SHIPELLE_SERVER_ENTRA_CLIENT_ID` | Tenant id, and the shared application's client id | Private apps. `shipelle db connect` and published services need the tenant id too |
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the second registration | `shipelle db connect` |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids | Identities apps may run as |
@@ -256,6 +289,8 @@ Set `SHIPELLE_SERVER_DEPLOYERS` to name the people of the environment with a lev
 Each level includes the one before it. Everyone who is not on the list is refused, and `SHIPELLE_SERVER_ADMINS` is not used, so give at least one person the level `admin`. The app tokens a person made stop working when they leave the list or become a reader. The list is only in the container app's environment: change it there, and Azure starts a new revision that reads it.
 
 An agent that creates, deploys or removes apps by itself gets an entry of its own, such as `agent:deploy-bot=deployer`, and a credential that an admin stores: see [Agents that sign in](settings.md#agents-that-sign-in).
+
+App names after the level limit an entry to these apps, such as `bob@example.com=deployer:web+orders-api` or `agent:deploy-bot=deployer:web`. So far a limited entry may run `shipelle env`, `shipelle check login` and `shipelle settings`, see the list of apps, and read the status and logs of its own apps. It is refused everything else, the dashboard and the app tokens that it made included. Limits are not finished. Do not use them to separate teams. The server does not start with a limit that it cannot read, or with one on an admin. See [Limiting an entry to named apps](settings.md#limiting-an-entry-to-named-apps).
 
 Never put a secret in an environment variable. The server exits with code 2 and names every required variable that is missing.
 
@@ -307,9 +342,10 @@ Do these in order. Each proves the rights and resources in its row.
 | `printf x \| shipelle secrets set hello CHECK` | A secret rolls a new revision |
 | `shipelle db create check`, then `shipelle db attach check -a hello` | Postgres administrator, private DNS |
 | `shipelle storage create -a hello` | Storage account rights |
+| `shipelle redis attach -a hello` | The Redis, its password and its ACL file |
 | `shipelle volumes create check -a hello` | Environment storage role |
 | `shipelle exec hello -- /bin/true` | Exec |
-| `shipelle storage destroy hello --confirm hello`, then `shipelle destroy hello --confirm hello` | Clean-up, including the image and the volume. The database `check` stays: shipelle has no command that removes one |
+| `shipelle storage destroy hello --confirm hello`, then `shipelle destroy hello --confirm hello` | Clean-up, including the image, the volume and the Redis credential. The database `check` stays: shipelle has no command that removes one |
 
 The install is done when every row you chose works. A part that is missing or misconfigured says so when its command runs. The server's log also says at start why sign-in, the dashboard or its cache is off.
 
@@ -349,7 +385,9 @@ To go back, release the tag of the version before, or, when your code updates th
 | An app's address does not bind | The `*` TXT record is missing |
 | `shipelle certs add` says there is no access to `managedCertificates` | The server's identity lacks the role App certificates on the Container Apps environment. See [Rights](#3-the-servers-rights) |
 | `shipelle certs add` says Azure made no certificate | The app was stopped, or a CAA record of the domain does not allow `digicert.com`. Correct it and run the command again |
+| `shipelle deploy` says that the app is deployed but its schedules are not in line, with no access to `jobs` | The server's identity lacks the role Scheduled jobs on the resource group. Assign it and deploy again. See [Rights](#3-the-servers-rights) |
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
+| A person or an agent is refused with 403 that says they are limited to apps | Their entry in `SHIPELLE_SERVER_DEPLOYERS` names apps after the level. See [People](#people) |
 | A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |
 | `shipelle apps` says a sandbox group could not be read | The server's identity lacks the role Sandbox reader on that group, or `SHIPELLE_SERVER_SANDBOX_GROUPS` gives the wrong region or name. See [Rights](#3-the-servers-rights) |
 | The deploy of a sandbox says there is no access to `diskimages` or `sandboxes` | The server's identity lacks the role Sandbox deployer on the first sandbox group. See [Rights](#3-the-servers-rights) |

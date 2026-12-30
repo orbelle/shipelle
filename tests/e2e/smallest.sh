@@ -17,6 +17,7 @@ smallest_log="$("${compose[@]}" logs --no-log-prefix smallest 2>&1)"
 parts_off="$(sed -n 's/.*"msg":"off","part":"\([^"]*\)".*/\1/p' <<<"$smallest_log")"
 [ "$parts_off" = "private apps
 buckets and volumes
+Redis
 services attached to other apps
 data service
 shipelle db connect
@@ -50,6 +51,7 @@ step "smallest install: what is not set up is refused by name, and changes nothi
 refused_unchanged smallest "no Postgres server in env dev" db create small
 refused_unchanged smallest "env dev has no storage account for buckets: SHIPELLE_SERVER_STORAGE_ACCOUNT is unset" storage create -a e2e-app
 refused_unchanged smallest "env dev has no storage account for volumes: SHIPELLE_SERVER_STORAGE_ACCOUNT is unset" volumes create data -a e2e-app
+refused_unchanged smallest "no Redis is configured in env dev: SHIPELLE_SERVER_REDIS_URL is unset" redis attach -a e2e-app
 refused_unchanged smallest "SHIPELLE_SERVER_SMOKE_JOB is unset" test --only smoke
 refused_unchanged smallest "SHIPELLE_SERVER_ISOLATION_JOB is unset" test --only isolation,control
 refused_unchanged smallest "shipelle test: none is configured in env dev" test

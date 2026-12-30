@@ -24,6 +24,7 @@ type revisionRow struct {
 		RunningState string            `json:"runningState"`
 		Template     containerTemplate `json:"template"`
 	} `json:"properties"`
+	full dbApp
 }
 
 type rollbackResult struct {
@@ -31,6 +32,7 @@ type rollbackResult struct {
 	Activated   bool
 	Deactivated bool
 	Newer       string
+	Done        bool
 }
 
 func lastHealthy(revs []revisionRow, failed string) (revisionRow, bool) {
@@ -66,10 +68,26 @@ func (s *Server) revisions(ctx context.Context, app string) ([]revisionRow, erro
 		if err := json.Unmarshal(raw, &r); err != nil {
 			return err
 		}
+		if err := json.Unmarshal(raw, &r.full); err != nil {
+			return err
+		}
 		revs = append(revs, r)
 		return nil
 	})
 	return revs, err
+}
+
+func createdBefore(revs []revisionRow, name, other string) bool {
+	var first, second *revisionRow
+	for i := range revs {
+		switch revs[i].Name {
+		case name:
+			first = &revs[i]
+		case other:
+			second = &revs[i]
+		}
+	}
+	return first != nil && second != nil && first.Properties.CreatedTime.Time.Before(second.Properties.CreatedTime.Time)
 }
 
 func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackResult, error) {
@@ -82,7 +100,7 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &live); err != nil {
 		return out, err
 	}
-	if newest := live.Properties.LatestRevisionName; newest != "" && newest != failed && live.pinned() == "" {
+	if newest := live.Properties.LatestRevisionName; newest != "" && newest != failed && live.pinned() == "" && !createdBefore(revs, newest, failed) {
 		out.Serving, out.Newer = live.serving(), newest
 		return out, nil
 	}
@@ -101,6 +119,7 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 		out.Activated = true
 	}
 	var current struct {
+		Tags       map[string]string `json:"tags"`
 		Properties struct {
 			Configuration map[string]any `json:"configuration"`
 		} `json:"properties"`
@@ -133,7 +152,9 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 			out.Deactivated = true
 		}
 	}
-	return out, nil
+	out.Done = true
+	served := good.full.Properties.Template
+	return out, s.followApp(ctx, app, current.Tags, served.Containers, served.Volumes, nil)
 }
 
 func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller) {
@@ -155,7 +176,7 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller)
 		return
 	}
 	res, err := s.rollbackApp(r.Context(), app, body.Failed)
-	if err == nil || errors.Is(err, errNoHealthyRevision) {
+	if res.Done || res.Newer != "" || errors.Is(err, errNoHealthyRevision) {
 		s.endRelease(r.Context(), app, body.Failed, releaseFailed)
 	}
 	if errors.Is(err, errNoHealthyRevision) {

@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"github.com/orbelle/shipelle/internal/auth"
 	"github.com/orbelle/shipelle/internal/databases"
 	"github.com/orbelle/shipelle/internal/loganalytics"
+	"github.com/orbelle/shipelle/internal/sandboxes"
 )
 
 const (
@@ -22,8 +24,33 @@ const (
 	maxLogLimit     = 1000
 )
 
+func withLimit(answer map[string]any, caller Caller) map[string]any {
+	if caller.Apps != nil {
+		answer["apps"] = caller.Apps
+	}
+	return answer
+}
+
 func (s *Server) me(w http.ResponseWriter, _ *http.Request, caller Caller) {
-	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "name": caller.Name, "developer": caller.Developer})
+	writeJSON(w, http.StatusOK, withLimit(map[string]any{"env": s.Env, "name": caller.Name, "developer": caller.Developer}, caller))
+}
+
+func (c Caller) outside(app string) bool {
+	return c.Apps != nil && !slices.Contains(c.Apps, app)
+}
+
+func outsideApp(a apps.App) apps.App {
+	return apps.App{Name: a.Name, Replicas: a.Replicas, Status: a.Status, Health: a.Health, Provisioning: a.Provisioning, RevisionState: a.RevisionState, Protected: a.Protected, Tags: a.Tags, URLs: []string{}}
+}
+
+func outsideSandbox(b listedSandbox) listedSandbox {
+	labels := maps.Clone(b.Labels)
+	delete(labels, sandboxes.RevisionLabel)
+	out := listedSandbox{Name: b.Name, Sandbox: sandboxes.Sandbox{Labels: labels, CPU: b.CPU, Memory: b.Memory, Disk: b.Disk, State: b.State, Created: b.Created}}
+	if b.Name == "" {
+		out.ID, out.Group, out.Region = b.ID, b.Group, b.Region
+	}
+	return out
 }
 
 func (s *Server) readFail(w http.ResponseWriter, action, app string, caller Caller, err error) {
@@ -46,10 +73,21 @@ func (s *Server) apps(w http.ResponseWriter, r *http.Request, caller Caller) {
 		return
 	}
 	s.Log.Info("apps.list", "caller", caller.Name, "oid", caller.OID, "env", s.Env)
+	for i, a := range list {
+		if caller.outside(a.Name) {
+			list[i] = outsideApp(a)
+		}
+	}
 	out := map[string]any{"env": s.Env, "apps": list}
 	if s.Sandboxes != nil {
 		boxes, unread := s.listedSandboxes(r.Context())
-		out["sandboxes"] = slices.DeleteFunc(boxes, func(b listedSandbox) bool { return b.superseded })
+		boxes = slices.DeleteFunc(boxes, func(b listedSandbox) bool { return b.superseded })
+		for i, b := range boxes {
+			if caller.outside(b.Name) {
+				boxes[i] = outsideSandbox(b)
+			}
+		}
+		out["sandboxes"] = boxes
 		out["unreadSandboxGroups"] = unread
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -170,5 +208,5 @@ func (s *Server) envInfo(w http.ResponseWriter, r *http.Request, caller Caller) 
 		return
 	}
 	s.Log.Info("env.show", "caller", caller.Name, "oid", caller.OID, "env", s.Env)
-	writeJSON(w, http.StatusOK, map[string]string{"env": s.Env, "account": caller.Name, "subscription": s.ARM.Scope.Subscription, "resourceGroup": s.ARM.Scope.ResourceGroup, "location": rg.Location, "registry": s.Registry.Server})
+	writeJSON(w, http.StatusOK, withLimit(map[string]any{"env": s.Env, "account": caller.Name, "subscription": s.ARM.Scope.Subscription, "resourceGroup": s.ARM.Scope.ResourceGroup, "location": rg.Location, "registry": s.Registry.Server}, caller))
 }

@@ -13,6 +13,7 @@ type fakePutBack struct {
 	first   string
 	refusal string
 	newer   string
+	problem string
 	calls   []string
 	bodies  []string
 }
@@ -36,7 +37,7 @@ func (f *fakePutBack) deps(t *testing.T) deps {
 				_, _ = io.WriteString(w, `{"error":"`+f.refusal+`"}`)
 				return
 			}
-			_, _ = io.WriteString(w, `{"revision":"web--d4","state":"done","sandbox":"box-1","group":"workers"}`)
+			_, _ = io.WriteString(w, `{"revision":"web--d4","state":"done","sandbox":"box-1","group":"workers","problem":"`+f.problem+`"}`)
 		case "POST /v1/apps/web/releases/9/rollback":
 			w.WriteHeader(409)
 			_, _ = io.WriteString(w, `{"error":"app web has no release v9 in env dev"}`)
@@ -119,6 +120,19 @@ func TestReleasesRollbackLeavesTheTrafficToANewerChange(t *testing.T) {
 	code, out, _ = runCmd(f.deps(t), "releases", "rollback", "v1", "-a", "web", "--json")
 	var got map[string]any
 	if err := json.Unmarshal([]byte(out), &got); code != 1 || err != nil || got["serving"] != "web--d5" || got["rolledBack"] != false {
+		t.Fatalf("%d %s", code, out)
+	}
+}
+
+func TestReleasesRollbackThatLeavesAScheduleSaysSo(t *testing.T) {
+	f := &fakePutBack{health: "Healthy", first: stagedAnswer, problem: "its schedules are not in line"}
+	code, out, errOut := runCmd(f.deps(t), "releases", "rollback", "v1", "-a", "web")
+	if code != 1 || out != "" || !strings.Contains(errOut, "v1 of web serves all traffic in env dev, but not all of it is put back: its schedules are not in line; "+presentSecrets) || len(f.calls) != 2 {
+		t.Fatalf("%d %q %q %v", code, out, errOut, f.calls)
+	}
+	code, out, _ = runCmd(f.deps(t), "releases", "rollback", "v1", "-a", "web", "--json")
+	var got map[string]any
+	if err := json.Unmarshal([]byte(out), &got); code != 1 || err != nil || got["problem"] != f.problem || got["healthy"] != true {
 		t.Fatalf("%d %s", code, out)
 	}
 }

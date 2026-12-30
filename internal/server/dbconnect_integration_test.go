@@ -22,15 +22,13 @@ import (
 
 var (
 	connectPGOnce sync.Once
-	connectPGAddr string
+	connectPG     pgtest.Container
 	connectPGErr  error
-	connectPGID   string
 )
 
 func TestMain(m *testing.M) {
 	code := m.Run()
-	pgtest.Container{ID: connectPGID}.Stop()
-	os.Exit(code)
+	os.Exit(connectPG.Finish(code))
 }
 
 func connectPostgres(t *testing.T) string {
@@ -39,17 +37,15 @@ func connectPostgres(t *testing.T) string {
 		t.Skip("docker is not installed, so the Postgres relay test is skipped")
 	}
 	connectPGOnce.Do(func() {
-		var pg pgtest.Container
-		if pg, connectPGErr = pgtest.Start(pgtest.Image); connectPGErr != nil {
+		if connectPG, connectPGErr = pgtest.Start(pgtest.Image); connectPGErr != nil {
 			return
 		}
-		connectPGID, connectPGAddr = pg.ID, pg.Addr
-		connectPGErr = prepareConnectPostgres(connectPGAddr)
+		connectPGErr = prepareConnectPostgres(connectPG.Addr)
 	})
 	if connectPGErr != nil {
 		t.Fatalf("Postgres container: %v", connectPGErr)
 	}
-	return connectPGAddr
+	return connectPG.Addr
 }
 
 func pgSuper(ctx context.Context, addr, db string) (*pgx.Conn, error) {

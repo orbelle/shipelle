@@ -110,6 +110,26 @@ func TestReleasesShowsARolledBackDeployAsFailed(t *testing.T) {
 	}
 }
 
+func TestReleasesShowsARolledBackDeployAsFailedWhenItsSchedulesAreNot(t *testing.T) {
+	withFastOps(t)
+	var clock time.Time
+	e, az := newReleasesAPI(t, &clock)
+	revs := deployThree(t, e, az, &clock)
+	az.ARM[appsPath+"hello"] = liveApp(revs[1], toLatest)
+	az.ARM[appsPath+"hello/revisions"] = revisionsJSON(
+		[4]string{revs[1], "2026-12-02T10:00:05Z", "Healthy", "active"},
+		[4]string{revs[2], "2026-12-03T10:00:05Z", "None", "active"})
+	az.ARM[appsPath+"hello/revisions/"+revs[2]+"/deactivate"] = `{}`
+	withJobs(az, nightlyJSON)
+	code, raw := e.call(t, "POST", "/v1/apps/hello/rollback", e.is.sign("k1", claims(nil)), `{"failed":"`+revs[2]+`"}`)
+	if code == 200 || !strings.Contains(raw, "schedule") {
+		t.Fatalf("%d %s", code, raw)
+	}
+	if got := summary(readReleases(t, e)); got != "v3 failed, v2 complete serving, v1 complete" {
+		t.Fatalf("after the roll back: %s", got)
+	}
+}
+
 func TestReleasesMarksTheReleaseThatAScaledRevisionRuns(t *testing.T) {
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)

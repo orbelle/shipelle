@@ -226,6 +226,46 @@ func TestAPrivateAppStaysPrivateUntilItsPublicReleaseIsHealthy(t *testing.T) {
 	}
 }
 
+func TestTheSchedulesFollowAReleaseThatIsPutBackWithItsTraffic(t *testing.T) {
+	for _, status := range []int{0, 403} {
+		var clock time.Time
+		e, az := newReleasesAPI(t, &clock)
+		withFastOps(t)
+		withJobs(az)
+		clock = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+		if code, _, raw := deployHello(t, e, deployBody(helloTOML+nightlyTOML, "v1")); code != 200 {
+			t.Fatalf("%d %s", code, raw)
+		}
+		withJobs(az, nightlyJSON)
+		clock = clock.Add(24 * time.Hour)
+		code, res, raw := deployHello(t, e, deployBody(helloTOML, "v2"))
+		if code != 200 {
+			t.Fatalf("%d %s", code, raw)
+		}
+		serves := res["revision"].(string)
+		withJobs(az)
+		az.ARM[appsPath+"hello"] = liveApp(serves, toLatest)
+		before := len(jobWrites(az))
+		code, res, raw = putBack(t, e, 1, "")
+		made, _ := res["revision"].(string)
+		if code != 200 || len(jobWrites(az)) != before || asJSON(res["schedules"]) != "[]" {
+			t.Fatalf("a schedule is changed before the release is healthy: %d %s", code, raw)
+		}
+		az.ARM[appsPath+"hello"] = liveApp(made, `{"revisionName":"`+serves+`","weight":100}`)
+		if status != 0 {
+			az.Fail["PUT "+nightlyPath] = status
+		}
+		code, res, raw = putBack(t, e, 1, made)
+		writes := jobWrites(az)[before:]
+		if code != 200 || len(writes) != 1 || writes[0].Method != "PUT" || writes[0].Path != nightlyPath || !strings.Contains(writes[0].Body, "shipelle-hello:v1@"+newDigest) {
+			t.Fatalf("%d %s %+v", code, raw, writes)
+		}
+		if problem, _ := res["problem"].(string); (status != 0) != strings.Contains(problem, "schedule nightly is not set up") {
+			t.Fatalf("%d: %s", status, raw)
+		}
+	}
+}
+
 func TestAReleaseThatCannotBePutBackChangesNothing(t *testing.T) {
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)

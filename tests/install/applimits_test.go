@@ -64,10 +64,10 @@ func TestTheLimitsDesignNamesFilesThatExist(t *testing.T) {
 	}
 }
 
-func TestTheLimitsDesignSaysThatNothingIsBuilt(t *testing.T) {
+func TestTheLimitsDesignSaysWhatIsBuilt(t *testing.T) {
 	top, _, _ := strings.Cut(repoFile(t, "docs/design-app-limits.md"), "\n## ")
-	if !strings.Contains(top, "**Nothing in this document is built yet.**") {
-		t.Error("the top does not say that nothing is built yet")
+	if !strings.Contains(top, "**Only stories 1 and 2 of [the stories](#the-stories-in-order) are built.**") {
+		t.Error("the top does not say which stories are built")
 	}
 }
 

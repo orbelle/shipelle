@@ -132,6 +132,9 @@ func showConfig(d deps, args []string, stdout, stderr io.Writer) int {
 	if cmd := cfg.ReleaseCommand(); len(cmd) > 0 {
 		row("release", strings.Join(quoteArgs(cmd), " "))
 	}
+	for _, sc := range cfg.Schedules {
+		row("schedule", fmt.Sprintf("%s: %s (UTC): %s", sc.Name, sc.Schedule, strings.Join(quoteArgs(sc.Command), " ")))
+	}
 	if cfg.Database != "" {
 		row("database", cfg.Database)
 	}

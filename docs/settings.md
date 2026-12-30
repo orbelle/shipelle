@@ -32,6 +32,8 @@ The server takes no secret value from an environment variable or a file. A secre
 | Variable | Meaning | When unset |
 |----------|---------|------------|
 | `SHIPELLE_SERVER_STORAGE_ACCOUNT` | Name of the env's storage account for buckets and volumes. | `shipelle storage` and `shipelle volumes` are refused, naming this setting. |
+| `SHIPELLE_SERVER_REDIS_URL` | Address of the env's Redis, as `rediss://<host>:<port>` or `rediss://<user>@<host>:<port>`, with `redis://` for one without TLS. The user is the one the server makes the apps' users as, by default `default`. The server does not start with a password in it or with an address it cannot read. What the Redis must have is in [install.md](install.md#redis). | `shipelle redis` is refused, naming this setting. |
+| `SHIPELLE_SERVER_REDIS_PASSWORD_NAME` | Key Vault reference: the server's own secret holding the password of that user, read each time it is needed. | `redis-password`. |
 | `SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX` | Prefix of the Entra application id URIs of the env's services: service `<name>` has audience `api://<tenant>/<prefix><name>`. The data service's audience derives from it unless `SHIPELLE_SERVER_DATA_AUDIENCE` is set. | `shipelle attach`, `shipelle data attach` and `shipelle proxy` are refused, naming this setting. |
 | `SHIPELLE_SERVER_CLERK_ISSUER` | Clerk issuer URL for CLI and dashboard sign-in. | Read from the server's vault secret `<self>--clerk-issuer`; without either, sign-in is off. |
 | `SHIPELLE_SERVER_CLERK_CLI_CLIENT_ID` | Clerk OAuth client id of the `shipelle` CLI's device sign-in. | Read from the vault secret `<self>--clerk-cli-client-id`. |
@@ -46,7 +48,7 @@ The server takes no secret value from an environment variable or a file. A secre
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the Entra public client that `shipelle db connect` signs in with. | `shipelle db connect` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_SERVER` | Name of the env's Postgres flexible server that `shipelle db` uses. | The env's only Postgres server; with several, `shipelle db` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_ADMIN` | Entra principal name the server administers Postgres as. | The administrator whose object id is the server's identity. |
-| `SHIPELLE_SERVER_DEPLOYERS` | The people of the env, as comma-separated `<address>=<level>`, and its agents, as `agent:<name>=<level>`, with the level `reader`, `deployer` or `admin`: see [Who may do what](#who-may-do-what). The server does not start with an entry it cannot read. | No list: everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins. The server logs this at start. |
+| `SHIPELLE_SERVER_DEPLOYERS` | The people of the env, as comma-separated `<address>=<level>`, and its agents, as `agent:<name>=<level>`, with the level `reader`, `deployer` or `admin`: see [Who may do what](#who-may-do-what). `:<app>+<app>` after the level limits the entry to these apps: see [Limiting an entry to named apps](#limiting-an-entry-to-named-apps). The server does not start with an entry it cannot read. | No list: everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins. The server logs this at start. |
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated email addresses of the admins, who may change the company setting and use the server's own secrets. Not used while `SHIPELLE_SERVER_DEPLOYERS` is set: its people with the level `admin` are the admins. | Read from the vault secret `<self>--admins`; without either, no one may. |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids of the user-assigned identities an app may name in `identities` in `deploy/app.toml`. The server's own identity needs Managed Identity Operator on each. | No app may name one. |
 | `SHIPELLE_SERVER_SANDBOX_GROUPS` | Comma-separated Azure sandbox groups of the env, each as `<region>/<sandbox group>`, such as `australiaeast/workers`. The groups are in `SHIPELLE_SERVER_RESOURCE_GROUP`. `shipelle apps` and the dashboard then show their sandboxes, and `shipelle deploy` puts an app with `type = "sandbox"` in the first group. The server's identity needs a right on each group: see [Sandboxes](#sandboxes). The server does not start with an entry it cannot read. | No sandboxes are shown, the server asks Azure for none, and the deploy of a sandbox is refused, naming this setting. |
@@ -134,6 +136,25 @@ The server writes other entries to the same vault for itself: `shipelletoken--<i
 - The list is read from the environment only, never from the vault, so nobody changes it through shipelle. A change counts when the server starts again, which Azure does when the variable changes.
 - While it is unset, everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins.
 
+### Limiting an entry to named apps
+
+**Limits are not finished. Do not use them to separate teams.** A limited entry may do very little so far.
+
+App names after the level, behind a colon and joined with `+`, limit a person or an agent to these apps: `bob@example.com=deployer:web+orders-api`, `cat@example.com=reader:web` or `agent:deploy-bot=deployer:web`. An entry without a colon after its level has no limit.
+
+| A limited entry, whatever its level | |
+|---|---|
+| May use | `shipelle env`, which also shows the limit, `shipelle check login`, `shipelle settings`, and `GET /v1/me`, which also shows the limit |
+| Sees in `shipelle apps` | Every app and sandbox. Of those outside the limit only the name, the type, the size, the state and the tags. A sandbox that shipelle did not deploy has its id, group and region in place of a name |
+| Reads | The status and logs of the apps inside the limit |
+| Is refused | Everything else, also for the apps inside: every change, secrets, databases, buckets, services, the registry sign-in and the dashboard. The app tokens that it made are refused too |
+
+- A refusal is a 403 that names the limit and what the call was about, whether or not that app exists. The server reads nothing of the app before it refuses, and logs `denied`.
+- A name matches one whole app name: `web` does not match `web-admin`, and there are no patterns. Case and spaces around a name do not count. The app need not exist yet, and the server does not say when it does not.
+- The server does not start, and ends with code 2 and one line that names the setting and the entry, for an empty name, something that is not an app name, a reserved name such as `global`, the server's own app, a name given twice, a limited `admin`, or more names than the limit holds, which is at most 100. Azure then keeps the old revision with the old list, so look at the server's log after a change, and let the limited person run `shipelle env`.
+- The dashboard's agent key is on no list, so a limit does not reach it: its holder reads the pages and logs of every app.
+- A version of the server from before limits does not start with a limited entry. Before you go back to one, take the whole entry off the list: without its limit it would reach every app.
+
 ### Agents that sign in
 
 An agent runs the CLI, or calls `/v1`, under its own name and level, with no browser and no person's sign-in. Its entry in `SHIPELLE_SERVER_DEPLOYERS` is `agent:<name>=<level>`, such as `agent:deploy-bot=deployer`. The name is up to 56 lowercase letters, digits and single hyphens. Its credential is `shipelleagent_<name>_<random>`, with 32 or more random characters.
@@ -199,6 +220,7 @@ An agent cannot sign in at a browser. With the agent key, a random value of 32 o
 - **Registry tokens.** `shipelle auth docker` gets a registry token named `shipellepush-<...>` that lasts an hour, on the scope map `shipelle-apps-push`, or `shipelle-app-<app>-push` for an app's deploy token. `shipelle destroy` uses one named `shipelledel-<...>` on `shipelle-apps-delete`. The server makes a missing scope map and removes its own expired tokens.
 - **Postgres.** The server signs in as the Entra administrator whose object id is its own. It creates each database with three roles, `<db>_schema_admin`, `<db>_writer` and `<db>_reader`; no app and no person owns one.
 - **Storage.** A bucket's key is a signature bound to an access policy on its container, valid a year; running `shipelle storage create` again replaces it. The storage account's key never leaves the server.
+- **Redis.** Each attached app has the Redis user `shipelle-app-<app>`, limited to keys and channels that start with `<app>:`. Redis gets only the SHA-256 of its password. The user has no command that lists the keys of others, changes the Redis or loads functions. Running `shipelle redis attach` again replaces the password. While the setting is set, `shipelle destroy` also removes the user of the app, and says so when the Redis does not answer. The server changes no other user.
 - **Only shipelle calls the API.** Every caller of `/v1` must send the header `X-Shipelle-Client`, which the CLI fills with its version, also in a pipeline. A call without it is refused with 403 before its sign-in is looked at, the answer says how to install or update shipelle, and the log has a line `denied`. The one exception is a published service, which asks `GET /v1/data/attachments` with its own identity and needs no mark. A CLI of v0.6.0 or older does not send the mark, so it is refused until `shipelle update` has run; that command, `/healthz`, `/download/` and the dashboard work without the mark. A script that calls `/v1` by itself sends the header with any value. The mark is no protection: any client can send it, and it gives no right.
 - **Agents and secrets.** The CLI sends `X-Shipelle-Agent` when it finds an agent's own marker in its environment. The client declares it, so it keeps an honest agent within the settings and is no defence against a dishonest one.
 - **Downloads.** An image built with `--build-arg ARCHIVE_FROM=<server>` also carries the last `ARCHIVE_KEEP` versions of the CLI (5 by default) that this server offers, under `/download/v<version>/`.
@@ -212,6 +234,7 @@ Every change is one JSON line in the server's log with who asked, never a secret
 | Tokens | `token.create`, `token.revoke`, `registry.token` |
 | Databases | `db.create`, `db.attach`, `db.detach`, `db.users.add`, `db.users.remove`, `db.connect.start`, `db.connect.end` |
 | Storage | `storage.create`, `storage.destroy`, `volume.create`, `volume.destroy` |
+| Redis | `redis.attach`, `redis.detach` |
 | Services | `services.attach`, `services.detach`, `data.attach`, `data.detach`, `data.lookup`, `proxy` |
 | Sessions in an app | `exec.start`, `exec.end` |
 | The agent key | `dashboard.agent admitted`, `dashboard.agent refused` |

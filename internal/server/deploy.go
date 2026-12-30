@@ -242,7 +242,7 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		return
 	}
 	if cfg.Database != "" || cfg.Redis {
-		fail(w, http.StatusBadRequest, "shipelle deploy does not create databases: run shipelle db create <db> and shipelle db attach <db> -a "+app+"; Redis is not offered in env "+s.Env+": remove database and redis from "+appconfig.File)
+		fail(w, http.StatusBadRequest, "shipelle deploy does not create databases: run shipelle db create <db> and shipelle db attach <db> -a "+app+", or shipelle redis attach -a "+app+" for Redis, and remove database and redis from "+appconfig.File)
 		return
 	}
 	if msg := checkSecretNames(cfg.Secrets); msg != "" {
@@ -314,6 +314,15 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	promoted := dr.back != nil && dr.revision != ""
 	if promoted && existing.Properties.LatestRevisionName != dr.revision {
 		fail(w, http.StatusConflict, "revision "+dr.revision+" is not the newest of "+app+", so it does not take the traffic: a newer change took its place")
+		return
+	}
+	allJobs, err := s.listJobs(r.Context())
+	if err != nil {
+		s.armFail(w, "app.deploy", app, caller, err)
+		return
+	}
+	if msg := foreignJob(app, cfg.Schedules, allJobs); msg != "" {
+		fail(w, http.StatusConflict, msg)
 		return
 	}
 	ad, err := s.appDomain(r.Context())
@@ -408,7 +417,7 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		"volumes":        volumes,
 		"scale":          scaleFor(cfg, existing),
 	}
-	tags := map[string]string{"Environment": s.Env, "App": app, "ManagedBy": DeployedBy, accessTag: access}
+	tags := map[string]string{"Environment": s.Env, appTag: app, "ManagedBy": DeployedBy, accessTag: access}
 	for _, k := range []string{databaseTag, databaseRoleTag, databaseHostTag, dataSetsTag, dataURLTag, dataAudienceTag} {
 		if v := existing.Tags[k]; v != "" {
 			tags[k] = v
@@ -533,11 +542,33 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		principal = existing.Identity.PrincipalID
 	}
 	previous := existing.serving()
+	var scheduleErr error
+	schedules := []string{}
+	if !staged {
+		scheduleErr = s.applySchedules(r.Context(), scheduleSpec{
+			app: app, location: self.Location, envID: envID, profile: self.Properties.WorkloadProfileName, tags: tags,
+			container: containers[0], volumes: volumes, secrets: set.Config,
+			registry: map[string]string{"server": registry, "identity": identity},
+			identity: identityBlock(identity, named, existing.Identity.UserAssignedIdentities),
+		}, cfg.Schedules, jobsOf(app, allJobs))
+		for _, sc := range cfg.Schedules {
+			schedules = append(schedules, sc.Name)
+		}
+	}
 	identities := make([]string, 0, len(named))
 	for _, id := range named {
 		identities = append(identities, identityName(id))
 	}
-	s.audit("app.deploy", caller, app, "image", image, "revision", revision, "previous", previous, "created", !exists, "secrets", names, "access", access, "principalId", principal, "releaseCommand", release, "mounts", cfg.Mounts, "identities", identities)
+	s.audit("app.deploy", caller, app, "image", image, "revision", revision, "previous", previous, "created", !exists, "secrets", names, "access", access, "principalId", principal, "releaseCommand", release, "mounts", cfg.Mounts, "identities", identities, "schedules", schedules)
+	problem := ""
+	if scheduleErr != nil {
+		s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "step", "schedules", "error", scheduleErr.Error())
+		problem = fmt.Sprintf("app %s is deployed as revision %s, but its schedules are not in line with %s: %v; run shipelle deploy again once fixed", app, revision, appconfig.File, scheduleErr)
+		if !promoted {
+			fail(w, http.StatusBadGateway, problem)
+			return
+		}
+	}
 	url := ""
 	if ad.on() && access != appconfig.Internal {
 		url = "https://" + ad.host(app)
@@ -546,5 +577,5 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	if staged {
 		answered = releaseStaged
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "image": image, "revision": revision, "previous": previous, "created": !exists, "secrets": names, "access": access, "principalId": principal, "identities": identities, "state": answered, "url": url})
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "image": image, "revision": revision, "previous": previous, "created": !exists, "secrets": names, "access": access, "principalId": principal, "identities": identities, "schedules": schedules, "state": answered, "url": url, "problem": problem})
 }

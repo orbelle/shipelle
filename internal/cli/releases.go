@@ -110,11 +110,13 @@ func rollbackRelease(d deps, args []string, stdout, stderr io.Writer) int {
 	}
 	got := waitRevision(ctx, d, c, app, res.Revision, timeout)
 	reason := "revision " + res.Revision + " is not healthy: " + got.reason
-	served := got.healthy
+	served, problem := got.healthy, ""
 	if served && res.State == client.DeployStaged {
-		if _, err := c.RollbackRelease(ctx, app, version, res.Revision, timeout); err != nil {
+		promoted, err := c.RollbackRelease(ctx, app, version, res.Revision, timeout)
+		if err != nil {
 			served, reason = false, "revision "+res.Revision+" is healthy but could not take the traffic: "+err.Error()
 		}
+		problem = promoted.Problem
 	}
 	out["healthy"], out["health"], out["url"] = got.healthy, got.health, got.url
 	if !served {
@@ -124,6 +126,14 @@ func rollbackRelease(d deps, args []string, stdout, stderr io.Writer) int {
 			printJSON(stdout, out)
 		}
 		fmt.Fprintf(stderr, "shipelle: v%d of %s is not put back in env %s: %s; %s; %s (shipelle logs %s)\n", version, app, label, reason, sv.message, secrets, app)
+		return 1
+	}
+	if problem != "" {
+		out["problem"] = problem
+		if *asJSON {
+			printJSON(stdout, out)
+		}
+		fmt.Fprintf(stderr, "shipelle: v%d of %s serves all traffic in env %s, but not all of it is put back: %s; %s\n", version, app, label, problem, secrets)
 		return 1
 	}
 	if *asJSON {
