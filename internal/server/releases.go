@@ -175,14 +175,18 @@ func (s *Server) dropReleases(ctx context.Context, app string) {
 	}
 }
 
-func (s *Server) releaseDigest(ctx context.Context, app, registry, repo, tag string) string {
+func (s *Server) imageDigest(ctx context.Context, registry, repo, tag string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, digestLimit)
 	defer cancel()
 	_, _, clientID, err := s.pullSource(ctx)
-	digest := ""
-	if err == nil {
-		digest, err = s.Images.Digest(ctx, registry, clientID, repo, tag)
+	if err != nil {
+		return "", err
 	}
+	return s.Images.Digest(ctx, registry, clientID, repo, tag)
+}
+
+func (s *Server) releaseDigest(ctx context.Context, app, registry, repo, tag string) string {
+	digest, err := s.imageDigest(ctx, registry, repo, tag)
 	if err != nil {
 		s.Log.Warn("app.releases", "app", app, "step", "digest", "image", registry+"/"+repo+":"+tag, "error", err.Error())
 	}

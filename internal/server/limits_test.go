@@ -348,10 +348,10 @@ func TestWithoutALimitNothingChanges(t *testing.T) {
 func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 	t.Parallel()
 	for name, wants := range map[string][]string{
-		"../../docs/SPEC.md":     {"to named apps"},
-		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`"},
-		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key"},
-		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`"},
+		"../../docs/SPEC.md":     {"to named apps", "runs the image by digest", "the identity that Azure pulls images with"},
+		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`", "runs its image by digest", "`pull identity kept from the code`"},
+		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key", "API version `" + appsAPI + "`", "runs its image by digest", "keeps the pull identity from the code"},
+		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`", "runs the image by its digest", "the identity that pulls its image"},
 		"../cli/docs/apps.md":    {"the repository stays and the output says so", "nothing is removed"},
 	} {
 		b, err := os.ReadFile(name)

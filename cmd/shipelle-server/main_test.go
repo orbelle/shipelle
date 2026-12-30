@@ -1,12 +1,15 @@
 package main
 
 import (
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -147,6 +150,54 @@ func TestARefusedClientIsToldTheServersOwnAddress(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusForbidden || !strings.Contains(string(body), "curl -fsSL https://shipelle.example.com/download/install.sh | bash -s -- --from https://shipelle.example.com") {
 		t.Errorf("a call without the mark: %d %s", resp.StatusCode, body)
+	}
+	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if code := <-done; code != 0 {
+		t.Errorf("exit %d: %s", code, stderr.String())
+	}
+}
+
+func TestTheStartKeepsThePullIdentityFromAnAppInsideALimit(t *testing.T) {
+	const pull = "/subscriptions/x/resourceGroups/x/providers/Microsoft.ManagedIdentity/userAssignedIdentities/pull"
+	patched := make(chan string, 1)
+	var once sync.Once
+	azure := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/msi":
+			_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "t", "expires_on": "4102444800", "resource": r.URL.Query().Get("resource"), "token_type": "Bearer"})
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/containerApps"):
+			_, _ = io.WriteString(w, `{"value":[{"name":"web","tags":{"ManagedBy":"shipelle"},"properties":{"configuration":{"registries":[{"identity":"`+pull+`"}]}}}]}`)
+		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/containerApps/web"):
+			b, _ := io.ReadAll(r.Body)
+			once.Do(func() { patched <- string(b) })
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer azure.Close()
+	t.Setenv("IDENTITY_ENDPOINT", azure.URL+"/msi")
+	t.Setenv("IDENTITY_HEADER", "h")
+	set := map[string]string{}
+	for _, name := range server.RequiredSettings() {
+		set[name] = "x"
+	}
+	set["SHIPELLE_SERVER_ADDR"], set["SHIPELLE_SERVER_ARM_URL"] = "127.0.0.1:0", azure.URL
+	set["SHIPELLE_SERVER_VAULT_URL"] = azure.URL + "/vault"
+	set["SHIPELLE_SERVER_DEPLOYERS"] = "ann@example.com=admin,bob@example.com=deployer:web"
+	var stderr strings.Builder
+	done := make(chan int, 1)
+	go func() { done <- run(func(k string) string { return set[k] }, &stderr) }()
+	select {
+	case body := <-patched:
+		if body != `{"properties":{"configuration":{"identitySettings":[{"identity":"`+pull+`","lifecycle":"None"}]}}}` {
+			t.Errorf("%s", body)
+		}
+	case code := <-done:
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	case <-time.After(30 * time.Second):
+		t.Fatal("the start changes nothing")
 	}
 	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
 		t.Fatal(err)

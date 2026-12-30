@@ -71,7 +71,7 @@ func newFakeACA(t *testing.T) *fakeACA {
 			f.exec(w, r)
 			return
 		}
-		if r.Header.Get("Authorization") != "Bearer arm-tok" || r.URL.Query().Get("api-version") != "2024-03-01" {
+		if r.Header.Get("Authorization") != "Bearer arm-tok" || r.URL.Query().Get("api-version") != appsAPI {
 			w.WriteHeader(401)
 			return
 		}

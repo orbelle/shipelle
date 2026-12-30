@@ -48,7 +48,7 @@ func newFakeARM(t *testing.T) *fakeARM {
 		b, _ := io.ReadAll(r.Body)
 		f.calls = append(f.calls, r.Method+" "+strings.TrimPrefix(r.URL.Path, armRG))
 		f.bodies = append(f.bodies, string(b))
-		if r.Header.Get("Authorization") != "Bearer arm-tok" || r.URL.Query().Get("api-version") != "2024-03-01" {
+		if r.Header.Get("Authorization") != "Bearer arm-tok" || r.URL.Query().Get("api-version") != appsAPI {
 			w.WriteHeader(401)
 			return
 		}
@@ -97,7 +97,7 @@ func newFakeARM(t *testing.T) *fakeARM {
 				f.opStatus, f.opError, f.opMessage = []string{"Failed"}, "ContainerAppOperationError", "Failed to provision revision for container app 'web'. Error details: The following field(s) are either invalid or missing. Field 'template.revisionsuffix' is invalid with details: 'Invalid value: \"r2\": revision with suffix r2 already exists.';.."
 			}
 			f.suffixes[p.Properties.Template.RevisionSuffix] = true
-			w.Header().Set("Azure-AsyncOperation", "http://"+r.Host+armOp+"?api-version=2024-03-01&azureAsyncOperation=true&t=639317215373723709&c=MIIHwzCC&s=eqQnNRLX&h=PBfhqVaD")
+			w.Header().Set("Azure-AsyncOperation", "http://"+r.Host+armOp+"?api-version="+appsAPI+"&azureAsyncOperation=true&t=639317215373723709&c=MIIHwzCC&s=eqQnNRLX&h=PBfhqVaD")
 			w.WriteHeader(202)
 			if f.provisioning != "" {
 				f.provisioning = "Succeeded"

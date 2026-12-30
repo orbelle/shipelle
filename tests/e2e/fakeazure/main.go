@@ -20,7 +20,11 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const kid = "e2e-key"
+const (
+	kid             = "e2e-key"
+	appsAPIVersion  = "2025-01-01"
+	readsAPIVersion = "2024-03-01"
+)
 
 type appState struct {
 	Min          int               `json:"min"`
@@ -360,7 +364,10 @@ func (a *arm) serve(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, map[string]any{"value": []any{}})
 		return
 	}
-	version := "2024-03-01"
+	version := appsAPIVersion
+	if r.Method == http.MethodGet && r.URL.Query().Get("api-version") == readsAPIVersion {
+		version = readsAPIVersion
+	}
 	if strings.HasSuffix(r.URL.Path, "/providers/Microsoft.Insights/metrics") {
 		version = "2023-10-01"
 	}

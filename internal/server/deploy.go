@@ -54,6 +54,7 @@ type deployedApp struct {
 		EnvironmentID           string `json:"environmentId"`
 		ManagedEnvironmentID    string `json:"managedEnvironmentId"`
 		Configuration           struct {
+			pullConfiguration
 			Ingress *struct {
 				TargetPort    int            `json:"targetPort"`
 				CustomDomains []customDomain `json:"customDomains"`
@@ -64,7 +65,8 @@ type deployedApp struct {
 			} `json:"ingress"`
 		} `json:"configuration"`
 		Template struct {
-			Scale struct {
+			Containers []struct{ Image string } `json:"containers"`
+			Scale      struct {
 				Rules []map[string]any `json:"rules"`
 			} `json:"scale"`
 		} `json:"template"`
@@ -105,6 +107,15 @@ func (a deployedApp) systemAssigned() bool {
 		}
 	}
 	return false
+}
+
+func (a deployedApp) digestOf(taggedImage string) string {
+	for _, c := range a.Properties.Template.Containers {
+		if digest, ok := strings.CutPrefix(c.Image, taggedImage+"@"); ok {
+			return digest
+		}
+	}
+	return ""
 }
 
 func (a deployedApp) serving() string {
@@ -379,9 +390,28 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		registry, repo, tag = dr.back.source()
 	}
 	taggedImage := registry + "/" + repo + ":" + tag
+	digest := ""
+	if dr.back != nil {
+		digest = dr.back.Digest
+	}
+	limited := len(s.limitedApps()) > 0
+	if digest == "" && limited && promoted {
+		digest = existing.digestOf(taggedImage)
+	}
+	if digest == "" && limited {
+		if digest, err = s.imageDigest(r.Context(), registry, repo, tag); err != nil {
+			s.Log.Error("app.deploy", "caller", caller.Name, "app", app, "image", taggedImage, "step", "digest", "error", err.Error())
+			status := http.StatusBadGateway
+			if errors.Is(err, errImageAbsent) {
+				status = http.StatusConflict
+			}
+			fail(w, status, "finding the digest of "+taggedImage+": "+err.Error()+"; nothing is changed")
+			return
+		}
+	}
 	image := taggedImage
-	if dr.back != nil && dr.back.Digest != "" {
-		image += "@" + dr.back.Digest
+	if digest != "" {
+		image += "@" + digest
 	}
 	suffix := revisionSuffix(time.Now())
 	revision := app + "--" + suffix
@@ -419,6 +449,13 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		},
 		"registries": []any{map[string]string{"server": registry, "identity": identity}},
 		"secrets":    configSecrets,
+	}
+	identitySettings := existing.Properties.Configuration.IdentitySettings
+	if limited {
+		identitySettings = existing.Properties.Configuration.keepingFromCode(append(existing.Properties.Configuration.pullIdentities(), identity)...)
+	}
+	if len(identitySettings) > 0 {
+		configuration["identitySettings"] = identitySettings
 	}
 	external := access != appconfig.Internal && !opening
 	ingress := configuration["ingress"].(map[string]any)
@@ -464,6 +501,9 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 			"registries":          configuration["registries"],
 			"secrets":             configSecrets,
 		}
+		if len(identitySettings) > 0 {
+			props["configuration"].(map[string]any)["identitySettings"] = identitySettings
+		}
 		delete(req, "tags")
 	case promoted:
 		delete(props, "template")
@@ -498,10 +538,8 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 			return
 		}
 	}
-	made := storedRelease{Revision: revision, Image: taggedImage, DeployedAt: s.now().UTC().Truncate(time.Second), DeployedBy: caller.Name, State: releasePending}
-	if dr.back != nil {
-		made.Digest = dr.back.Digest
-	} else {
+	made := storedRelease{Revision: revision, Image: taggedImage, DeployedAt: s.now().UTC().Truncate(time.Second), DeployedBy: caller.Name, State: releasePending, Digest: digest}
+	if digest == "" && dr.back == nil {
 		made.Digest = s.releaseDigest(r.Context(), app, registry, repo, tag)
 	}
 	var written deployedApp
@@ -572,7 +610,7 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 			app: app, location: self.Location, envID: envID, profile: self.Properties.WorkloadProfileName, tags: tags,
 			container: containers[0], volumes: volumes, secrets: set.Config,
 			registry: map[string]string{"server": registry, "identity": identity},
-			identity: identityBlock(identity, named, existing.Identity.UserAssignedIdentities),
+			identity: identityBlock(identity, named, existing.Identity.UserAssignedIdentities), identitySettings: identitySettings,
 		}, cfg.Schedules, jobsOf(app, allJobs))
 		for _, sc := range cfg.Schedules {
 			schedules = append(schedules, sc.Name)
