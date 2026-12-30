@@ -19,6 +19,7 @@ func tokensUsage(stderr io.Writer) int {
 	fmt.Fprintln(stderr, "  shipelle tokens revoke <app> <id> [--env NAME] [--json]")
 	fmt.Fprintln(stderr, "  a pipeline sets SHIPELLE_API_TOKEN to the token. A deploy token may run shipelle auth docker, shipelle deploy and shipelle status for that app only.")
 	fmt.Fprintln(stderr, "  A secrets token may run shipelle secrets set, import, unset, list and deploy for that app only, never get or export.")
+	fmt.Fprintln(stderr, "  A token carries the limit to named apps of the one who made it. Whoever holds a token that someone without a limit made is not held by a limit.")
 	return 2
 }
 

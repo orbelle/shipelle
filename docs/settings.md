@@ -133,13 +133,13 @@ The server writes other entries to the same vault for itself: `shipelletoken--<i
 
 - A refusal is a 403 that names the person's level and the one that is needed. The dashboard follows the same levels.
 - A person who is not on the list may sign in, but every `/v1` call except `GET /v1/auth/config`, and every dashboard page, is refused.
-- An app token works only while the person who made it is on the list as a deployer or an admin.
+- An app token works only while the person who made it is on the list as a deployer or an admin, and only while its app is inside [their limit](#limiting-an-entry-to-named-apps), if they have one.
 - The list is read from the environment only, never from the vault, so nobody changes it through shipelle. A change counts when the server starts again, which Azure does when the variable changes.
 - While it is unset, everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins.
 
 ### Limiting an entry to named apps
 
-**Limits are not finished. Do not use them to separate teams.** A limited entry may run, deploy and open the apps that it names, but app tokens, databases, services and proxy do not follow the limit yet, so they are refused.
+**Limits are not finished. Do not use them to separate teams.** A limited entry may run, deploy and open the apps that it names, and make app tokens for them, but databases, services and proxy do not follow the limit yet, so they are refused.
 
 App names after the level, behind a colon and joined with `+`, limit a person or an agent to these apps: `bob@example.com=deployer:web+orders-api`, `cat@example.com=reader:web` or `agent:deploy-bot=deployer:web`. An entry without a colon after its level has no limit.
 
@@ -152,8 +152,9 @@ App names after the level, behind a colon and joined with `+`, limit a person or
 | Deploys, as a deployer | The apps inside the limit, also one that does not exist yet: `shipelle deploy` as a container app or a sandbox, with `--canary` too, and `shipelle releases rollback`. See [What a limited entry may deploy](#what-a-limited-entry-may-deploy) |
 | Runs commands, as a deployer | `shipelle exec` in the apps inside the limit. It is refused in a container app while the code of the app, or of one of its schedules, can still use the identity that Azure pulls images with. The answer says what to do: someone without a limit deploys the app, or you restart the server. A sandbox takes commands without this condition |
 | Signs Docker in, as a deployer | `shipelle auth docker` gives one sign-in that pushes and pulls the images of the apps inside, pulls the shared images, and reaches nothing else. With `--app` it is for one app. See [The registry sign-in of a limited entry](#the-registry-sign-in-of-a-limited-entry) |
+| Makes app tokens, as a deployer | `shipelle tokens create`, `list` and `revoke` for the apps inside the limit, also to revoke a token that someone else made. A limited reader only lists them. See [App tokens and a limit](#app-tokens-and-a-limit) |
 | Sees in the dashboard | The same list, where an app outside has no link. The page, the load and the logs of the apps inside, with the names of their secrets. The settings, with the names of the global secrets. The install page. A deployer scales, restarts, stops, starts and deletes the apps inside there, and changes the access of their secrets and their own setting for agents |
-| Is refused | Everything else, also for the apps inside: app tokens, databases, services, the data service and proxy. The app tokens that it made are refused too. The values of the global secrets and every change of them, and everything of the whole environment |
+| Is refused | Everything else, also for the apps inside: databases, services, the data service and proxy. The values of the global secrets and every change of them, and everything of the whole environment |
 
 - A refusal is a 403 that names the limit and what the call was about, whether or not that app exists. The server reads nothing of the app before it refuses, and logs `denied`.
 - Whose a bucket or a domain is, the server knows only from Azure, so it reads that first. It changes nothing, and the 403 names the bucket or the domain and not the app that has it. A bucket that does not exist gets the same answer when it is to be destroyed, and so does a domain that the app does not have when it is to be removed.
@@ -168,7 +169,7 @@ App names after the level, behind a colon and joined with `+`, limit a person or
 
 ### What a limited entry may deploy
 
-A deploy by a limited entry is refused with a 403 that names the setting, and nothing changes, when `deploy/app.toml` asks for more than the app may have:
+A deploy by a limited entry, or with an app token that one made, is refused with a 403 that names the setting, and nothing changes, when `deploy/app.toml` asks for more than the app may have:
 
 - **`image`** must be the repository `apps/<app>` of this app or one of `SHIPELLE_SERVER_SHARED_IMAGES`, in the registry of `SHIPELLE_SERVER_REGISTRY`. `shipelle deploy --image` always runs an image of `apps/<app>`, whatever the file names.
 - **`identities`** may only name what the app already has. Someone without a limit deploys the app with a new identity once, and the app keeps it. A new app has none.
@@ -181,6 +182,12 @@ A deploy by a limited entry is refused with a 403 that names the setting, and no
 - **The answer** names the repositories that can be pushed in `repositories`, joined by a comma and a space, and those that can only be read in `readOnly`.
 - **The scope map** is named after its rights, so two entries with the same apps share one, and a changed limit or list of shared images gets another. At every `shipelle auth docker`, whoever runs it, the server removes the ones that no token uses and no entry needs.
 - **A changed limit counts at the next sign-in.** One that was made before works for up to an hour more, with its old rights. [install.md](install.md#the-registry-sign-in-and-a-limit) says how to end it at once, and how many tokens and scope maps a registry holds.
+
+### App tokens and a limit
+
+- **A token carries the limit of the one who made it.** The server looks the maker up on every call. The rules for `deploy/app.toml` and for the images hold for the token as for its maker. The registry sign-in with a token is for its own app and the shared images, and is refused with 403 while a sign-in by the maker would leave that app out.
+- **A limit that is added or narrowed later counts for the tokens made before.** A token for an app that is now outside is refused with a 403 that names the limit. It works again when the app is inside again, so revoke a token that must not come back.
+- **A token that someone without a limit made is not held by a limit, whoever holds it.** It can deploy its app with an image of another app or with a new identity. Someone without a limit gives such a token to nobody who is limited. `shipelle tokens list` shows who made each token.
 
 ### Agents that sign in
 

@@ -212,17 +212,18 @@ func (s *Server) identifyDeployToken(ctx context.Context, header string) (Caller
 	if err != nil || !s.now().Before(exp) {
 		return caller, unauthorized("shipelle deploy token " + id + " expired at " + t.Expires + ": create a new one with shipelle tokens create " + t.App)
 	}
-	if err := s.withinLimit(t.CreatedBy, target{}); err != nil {
+	of := target{about: aboutPathApp, app: t.App, open: true}
+	if err := s.withinLimit(t.CreatedBy, of); err != nil {
 		return caller, &AuthError{Status: http.StatusForbidden, Reason: "shipelle deploy token " + id + " has the limit of the one who made it: " + err.Error()}
 	}
-	if err := s.allow(t.CreatedBy, Deployer, target{}); err != nil {
+	if err := s.allow(t.CreatedBy, Deployer, of); err != nil {
 		return caller, unauthorized("shipelle deploy token " + id + " stopped working with the rights of the person who made it: " + err.Error())
 	}
 	if !cached {
 		s.rememberDeployToken(id, t)
 	}
 	caller.Name = "token:" + id + " (" + t.App + ")"
-	caller.TokenID, caller.TokenApp, caller.TokenScope = id, t.App, tokenScope(t.Scope)
+	caller.TokenID, caller.TokenApp, caller.TokenScope, caller.TokenMaker = id, t.App, tokenScope(t.Scope), t.CreatedBy
 	return caller, nil
 }
 

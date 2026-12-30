@@ -148,6 +148,7 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 		"GET /v1/apps/{app}/secrets", "GET /v1/apps/{app}/secrets-export", "GET /v1/apps/{app}/secrets-access", "PUT /v1/apps/{app}/secrets-access", "GET /v1/apps/{app}/secrets/{name}", "PUT /v1/apps/{app}/secrets/{name}", "DELETE /v1/apps/{app}/secrets/{name}", "POST /v1/apps/{app}/secrets/sync", "POST /v1/apps/{app}/secrets/deploy",
 		"POST /v1/apps/{app}/certs/{domain}", "DELETE /v1/apps/{app}/certs/{domain}", "GET /v1/apps/{app}/volumes", "POST /v1/apps/{app}/volumes", "DELETE /v1/apps/{app}/volumes/{volume}", "POST /v1/apps/{app}/redis", "DELETE /v1/apps/{app}/redis",
 		"POST /v1/apps/{app}/deploy", "POST /v1/apps/{app}/canary", "POST /v1/apps/{app}/rollback", "POST /v1/apps/{app}/releases/{version}/rollback", "GET /v1/apps/{app}/exec", "POST /v1/apps/{app}/exec",
+		"POST /v1/apps/{app}/tokens", "GET /v1/apps/{app}/tokens", "DELETE /v1/apps/{app}/tokens/{id}",
 	}
 	subjects := routeSubjects(t)
 	callers := map[string]string{"bob@example.com": e.is.person("bob@example.com"), "cat@example.com": e.is.person("cat@example.com"), "agent:deploy-bot": agentCredential("deploy-bot")}
@@ -304,29 +305,6 @@ func TestALimitedCallerSeesAReducedRowOfASandboxOutside(t *testing.T) {
 	}
 }
 
-func TestTheTokensOfALimitedMakerAreRefused(t *testing.T) {
-	t.Parallel()
-	e := newTokenAPI(t)
-	e.s.People = people(t, "dev@example.com=deployer")
-	for _, scope := range []string{ScopeDeploy, ScopeSecrets} {
-		tok := e.create(t, "hello", `{"scope":"`+scope+`"}`)["token"]
-		for list, works := range map[string]bool{"dev@example.com=deployer": true, "dev@example.com=deployer:hello": false, "dev@example.com=deployer:web": false, "bob@example.com=deployer:web,dev@example.com=deployer": true} {
-			e.s.People = people(t, list)
-			for _, path := range []string{"/v1/apps/hello", "/v1/env"} {
-				azure := len(e.az.Requests)
-				code, body := e.call(t, "GET", path, tok, "")
-				if works && (code == 401 || code == 403) {
-					t.Errorf("%s token with %s, %s: %d %s", scope, list, path, code, body)
-				}
-				if !works && (code != 403 || !strings.Contains(body, "dev@example.com is limited to the apps ") || len(e.az.Requests) != azure) {
-					t.Errorf("%s token with %s, %s: %d %s", scope, list, path, code, body)
-				}
-			}
-		}
-		e.s.People = people(t, "dev@example.com=deployer")
-	}
-}
-
 func TestWithoutALimitNothingChanges(t *testing.T) {
 	t.Parallel()
 	e, _ := newReadAPI(t, UI{})
@@ -349,10 +327,10 @@ func TestWithoutALimitNothingChanges(t *testing.T) {
 func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 	t.Parallel()
 	for name, wants := range map[string][]string{
-		"../../docs/SPEC.md":     {"to named apps", "runs the image by digest", "the identity that Azure pulls images with", "pushes and pulls the images of the named apps", "shared images", "may only name identities that the app already has", "`shipelle exec` in a container app is refused while"},
-		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`", "runs its image by digest", "`pull identity kept from the code`", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "pushes and pulls the images of the apps inside", "`leftOut`", "### What a limited entry may deploy", "- **`image`** must be", "- **`identities`** may only name what the app already has"},
-		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key", "API version `" + appsAPI + "`", "runs its image by digest", "keeps the pull identity from the code", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "push the images of its own apps", "works for up to an hour more", "may deploy only images of the app's own repository", "403 that names `image` or `identities`", "begin with `shipellepush-`", "| Basic | 100 | 100 |", "| Standard | 500 | 500 |", "| Premium | 50,000 | 50,000 |"},
-		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`", "runs the image by its digest", "the identity that pulls its image", "pushes and pulls the images of the named apps", "`leftOut`", "may only name `identities` that the app already has"},
+		"../../docs/SPEC.md":     {"to named apps", "runs the image by digest", "the identity that Azure pulls images with", "pushes and pulls the images of the named apps", "shared images", "may only name identities that the app already has", "`shipelle exec` in a container app is refused while", "makes, lists and revokes the app tokens of the named apps", "A token that someone without a limit made is not held by a limit"},
+		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`", "runs its image by digest", "`pull identity kept from the code`", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "pushes and pulls the images of the apps inside", "`leftOut`", "### What a limited entry may deploy", "- **`image`** must be", "- **`identities`** may only name what the app already has", "### App tokens and a limit", "**A token carries the limit of the one who made it.**", "**A token that someone without a limit made is not held by a limit, whoever holds it.**"},
+		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key", "API version `" + appsAPI + "`", "runs its image by digest", "keeps the pull identity from the code", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "push the images of its own apps", "works for up to an hour more", "may deploy only images of the app's own repository", "403 that names `image` or `identities`", "makes, lists and revokes app tokens for its own apps", "A token that someone without a limit made is not held by a limit", "begin with `shipellepush-`", "| Basic | 100 | 100 |", "| Standard | 500 | 500 |", "| Premium | 50,000 | 50,000 |"},
+		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`", "runs the image by its digest", "the identity that pulls its image", "pushes and pulls the images of the named apps", "`leftOut`", "may only name `identities` that the app already has", "makes, lists and revokes the tokens of the named apps", "A token that someone without a limit made is not held by a limit, and neither is whoever holds it"},
 		"../cli/docs/apps.md":    {"the repository stays and the output says so", "nothing is removed"},
 	} {
 		b, err := os.ReadFile(name)

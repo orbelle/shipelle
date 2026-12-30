@@ -239,7 +239,7 @@ func (s *Server) guard(what about, need Level, h func(http.ResponseWriter, *http
 			fail(w, status, err.Error())
 			return
 		}
-		caller.Apps = s.limitOf(caller.Name)
+		caller.Apps = s.limitOf(caller.entry())
 		if app := r.PathValue("app"); app != "" || r.PathValue("name") != "" {
 			if need != Reader {
 				if msg := s.sandboxRefusal(r.Context(), app); msg != "" {

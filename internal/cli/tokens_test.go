@@ -81,8 +81,8 @@ func TestTokensCreateListRevoke(t *testing.T) {
 		t.Fatalf("requests: %v %v", f.seen, f.auths)
 	}
 	for _, bad := range [][]string{{"tokens"}, {"tokens", "make", "hello"}, {"tokens", "create"}, {"tokens", "revoke", "hello"}, {"tokens", "list", "Bad"}} {
-		if code, _, _ := runCmd(d, bad...); code != 2 {
-			t.Errorf("%v: %d", bad, code)
+		if code, _, errOut := runCmd(d, bad...); code != 2 || !strings.Contains(errOut, "a token that someone without a limit made is not held by a limit") && bad[len(bad)-1] != "Bad" {
+			t.Errorf("%v: %d %s", bad, code, errOut)
 		}
 	}
 }

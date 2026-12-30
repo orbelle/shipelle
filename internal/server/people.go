@@ -179,8 +179,18 @@ var limitedRoutes = map[string]bool{
 	"POST /v1/apps/{app}/canary":                      true,
 	"POST /v1/apps/{app}/rollback":                    true,
 	"POST /v1/apps/{app}/releases/{version}/rollback": true,
+	"POST /v1/apps/{app}/tokens":                      true,
+	"GET /v1/apps/{app}/tokens":                       true,
+	"DELETE /v1/apps/{app}/tokens/{id}":               true,
 	"GET /v1/apps/{app}/exec":                         true,
 	"POST /v1/apps/{app}/exec":                        true,
+}
+
+func (c Caller) entry() string {
+	if c.TokenMaker != "" {
+		return c.TokenMaker
+	}
+	return c.Name
 }
 
 func (s *Server) limitOf(who string) []string {
@@ -213,7 +223,7 @@ func (s *Server) imageWithinLimit(caller Caller, app, registry, repo string) err
 	if caller.Apps == nil || sameRegistry(registry, s.Registry.Server) && (repo == own || slices.Contains(s.Registry.Shared, repo)) {
 		return nil
 	}
-	return s.limitRefusal(caller.Name, "image is "+registry+"/"+repo+", which is neither "+own+" of "+s.Registry.Server+" nor a shared image of "+SharedImagesSetting+"; nothing is changed")
+	return s.limitRefusal(caller.entry(), "image is "+registry+"/"+repo+", which is neither "+own+" of "+s.Registry.Server+" nor a shared image of "+SharedImagesSetting+"; nothing is changed")
 }
 
 func (s *Server) newestWithinLimit(caller Caller, app string, live deployedApp) error {
@@ -236,7 +246,7 @@ func (s *Server) startedWithinLimit(ctx context.Context, caller Caller, app, rev
 	}
 	i := slices.IndexFunc(stored, func(r storedRelease) bool { return r.Revision == revision })
 	if i < 0 {
-		return s.limitRefusal(caller.Name, "the server has no record of the image of "+revision+", so it does not go on with it: run shipelle deploy again; nothing is changed")
+		return s.limitRefusal(caller.entry(), "the server has no record of the image of "+revision+", so it does not go on with it: run shipelle deploy again; nothing is changed")
 	}
 	registry, repo, _ := stored[i].source()
 	return s.imageWithinLimit(caller, app, registry, repo)
@@ -248,7 +258,7 @@ func (s *Server) identitiesWithinLimit(caller Caller, app string, named []string
 	}
 	for _, id := range named {
 		if !existing.hasIdentity(id) {
-			return s.limitRefusal(caller.Name, "identities names "+identityName(id)+", which "+app+" does not have yet: someone without a limit deploys it with that identity once, and the app keeps it; nothing is changed")
+			return s.limitRefusal(caller.entry(), "identities names "+identityName(id)+", which "+app+" does not have yet: someone without a limit deploys it with that identity once, and the app keeps it; nothing is changed")
 		}
 	}
 	return nil
