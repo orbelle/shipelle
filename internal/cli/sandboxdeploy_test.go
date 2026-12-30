@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -110,5 +111,33 @@ func TestHelpSaysThatALargeImageNeedsALongerTimeout(t *testing.T) {
 	_, section, _ := strings.Cut(help, "Sandboxes: the same image as an Azure sandbox")
 	if !strings.Contains(section, "A large image takes longer to build, and `--timeout` (default 10m) has to allow for it") {
 		t.Error("shipelle help deploy does not say that --timeout has to allow for a large image")
+	}
+}
+
+func TestGuideAndSpecSayThatLandlockWasNotThere(t *testing.T) {
+	_, help, _ := runShipelle("help", "deploy")
+	_, section, _ := strings.Cut(help, "Sandboxes: the same image as an Azure sandbox")
+	section, _, _ = strings.Cut(section, "\n## ")
+	spec, err := os.ReadFile("../../docs/SPEC.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, text := range map[string]string{"shipelle help deploy": section, "docs/SPEC.md": string(spec)} {
+		said := ""
+		for _, line := range strings.Split(text, "\n") {
+			if strings.Contains(strings.ToLower(line), "landlock") {
+				said += line
+			}
+		}
+		for _, want := range []string{"when it was tried", "2026-12-30", "australiaeast", "Azure gives the kernel", "same user in one sandbox", "able to read each other's environment"} {
+			if !strings.Contains(said, want) {
+				t.Errorf("%s does not say %q of landlock: %q", name, want, said)
+			}
+		}
+		for _, claim := range []string{"every region", "all regions", "never", "always", "no sandbox"} {
+			if strings.Contains(strings.ToLower(said), claim) {
+				t.Errorf("%s claims %q of landlock, which nobody saw: %q", name, claim, said)
+			}
+		}
 	}
 }
