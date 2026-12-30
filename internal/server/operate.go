@@ -316,6 +316,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	repo, rerr := s.removeRepository(ctx, caller, app)
 	revoked, terr := s.revokeAppTokens(ctx, app)
 	s.dropScopeAccess(ctx, app)
+	s.dropReleases(ctx, app)
 	merr := s.dropAppScopeMap(ctx, app)
 	if beforeVolumes != nil {
 		beforeVolumes()

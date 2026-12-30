@@ -57,6 +57,7 @@ func commands() []command {
 		{name: "auth", topic: "auth", subs: []string{"docker"}, summary: "Log Docker in to the registry with a short-lived push token (auth docker)", run: authCmd},
 		{name: "tokens", topic: "auth", subs: []string{"create", "list", "revoke"}, summary: "Create, list or revoke an app's deploy or secrets tokens, for a pipeline's SHIPELLE_API_TOKEN (as fly tokens create deploy)", run: tokensCmd},
 		{name: "status", topic: "apps", summary: "Show one app's revisions, traffic, health and URL", run: showStatus},
+		{name: "releases", topic: "apps", summary: "List an app's releases, newest first: version, image, digest, when, by whom, state, and which one serves (as fly releases)", run: listReleases},
 		{name: "logs", topic: "apps", summary: "Show an app's recent logs; --follow keeps polling", run: showLogs},
 		{name: "db", topic: "deploy", subs: []string{"list", "create", "attach", "detach", "users", "connect"}, summary: "Create, list, attach or detach the environment's Postgres databases, manage who uses them (db users) and open psql on one as yourself (db connect), as fly mpg (Entra sign-in, no passwords)", run: db},
 		{name: "storage", topic: "storage", subs: []string{"create", "list", "destroy"}, summary: "Create, list or destroy a persistent object storage bucket, its access set on an app as secrets (as fly storage; the Azure Blob API)", run: storageCmd},

@@ -215,6 +215,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		image = registry + "/" + repo + "@" + digest
 		revision = app + "--" + revisionSuffix(time.Now())
 		s.audit("app.deploy.build", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision)
+		s.addRelease(ctx, app, storedRelease{Revision: revision, Image: registry + "/" + repo + ":" + req.tag, Digest: digest, DeployedAt: s.now().UTC().Truncate(time.Second), DeployedBy: caller.Name, State: releasePending})
 		building = s.postOnce(ctx, imagePost, app, revision, req.timeout, func(ctx context.Context) (string, error) {
 			d, err := s.Sandboxes.BuildImage(ctx, image, identity, s.Sandboxes.Labels(app, revision))
 			return d.ID, shown(ctx, err)
@@ -283,6 +284,7 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 		return
 	}
 	s.audit("app.deploy", caller, app, "type", appconfig.TypeSandbox, "image", image, "revision", revision, "previous", previous, "created", previous == "", "secrets", names, "sandbox", box.ID, "group", s.Sandboxes.Home().Name)
+	s.endRelease(ctx, app, revision, releaseComplete)
 	answer["state"], answer["sandbox"] = "done", box.ID
 	writeJSON(w, http.StatusOK, answer)
 }
@@ -349,6 +351,7 @@ func (s *Server) sandboxFailed(ctx context.Context, w http.ResponseWriter, calle
 }
 
 func (s *Server) dropRevision(ctx context.Context, app, revision, boxID, imageID string) string {
+	s.endRelease(ctx, app, revision, releaseFailed)
 	ids, diskIDs := map[string]bool{}, map[string]bool{}
 	if boxID != "" {
 		ids[boxID] = true

@@ -110,7 +110,7 @@ The server's app is protected, so a change is staged and never rolled out by `sh
 | `agent-key` | The dashboard's agent key. Without it no key is admitted. |
 | `sign-in-<name>` | The credential of the agent `agent:<name>`: see [Agents that sign in](#agents-that-sign-in). The server reads it on each call, so a change counts at once. |
 
-The server writes other entries to the same vault for itself: `shipelletoken--<id>` holds the hash of an app's token, `shipellesetting--<...>` the agent settings and operator-only marks, `global--<name>` a global secret, and the secret named by `SHIPELLE_SERVER_ENTRA_SECRET` the Entra client secret. `shipelletoken`, `shipellesetting` and `global` are therefore not app names.
+The server writes other entries to the same vault for itself: `shipelletoken--<id>` holds the hash of an app's token, `shipellesetting--<...>` the agent settings, the operator-only marks and the list of each app's releases, `global--<name>` a global secret, and the secret named by `SHIPELLE_SERVER_ENTRA_SECRET` the Entra client secret. `shipelletoken`, `shipellesetting` and `global` are therefore not app names.
 
 ## Sign-in
 
