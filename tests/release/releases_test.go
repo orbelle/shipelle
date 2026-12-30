@@ -634,6 +634,127 @@ func TestV0100SaysWhatChangedSinceV090(t *testing.T) {
 	}
 }
 
+func TestV0110SaysWhatChangedSinceV0100(t *testing.T) {
+	body := versionSections(t)["v0.11.0"]
+	settings, rest, ok := strings.Cut(body, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatalf("v0.11.0 does not say which rights and resources change: %q", body)
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.10.0\n")
+	if !ok {
+		t.Fatalf("v0.11.0 does not say what going back to v0.10.0 loses: %q", body)
+	}
+	if !strings.HasPrefix(strings.TrimSpace(rights), "Nothing to add or change.") {
+		t.Errorf("the rights and resources of v0.11.0 are %q", rights)
+	}
+	between := func(text, from, to string) string {
+		t.Helper()
+		_, part, ok := strings.Cut(text, "\n"+from)
+		if !ok {
+			t.Errorf("v0.11.0 has no part %q", from)
+		}
+		part, _, ok = strings.Cut(part, "\n"+to)
+		if !ok {
+			t.Errorf("v0.11.0 has no part %q after %q", to, from)
+		}
+		return part
+	}
+	const (
+		putBack  = "An earlier release that is put back, with `shipelle releases rollback <version> -a <app>`:"
+		canary   = "Part of the traffic first, with `shipelle deploy --canary <percent>`:"
+		everyApp = "One thing changes for every container app:"
+		limit    = "An entry that names apps, in `SHIPELLE_SERVER_DEPLOYERS`:"
+		may      = "What such a person or agent can do in this version, whatever the level:"
+		refused  = "Everything else is still refused, also for the named apps:"
+		beyond   = "What the limit does not reach:"
+		landlock = "The note on landlock in a sandbox:"
+		update   = "What to update for each change:"
+		untried  = "What was not tried on a real Azure:"
+	)
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the settings of v0.11.0", settings, []string{
+			"- New: no setting.\n", "- Changed: `SHIPELLE_SERVER_DEPLOYERS`.", "- Removed: no setting.\n",
+		}},
+		{"an earlier release that is put back", between(settings, putBack, canary), []string{
+			"`--timeout`", "10 minutes by default",
+			"It needs the level `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set.", "everyone who signs in may run it",
+			"An app's deploy token is refused, and so is an entry that names apps.",
+			"It works for a container app and for a sandbox. It is refused for the server's own app, for an app with the tag `Protected=true`, for one that Terraform manages and for one that shipelle did not make.",
+			"Only a release that v0.11.0 deployed can be put back.",
+			"The app gets its present secrets",
+			"An app that does not use it notices nothing.", "`shipellesetting--release-configs-<app>`",
+		}},
+		{"part of the traffic first", between(settings, canary, everyApp), []string{
+			"from 1 to 99", "`--canary-for`", "5 minutes by default",
+			"`deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set", "everyone who signs in may run it",
+			"An app's deploy token may run it for its own app. A secrets token is refused, and so is an entry that names apps.",
+			"When it is stopped, the traffic stays shared until the next `shipelle deploy` without `--canary`.",
+			"A sandbox is refused, because it has no traffic to share.", "A deploy that changes `port` is refused",
+			"An app that is deployed without `--canary` notices nothing.",
+		}},
+		{"what changes for every container app", between(settings, everyApp, limit), []string{
+			"now leaves the traffic as it is and names the newer one",
+		}},
+		{"an entry that names apps", between(settings, limit, may), []string{
+			"**It is not finished. Do not use it to separate teams, and count on nothing beyond what is written here.**",
+			"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`",
+			"An install without such an entry behaves as before",
+			"The server does not start, and ends with code 2, when an `admin` is limited",
+		}},
+		{"what a limited entry can do", between(settings, may, refused), []string{
+			"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "`shipelle apps`", "`shipelle status` and `shipelle logs`",
+			"only the name, the type, the size, the state and the tags",
+			"In the dashboard", "their own setting for agents, and nothing else",
+		}},
+		{"what a limited entry is refused", between(settings, refused, beyond), []string{
+			"Every change, such as `shipelle deploy`", "A limited `deployer` cannot deploy.",
+			"`shipelle exec`, `shipelle runs`, `shipelle releases`", "secrets, databases, buckets, volumes, services and the registry sign-in",
+			"The app tokens that the person or agent made",
+		}},
+		{"what the limit does not reach", between(settings, beyond, landlock), []string{
+			"The dashboard's agent key", "What was given before stays",
+		}},
+		{"the note on landlock", between(settings, landlock, update), []string{
+			"Only the text is new.",
+		}},
+		{"what to update for v0.11.0", between(settings, update, untried), []string{
+			"- `shipelle releases rollback` and `shipelle deploy --canary`: the server and the CLI.",
+			"- An entry that names apps: the server alone.",
+			"- The note on landlock: the CLI alone.",
+		}},
+		{"what was not tried", between(settings, untried, "Try each new feature first"), []string{
+			"- `shipelle releases rollback`: tested only against a stand-in for Azure",
+			"- `shipelle deploy --canary`: tested only against a stand-in for Azure",
+			"- An entry that names apps: tested only against a stand-in for Azure",
+			"- The note on landlock is the exception.",
+		}},
+		{"going back with an entry that names apps", between(back, "An entry that names apps:", "An app whose traffic is shared between two releases:"), []string{
+			"v0.10.0 does not start with one. It ends with code 2",
+			"Before you go back, take the whole entry off the list",
+			"Do not take off only the app names: `bob@example.com=deployer` reaches every app",
+			"Do not unset `SHIPELLE_SERVER_DEPLOYERS` when such entries were the only ones",
+		}},
+		{"going back with shared traffic", between(back, "An app whose traffic is shared between two releases:", "An app with an earlier release that was put back:"), []string{
+			"the traffic stays shared as it is",
+			"v0.10.0 then gives all traffic to the newest healthy release from before the new one",
+			"The next `shipelle deploy` there gives its release all traffic",
+			"before you go back",
+		}},
+		{"the rest of going back to v0.10.0", back, []string{
+			"the releases that v0.10.0 deployed are in the list and cannot be put back",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+}
+
 func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	for _, path := range []string{"docs/install.md", "docs/SPEC.md"} {
 		doc := readDoc(t, path)
