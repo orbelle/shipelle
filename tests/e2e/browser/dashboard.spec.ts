@@ -315,32 +315,47 @@ for (const { path, part, before, after } of [
 }
 
 test('Refresh starts one collect under repeated clicks and updates the list in place', async ({ page }) => {
+  await page.clock.install({ time: 0 });
   await signIn(page);
-  const button = page.getByTestId('refresh-button');
-  const replies: number[] = [];
-  page.on('response', async (r) => {
-    if (r.url().endsWith('/refresh') && r.request().method() === 'POST') {
-      replies.push((await r.json()).collect_id);
-    }
+  const path = '/?f=e2e-app';
+  const partPath = `${path}&part=rows`;
+  await collected(page, partPath, 'health:healthy');
+  let open = () => {};
+  const held = new Promise<void>((resolve) => { open = resolve; });
+  await page.route(/\/events(\?|$)/, async (route) => {
+    await held;
+    await route.continue();
   });
+  let posts = 0;
+  page.on('request', (r) => {
+    if (r.url().endsWith('/refresh') && r.method() === 'POST') posts++;
+  });
+  await page.goto(path);
+  await page.clock.pauseAt(24 * 60 * 60 * 1000);
+  const button = page.getByTestId('refresh-button');
+  const health = page.getByTestId('rows').getByTestId('tag').filter({ hasText: /^health:/ });
+  await expect(health).toHaveText('health:healthy');
   await page.evaluate(() => { (window as any).__notReloaded = true; });
   await setHealth(page, 'Unhealthy');
   try {
-    await page.waitForTimeout(2500);
     for (let i = 0; i < 5; i++) {
-      await button.click({ force: true, noWaitAfter: true }).catch(() => {});
+      await button.click({ force: true });
     }
+    await expect(page.getByTestId('live-state')).toHaveText(/^(collect \d+ started|joined collect \d+)$/);
+    await collected(page, partPath, 'health:unhealthy');
     await expect(button).toBeDisabled();
-    const row = page.getByTestId('app-row').filter({ has: page.getByRole('link', { name: 'e2e-app', exact: true }) });
-    await expect(row.getByTestId('tag').filter({ hasText: /^health:/ })).toHaveText('health:unhealthy', { timeout: 15_000 });
-    await expect(button).toBeEnabled({ timeout: 5_000 });
-    expect(replies.length).toBeGreaterThan(0);
-    expect(new Set(replies).size).toBe(1);
+    await expect(health).toHaveText('health:healthy');
+    open();
+    await expect(health).toHaveText('health:unhealthy', { timeout: 15_000 });
+    await expect(button).toBeEnabled();
+    expect(posts).toBe(1);
     expect(await page.evaluate(() => (window as any).__notReloaded)).toBe(true);
     await page.screenshot({ path: 'test-results/refresh.png', fullPage: true });
   } finally {
+    open();
     await setHealth(page, '');
   }
+  await collected(page, partPath, 'health:healthy');
 });
 
 test('the app Secrets section is a table whose rows are Inherited or Operator only, and the agent setting is chosen on Settings', async ({ page, baseURL }) => {
