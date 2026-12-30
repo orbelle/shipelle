@@ -456,9 +456,13 @@ type DeployResult struct {
 	State    string   `json:"state"`
 	Sandbox  string   `json:"sandbox"`
 	Group    string   `json:"group"`
+	Problem  string   `json:"problem"`
 }
 
-const DeployBuilding = "building"
+const (
+	DeployBuilding = "building"
+	DeployStaged   = "staged"
+)
 
 var ErrNothingHealthy = errors.New("no earlier revision is healthy")
 
@@ -468,6 +472,7 @@ type RollbackResult struct {
 	Serving     string `json:"serving"`
 	Activated   bool   `json:"activated"`
 	Deactivated bool   `json:"deactivated"`
+	Newer       string `json:"newer"`
 }
 
 func (c Client) Rollback(ctx context.Context, app, failed string) (RollbackResult, error) {
@@ -502,16 +507,16 @@ func (c Client) DeployFrom(ctx context.Context, app, config, tag, source string)
 	if source != "" {
 		body["source"] = source
 	}
-	return c.deploy(ctx, app, body)
+	return c.deploy(ctx, app, "deploy", body)
 }
 
 func (c Client) DeploySandbox(ctx context.Context, app, config, tag, source, revision string, left time.Duration) (DeployResult, error) {
-	return c.deploy(ctx, app, map[string]any{"config": config, "tag": tag, "source": source, "revision": revision, "timeoutSeconds": int(math.Ceil(left.Seconds()))})
+	return c.deploy(ctx, app, "deploy", map[string]any{"config": config, "tag": tag, "source": source, "revision": revision, "timeoutSeconds": int(math.Ceil(left.Seconds()))})
 }
 
-func (c Client) deploy(ctx context.Context, app string, body map[string]any) (DeployResult, error) {
+func (c Client) deploy(ctx context.Context, app, action string, body map[string]any) (DeployResult, error) {
 	var out DeployResult
-	p, err := appPath(app, "deploy")
+	p, err := appPath(app, action)
 	if err != nil {
 		return out, err
 	}

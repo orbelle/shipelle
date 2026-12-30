@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,6 +31,7 @@ type rollbackResult struct {
 	Serving     string
 	Activated   bool
 	Deactivated bool
+	Newer       string
 	Done        bool
 }
 
@@ -75,13 +77,37 @@ func (s *Server) revisions(ctx context.Context, app string) ([]revisionRow, erro
 	return revs, err
 }
 
+func createdBefore(revs []revisionRow, name, other string) bool {
+	var first, second *revisionRow
+	for i := range revs {
+		switch revs[i].Name {
+		case name:
+			first = &revs[i]
+		case other:
+			second = &revs[i]
+		}
+	}
+	return first != nil && second != nil && first.Properties.CreatedTime.Time.Before(second.Properties.CreatedTime.Time)
+}
+
 func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackResult, error) {
 	var out rollbackResult
 	revs, err := s.revisions(ctx, app)
 	if err != nil {
 		return out, err
 	}
+	var live deployedApp
+	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &live); err != nil {
+		return out, err
+	}
+	if newest := live.Properties.LatestRevisionName; newest != "" && newest != failed && live.pinned() == "" && !createdBefore(revs, newest, failed) {
+		out.Serving, out.Newer = live.serving(), newest
+		return out, nil
+	}
 	good, ok := lastHealthy(revs, failed)
+	if i := slices.IndexFunc(revs, func(r revisionRow) bool { return r.Name == live.pinned() }); i >= 0 && revs[i].Name != failed {
+		good, ok = revs[i], true
+	}
 	if !ok {
 		return out, errNoHealthyRevision
 	}
@@ -150,7 +176,7 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller)
 		return
 	}
 	res, err := s.rollbackApp(r.Context(), app, body.Failed)
-	if res.Done || errors.Is(err, errNoHealthyRevision) {
+	if res.Done || res.Newer != "" || errors.Is(err, errNoHealthyRevision) {
 		s.endRelease(r.Context(), app, body.Failed, releaseFailed)
 	}
 	if errors.Is(err, errNoHealthyRevision) {
@@ -162,6 +188,6 @@ func (s *Server) rollback(w http.ResponseWriter, r *http.Request, caller Caller)
 		s.armFail(w, "app.rollback", app, caller, err)
 		return
 	}
-	s.audit("app.rollback", caller, app, "failed", body.Failed, "serving", res.Serving, "activated", res.Activated, "deactivated", res.Deactivated)
-	writeJSON(w, http.StatusOK, map[string]any{"app": app, "failed": body.Failed, "serving": res.Serving, "activated": res.Activated, "deactivated": res.Deactivated})
+	s.audit("app.rollback", caller, app, "failed", body.Failed, "serving", res.Serving, "activated", res.Activated, "deactivated", res.Deactivated, "newer", res.Newer)
+	writeJSON(w, http.StatusOK, map[string]any{"app": app, "failed": body.Failed, "serving": res.Serving, "activated": res.Activated, "deactivated": res.Deactivated, "newer": res.Newer})
 }

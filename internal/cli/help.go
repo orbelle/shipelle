@@ -22,7 +22,7 @@ var topics = []topic{
 	{"deploy", "Deploy an app", "deploy/app.toml, the image tag, shipelle deploy and the examples/hello flow"},
 	{"secrets", "Secrets", "secrets as environment variables, as fly secrets: set, import, list, unset, deploy"},
 	{"access", "Access", "who can reach an app: access public, private (the default, behind Entra sign-in) or internal"},
-	{"apps", "Operate apps", "list, status, releases, logs, scale, restart, stop, start, destroy, exec, images prune, and certs for a domain of its own"},
+	{"apps", "Operate apps", "list, status, releases (and releases rollback), logs, scale, restart, stop, start, destroy, exec, images prune, and certs for a domain of its own"},
 	{"auth", "Sign-in", "environments and sign-ins: shipelle env, login and logout"},
 	{"storage", "Object storage", "a persistent bucket per app, as fly storage: shipelle storage create, list and destroy, and the variables the app reads"},
 	{"volumes", "Volumes", "persistent storage as fly volumes: shipelle volumes create, list and destroy, and [[mounts]] in deploy/app.toml"},
