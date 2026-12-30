@@ -247,6 +247,29 @@ async function setHealth(page: Page, health: string) {
   expect(r.status()).toBe(204);
 }
 
+test('an app page shows its load, and says so when the metrics are missing', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/apps/e2e-app');
+  await expect(page.getByTestId('load-requests')).toHaveText('3456');
+  await expect(page.getByTestId('load-errors')).toHaveText('12 (status 5xx)');
+  await expect(page.getByTestId('load-response-time')).toHaveText('84 ms average, 84 ms highest');
+  await expect(page.getByTestId('load-cpu')).toHaveText('0.120 cores average, 0.120 cores highest');
+  await expect(page.getByTestId('load-memory')).toHaveText('180 MiB average, 180 MiB highest');
+  await expect(page.getByTestId('load-replicas')).toHaveText('2 at most in one revision');
+  const down = async (on: boolean) => expect((await page.request.post(`${fake}/debug/metrics-down?on=${on}`)).status()).toBe(204);
+  await down(true);
+  try {
+    await page.reload();
+    await expect(page.getByTestId('load-missing')).toContainText('The metrics are missing');
+    await expect(page.getByTestId('revision')).not.toHaveCount(0);
+  } finally {
+    await down(false);
+  }
+  await page.route('**/apps/e2e-app/load?part=1', (route) => route.abort());
+  await page.reload();
+  await expect(page.getByTestId('load-box')).toHaveText('The metrics are missing.');
+});
+
 test('a health change reaches an open app page by SSE, with no reload and no click', async ({ page }) => {
   await signIn(page);
   await page.getByRole('link', { name: 'e2e-app', exact: true }).click();

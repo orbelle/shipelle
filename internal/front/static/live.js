@@ -131,10 +131,17 @@
     });
   }
 
-  var logs = document.getElementById("logs");
-  if (logs && logs.getAttribute("data-src") && window.fetch) {
-    fetch(logs.getAttribute("data-src"), { credentials: "same-origin" }).then(function (r) { return r.text(); }).then(function (html) {
-      logs.innerHTML = html;
-    }, function () {});
-  }
+  ["load", "logs"].forEach(function (id) {
+    var box = document.getElementById(id);
+    if (!box || !box.getAttribute("data-src") || !window.fetch) return;
+    fetch(box.getAttribute("data-src"), { credentials: "same-origin" }).then(function (r) {
+      if (!r.ok || r.redirected) throw new Error("status " + r.status);
+      return r.text();
+    }).then(function (html) {
+      box.innerHTML = html;
+    }).catch(function () {
+      var missing = box.getAttribute("data-missing");
+      if (missing) box.textContent = missing;
+    });
+  });
 })();
