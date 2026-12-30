@@ -100,6 +100,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `GET /v1/apps` | `internal/server/read.go` | See every app and sandbox. Outside, a row is [reduced](#what-the-list-shows) |
 | `GET /v1/apps/{app}` | `internal/server/read.go` | Inside. The status shows the image, the identity, the ports and the revisions, which a row outside does not |
 | `GET /v1/apps/{app}/logs` | `internal/server/read.go` | Inside |
+| `GET /v1/apps/{app}/releases` | `internal/server/releases.go` | Inside |
 | `POST /v1/apps/{app}/create` | `internal/server/registry.go` | Inside, also for a name that does not exist yet |
 | `POST /v1/apps/{app}/deploy` | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml) |
 | `POST /v1/apps/{app}/rollback` | `internal/server/rollback.go` | Inside. The failed revision must already be one of the app |
