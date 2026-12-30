@@ -4,6 +4,81 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+## v0.9.0
+
+The deploy of a sandbox with `suspend_after` now works. It always failed before. An app can also have a domain of its own, with `shipelle certs`, which needs a new role. Update if you want one of these; an install that uses neither has nothing to set or assign.
+
+### Settings
+
+- New: no setting. There is a new command:
+  - `shipelle certs add <domain> -a <app>` makes a public or private app answer at `https://<domain>`, with a certificate that Azure makes and renews. An internal app is refused.
+  - While the DNS records of the domain are missing, it prints the ones to make, changes nothing in Azure and ends with exit code 1. Make them, and run it again. Shipelle makes no DNS record.
+  - It waits up to 20 minutes for Azure. When it stops before the end, run it again and it goes on from there.
+  - The domain stays when the app is deployed again. On a private app, sign-in works there too.
+  - `shipelle certs remove <domain> -a <app>` takes off the domain, the certificate that shipelle made and the sign-in address, and nothing else. A domain that was bound without shipelle is refused.
+  - Both need the level `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set. An app's deploy token is refused. `shipelle help apps` says more.
+- Changed: no setting. Three things behave differently:
+  - The deploy of a sandbox with `suspend_after` failed before, because the request to Azure left out the mode of the suspend, which Azure requires. The error had `creating it:` and `400 Bad Request`, and did not say what was wrong. The mode is now sent, and it is `Memory`. `suspend_after` itself is written as before.
+  - When Azure refuses a request for a sandbox, the error of `shipelle deploy`, `status`, `exec`, `stop`, `start` and `destroy` now shows the status, Azure's error code and the names of the refused fields, such as `400 Bad Request, refused fields AutoSuspendPolicy.Mode`. Before, most of these errors showed only the status.
+  - `shipelle destroy` of an app also removes the certificates that shipelle made for its domains, and their sign-in addresses.
+- Removed: no setting.
+
+What a suspended sandbox does:
+
+- Azure suspends it after the time in `suspend_after` without incoming traffic, a command, a shell or a file operation. A program that works or waits inside it does not count.
+- Its memory is kept, and its program goes on from there when it is started again, with `shipelle start <app>`.
+- Whether Azure also starts it by itself, such as for a request or for `shipelle exec`, is not known: shipelle's code does not show it.
+
+What the error of a refused request leaves out:
+
+- The text that Azure gives beside the code and the names, because it may repeat the value of a secret.
+- A code or name that contains the value of a secret of the app, and in `shipelle deploy` also one that contains the value of a variable.
+- A code or name of more than 128 characters, or with a character other than a letter, a digit or one of `_ . $ ' [ ] -`.
+- Every code and name, when the server cannot read the app's secrets to compare them.
+- An answer about a disk image or a snapshot that has no code and no names still shows its text, as before, unless that contains such a value.
+
+What to update for each change:
+
+- `suspend_after`: the server alone. A CLI of v0.7.0 or later works with it as it is. In the CLI of v0.9.0 only the text of `shipelle help deploy` is new for it.
+- The errors of a sandbox, and `shipelle destroy`: the server alone.
+- `shipelle certs`: the server and the CLI. An older CLI does not have the command.
+
+All of this has been tested only against a stand-in for Azure, and not yet on the real one. Try `suspend_after` with one sandbox first, and `shipelle certs` with an app that nobody depends on.
+
+[install.md](install.md#13-behind-a-firewall) now also says how to put an environment behind a web application firewall. That is optional, and an install without one has nothing to change.
+
+### Rights and resources
+
+Only for those who use `shipelle certs`; otherwise there is nothing to add or change.
+
+- New: the custom role App certificates, with four actions and no data actions. Assign it to the server's identity on the Container Apps environment:
+  - `Microsoft.App/managedEnvironments/read`
+  - `Microsoft.App/managedEnvironments/managedCertificates/read`
+  - `Microsoft.App/managedEnvironments/managedCertificates/write`
+  - `Microsoft.App/managedEnvironments/managedCertificates/delete`
+- The role is needed only for `shipelle certs`, and for `shipelle destroy` of an app that got a domain with it, which removes the certificate. The deploy of a sandbox does not need it.
+- The environment has to be reachable from the internet for `shipelle certs`. There is no resource to create.
+
+### Going back to v0.8.1
+
+A sandbox that was deployed with `suspend_after`:
+
+- It stays, and Azure still suspends it, because the time and the mode are kept in Azure. `shipelle status`, `exec`, `stop`, `start` and `destroy` of v0.8.1 send the same requests for it as v0.9.0.
+- Its next deploy fails there while `deploy/app.toml` has `suspend_after`, with `400 Bad Request` and no name of a field. The sandbox that is there stays. Without `suspend_after` the deploy works, and the new sandbox is never suspended.
+
+An app that has a domain of its own:
+
+- The domain and its certificate stay on the app, also when v0.8.1 deploys it. Azure renews the certificate, and v0.8.1 has no part in that.
+- Sign-in at the domain keeps working on an app that was private before. When v0.8.1 makes a public app private, sign-in at the domain does not work until v0.9.0 deploys the app again.
+- When v0.8.1 makes a private app public, the sign-in address of the domain stays in the Entra application.
+- `shipelle certs` does not work there, so a domain cannot be added or removed. If you do not want to keep a domain, run `shipelle certs remove` before you go back. One that was not finished stays as it is, until `shipelle certs add` runs with v0.9.0 again.
+- `shipelle destroy` of v0.8.1 leaves the certificate in the environment and, for a private app, the sign-in address in the Entra application. After an update to v0.9.0 again, `shipelle certs remove <domain> -a <app>` removes both, also when the app is gone.
+- v0.8.1 does not use the role App certificates. It can stay for the next update.
+
+What is not known, because the code does not show it: whether Azure changes anything by itself in a sandbox that stays suspended for long, or in a certificate whose app is gone.
+
+Errors of a refused sandbox request mostly show only the status again. Nothing else changes, and no app, sandbox, secret or other data is lost by going back.
+
 ## v0.8.1
 
 The deploy of a sandbox with a large image now works when Azure takes longer than 30 seconds to answer the request for its disk image. It failed before. Update if you deploy sandboxes; for every other install nothing changes.
