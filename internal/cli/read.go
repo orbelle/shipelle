@@ -192,6 +192,9 @@ func showStatus(d deps, args []string, stdout, stderr io.Writer) int {
 	for _, p := range st.Ports {
 		fmt.Fprintf(stdout, "port         %d/tcp internal: other shipelle apps dial %s\n", p.Port, p.Address)
 	}
+	if st.Concurrency > 0 {
+		fmt.Fprintf(stdout, "requests     %d at once per replica\n", st.Concurrency)
+	}
 	fmt.Fprintf(stdout, "identity     %s\nidentities   %s\nlast deploy  %s\n", orDash(st.Identity), orDash(strings.Join(st.Identities, ", ")), last)
 	if p := st.Provisioning; p.State != "" {
 		line := p.State
