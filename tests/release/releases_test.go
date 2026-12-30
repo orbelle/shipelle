@@ -420,6 +420,82 @@ func TestV081SaysWhatChangedSinceV080(t *testing.T) {
 	}
 }
 
+func TestV090SaysWhatChangedSinceV081(t *testing.T) {
+	body := versionSections(t)["v0.9.0"]
+	settings, rest, ok := strings.Cut(body, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatalf("v0.9.0 does not say which rights and resources change: %q", body)
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.8.1\n")
+	if !ok {
+		t.Fatalf("v0.9.0 does not say what going back to v0.8.1 loses: %q", body)
+	}
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the settings of v0.9.0", settings, []string{
+			"- New: no setting. ",
+			"- Changed: no setting. ",
+			"- Removed: no setting.\n",
+			"The deploy of a sandbox with `suspend_after` failed before, because the request to Azure left out the mode of the suspend",
+			"The mode is now sent",
+			"Its memory is kept, and its program goes on from there when it is started again, with `shipelle start <app>`.",
+			"Whether Azure also starts it by itself, such as for a request or for `shipelle exec`, is not known",
+			"now shows the status, Azure's error code and the names of the refused fields",
+			"The text that Azure gives beside the code and the names, because it may repeat the value of a secret.",
+			"A code or name that contains the value of a secret of the app, and in `shipelle deploy` also one that contains the value of a variable.",
+			"A code or name of more than 128 characters, or with a character other than",
+			"Every code and name, when the server cannot read the app's secrets",
+			"still shows its text, as before, unless that contains such a value.",
+			"`shipelle certs add <domain> -a <app>` makes a public or private app answer at `https://<domain>`, with a certificate that Azure makes and renews.",
+			"While the DNS records of the domain are missing, it prints the ones to make, changes nothing in Azure and ends with exit code 1.",
+			"`shipelle certs remove <domain> -a <app>` takes off the domain, the certificate that shipelle made and the sign-in address, and nothing else.",
+			"`shipelle destroy` of an app also removes the certificates that shipelle made for its domains",
+			"- `suspend_after`: the server alone.",
+			"- The errors of a sandbox, and `shipelle destroy`: the server alone.",
+			"- `shipelle certs`: the server and the CLI.",
+			"All of this has been tested only against a stand-in for Azure, and not yet on the real one.",
+		}},
+		{"the rights and resources of v0.9.0", rights, []string{
+			"Only for those who use `shipelle certs`; otherwise there is nothing to add or change.",
+			"the custom role App certificates, with four actions and no data actions. Assign it to the server's identity on the Container Apps environment:",
+			"The role is needed only for `shipelle certs`, and for `shipelle destroy` of an app that got a domain with it",
+		}},
+		{"going back to v0.8.1", back, []string{
+			"It stays, and Azure still suspends it",
+			"Its next deploy fails there while `deploy/app.toml` has `suspend_after`",
+			"The sandbox that is there stays.",
+			"Without `suspend_after` the deploy works, and the new sandbox is never suspended.",
+			"The domain and its certificate stay on the app, also when v0.8.1 deploys it.",
+			"When v0.8.1 makes a public app private, sign-in at the domain does not work until v0.9.0 deploys the app again.",
+			"`shipelle certs` does not work there",
+			"`shipelle destroy` of v0.8.1 leaves the certificate in the environment",
+			"What is not known, because the code does not show it:",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+	install := readDoc(t, "docs/install.md")
+	_, role, _ := strings.Cut(install, "\nApp certificates\n")
+	role, _, _ = strings.Cut(role, "```")
+	want := strings.Fields(role)
+	var got []string
+	for _, m := range regexp.MustCompile("(?m)^  - `(Microsoft\\.App/\\S+)`$").FindAllStringSubmatch(rights, -1) {
+		got = append(got, m[1])
+	}
+	if len(want) != 4 || !slices.Equal(got, want) {
+		t.Errorf("v0.9.0 gives App certificates %q, docs/install.md %q", got, want)
+	}
+	if !strings.Contains(install, "| App certificates (custom, below) | The Container Apps environment |") {
+		t.Error("docs/install.md gives App certificates another scope than v0.9.0")
+	}
+}
+
 func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	for _, path := range []string{"docs/install.md", "docs/SPEC.md"} {
 		doc := readDoc(t, path)
