@@ -1095,6 +1095,32 @@ func (c Client) DatabaseUsers(ctx context.Context, db string) ([]DatabaseUser, e
 	return out.Users, nil
 }
 
+type DatabaseBackup struct {
+	Name      string    `json:"name"`
+	Type      string    `json:"type"`
+	Completed time.Time `json:"completed"`
+}
+
+type DatabaseBackups struct {
+	Env      string           `json:"env"`
+	Database string           `json:"database"`
+	Server   string           `json:"server"`
+	Earliest time.Time        `json:"earliest,omitzero"`
+	Latest   time.Time        `json:"latest,omitzero"`
+	Backups  []DatabaseBackup `json:"backups"`
+}
+
+func (c Client) DatabaseBackups(ctx context.Context, db string) (DatabaseBackups, error) {
+	var out DatabaseBackups
+	if err := c.dbDo(ctx, http.MethodGet, dbPath(db, "backups"), nil, &out); err != nil {
+		return out, err
+	}
+	if out.Backups == nil {
+		out.Backups = []DatabaseBackup{}
+	}
+	return out, nil
+}
+
 func (c Client) AddDatabaseUser(ctx context.Context, db, who, role string) (DatabaseResult, error) {
 	var out DatabaseResult
 	return out, c.dbDo(ctx, http.MethodPost, dbPath(db, "users"), map[string]string{"who": who, "role": role}, &out)
