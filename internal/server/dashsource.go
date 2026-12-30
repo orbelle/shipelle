@@ -17,6 +17,8 @@ import (
 	"github.com/orbelle/shipelle/internal/loganalytics"
 )
 
+const loadLimit = 5 * time.Second
+
 var LogWindows = []string{"15m", "1h", "6h", "24h"}
 
 func unixMs(t time.Time) int64 {
@@ -119,6 +121,26 @@ func (d DashActions) Logs(ctx context.Context, c *dashpb.Caller, app, since stri
 		out = append(out, &dashpb.LogLine{TimeUnixMs: unixMs(l.Time), Revision: l.Revision, Stream: l.Stream, Line: l.Line})
 	}
 	return out, nil
+}
+
+func metricPB(m apps.Metric) *dashpb.Metric {
+	return &dashpb.Metric{Average: m.Average, Maximum: m.Maximum, Total: m.Total}
+}
+
+func (d DashActions) Load(ctx context.Context, c *dashpb.Caller, app string) (*dashpb.Load, error) {
+	s, caller := d.S, callerFrom(c)
+	ctx, cancel := context.WithTimeout(ctx, loadLimit)
+	defer cancel()
+	l, err := apps.GetLoad(ctx, s.ARM, app, time.Now())
+	if err != nil {
+		s.Log.Error("app.load", "caller", caller.Name, "app", app, "error", err.Error())
+		return nil, status.Error(codes.Unavailable, "Azure did not give the metrics")
+	}
+	s.Log.Info("app.load", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "via", "dashboard")
+	return &dashpb.Load{
+		Requests: metricPB(l.Requests), Errors: metricPB(l.Errors), ResponseMs: metricPB(l.ResponseTime),
+		NanoCores: metricPB(l.NanoCores), MemoryBytes: metricPB(l.MemoryBytes), Replicas: metricPB(l.Replicas),
+	}, nil
 }
 
 func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action string, min, max int, confirm string) (string, error) {

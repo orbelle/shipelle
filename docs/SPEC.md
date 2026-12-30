@@ -93,6 +93,7 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - shipelle deploy creates or updates the app, waits for the new revision to be healthy, and otherwise puts the last healthy revision back and says so.
 - An app has secrets, databases, volumes, object storage, extra internal ports, a release command and scaling, also by the requests that one replica takes at once, each through the CLI, with no infrastructure change.
 - shipelle images prune removes old images of an app from the registry. It keeps the newest, as many as asked, every image that an app of the environment runs and every image named to be kept, and with --dry-run it only shows what it would remove. The server removes them; the sign-in that pushes images cannot delete.
+- The page of an app that runs as a container app shows its load of the last hour to everyone who may read: requests, errors, response time, CPU, memory and replicas, as Azure measures them. When Azure does not give them, the rest of the page is shown and says that the metrics are missing.
 - An app may run as an identity the operator has allowed by name.
 - An app may run commands on a schedule, which its deploy/app.toml names with a cron schedule in UTC. shipelle deploy makes an Azure job for each, which runs the command in the app's image with its variables, secrets, volumes and size. A schedule that cannot be read is refused with the reason, and nothing is changed.
 - Azure gives no job the identity of an app, so each schedule has an identity of its own beside the named ones of the app. Shipelle gives it the access that the app has through shipelle, to databases, data sets and services, and never more. What is attached later reaches it, and what is detached is taken from it. An Azure role that someone gave by hand to the app's own identity does not reach it: for that the app names an identity that the operator allows.
@@ -113,7 +114,8 @@ In Shipelle and not in fly.io: the register of internal APIs, attach, data sets,
 - scale, restart and every other command for something that a sandbox does not have are refused with the reason, and nothing is changed.
 - shipelle certs add gives an app a domain of its own, as fly certs does. The environment makes and renews its certificate, and the domain stays when the app is deployed again. While the DNS records are missing, the command prints them and changes nothing: shipelle makes no DNS record. On a private app, sign-in works at that domain.
 - shipelle certs remove takes the domain off again, with the certificate that shipelle made and the sign-in address, and nothing else. shipelle destroy does the same for the domains of the app.
-- An app may have a list of its releases, and a return to an earlier one. These are in fly.io and not yet in Shipelle.
+- shipelle releases lists the releases of an app, newest first, as fly releases does: the version, the image and its digest, when, who deployed it and the state, and which one serves. A deploy that was rolled back is shown as failed. The server records each deploy as it makes it, for a container app and a sandbox alike, and keeps the newest.
+- An app may have a return to an earlier release. This is in fly.io and not yet in Shipelle.
 
 ## Access
 

@@ -331,6 +331,10 @@ func (f *fakeActions) Logs(context.Context, *dashpb.Caller, string, string) ([]*
 	return []*dashpb.LogLine{{Line: "hello"}}, nil
 }
 
+func (f *fakeActions) Load(context.Context, *dashpb.Caller, string) (*dashpb.Load, error) {
+	return &dashpb.Load{}, nil
+}
+
 func dial(t *testing.T, s *Server) dashpb.DashboardClient {
 	t.Helper()
 	lis := bufconn.Listen(1 << 20)

@@ -8,6 +8,7 @@ service Dashboard {
   rpc ListApps(ListAppsRequest) returns (Snapshot);
   rpc GetApp(GetAppRequest) returns (AppDetail);
   rpc AppLogs(AppLogsRequest) returns (Logs);
+  rpc AppLoad(AppLoadRequest) returns (Load);
   rpc Act(ActRequest) returns (ActReply);
   rpc Refresh(RefreshRequest) returns (RefreshReply);
   rpc Watch(WatchRequest) returns (stream Change);
@@ -130,6 +131,26 @@ message LogLine {
 
 message Logs {
   repeated LogLine lines = 1;
+}
+
+message AppLoadRequest {
+  string name = 1;
+  Caller caller = 2;
+}
+
+message Metric {
+  optional double average = 1;
+  optional double maximum = 2;
+  optional double total = 3;
+}
+
+message Load {
+  Metric requests = 1;
+  Metric errors = 2;
+  Metric response_ms = 3;
+  Metric nano_cores = 4;
+  Metric memory_bytes = 5;
+  Metric replicas = 6;
 }
 
 message ActRequest {
