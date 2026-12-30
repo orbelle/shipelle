@@ -44,6 +44,7 @@ func hasEntry(list []any, want map[string]any) bool {
 }
 
 func TestDeployMounts(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withStorage)
 	az.ARM[envStoragesDir+"/hello-data"] = ownStorage("hello-data")
 	az.ARM[stSharesPath+"/hello-data"] = ownShare("data")
@@ -69,6 +70,7 @@ func TestDeployMounts(t *testing.T) {
 }
 
 func TestDeployMountMissingVolume(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withStorage)
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(mountsTOML, "v0.1.0"))
 	if code != 400 || !strings.Contains(body, "shipelle volumes create data -a hello") {
@@ -80,6 +82,7 @@ func TestDeployMountMissingVolume(t *testing.T) {
 }
 
 func TestDeployDoesNotMountAnotherToolsStorage(t *testing.T) {
+	t.Parallel()
 	type setup struct{ storage, share string }
 	cases := []setup{{ownStorage("hello-data"), `{"name":"hello-data","properties":{"metadata":{"app":"hello"}}}`}}
 	for _, f := range foreignStorages {
@@ -99,6 +102,7 @@ func TestDeployDoesNotMountAnotherToolsStorage(t *testing.T) {
 }
 
 func TestDeployMountNoAccount(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(mountsTOML, "v0.1.0"))
 	if code != 409 || !strings.Contains(body, "SHIPELLE_SERVER_STORAGE_ACCOUNT") {
@@ -110,6 +114,7 @@ func TestDeployMountNoAccount(t *testing.T) {
 }
 
 func TestDeployWithoutMountsDropsThem(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withStorage)
 	az.ARM[appsPath+"hello"] = appMountingVolume("data", "/data")
 	az.ARM[envStoragesDir+"/hello-data"] = ownStorage("hello-data")
@@ -129,6 +134,7 @@ func TestDeployWithoutMountsDropsThem(t *testing.T) {
 }
 
 func TestSyncKeepsVolumeMounts(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle", withStorage)
 	az.ARM[appsPath+"hello"] = appMountingVolume("data", "/data")
 	code, body := e.call(t, "POST", "/v1/apps/hello/secrets/sync", e.is.sign("k1", claims(nil)), `{"names":["greeting"]}`)

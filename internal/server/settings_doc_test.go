@@ -40,6 +40,7 @@ func documented(section string) map[string]bool {
 }
 
 func TestSettingsDocListsEverySettingWithItsMeaning(t *testing.T) {
+	t.Parallel()
 	doc := settingsDoc(t)
 	read := map[string]bool{}
 	if _, err := ConfigFromEnv(func(k string) string { read[k] = true; return "" }); err == nil {

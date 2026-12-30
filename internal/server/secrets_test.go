@@ -14,6 +14,7 @@ import (
 )
 
 func TestConfigFromEnv(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{
 		"SHIPELLE_SERVER_VAULT_URL": "https://dev-kv.vault.azure.net/", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "mi",
 		"SHIPELLE_SERVER_SUBSCRIPTION": "sub", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix,
@@ -43,6 +44,7 @@ func TestConfigFromEnv(t *testing.T) {
 }
 
 func TestConfigNamesEveryMissingSettingAtOnce(t *testing.T) {
+	t.Parallel()
 	_, err := ConfigFromEnv(func(string) string { return "" })
 	if err == nil {
 		t.Fatal("an empty environment configured a server")
@@ -82,6 +84,7 @@ func TestConfigRefusesSecretsInTheEnvironment(t *testing.T) {
 }
 
 func TestConfigEntraSettings(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{
 		"SHIPELLE_SERVER_VAULT_URL": "https://kv", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "mi",
 		"SHIPELLE_SERVER_SUBSCRIPTION": "sub", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix,
@@ -117,6 +120,7 @@ func TestConfigEntraSettings(t *testing.T) {
 }
 
 func TestConfigNeedsTheManagedIdentity(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{
 		"SHIPELLE_SERVER_VAULT_URL": "https://kv", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "mi",
 		"SHIPELLE_SERVER_SUBSCRIPTION": "sub", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix,
@@ -140,6 +144,7 @@ func request(tok string) *http.Request {
 }
 
 func TestAuth(t *testing.T) {
+	t.Parallel()
 	is := newIssuer(t)
 	a := NewAuthenticator(is.config(), is.srv.Client())
 	caller, err := a.Check(request(is.sign("k1", claims(nil))))
@@ -168,6 +173,7 @@ func TestAuth(t *testing.T) {
 }
 
 func TestJWKSRefreshOnUnknownKid(t *testing.T) {
+	t.Parallel()
 	is := newIssuer(t)
 	a := NewAuthenticator(is.config(), is.srv.Client())
 	if _, err := a.Check(request(is.sign("k1", claims(nil)))); err != nil {
@@ -194,6 +200,7 @@ func TestJWKSRefreshOnUnknownKid(t *testing.T) {
 }
 
 func TestVault(t *testing.T) {
+	t.Parallel()
 	fv := newFakeVault(t)
 	v := Vault{URL: fv.URL(), Tokens: staticTokens("vault-tok"), HTTP: fv.Client(), RecoverWait: time.Millisecond}
 	ctx := context.Background()
@@ -236,6 +243,7 @@ func TestVault(t *testing.T) {
 }
 
 func TestVaultListFollowsKeyVaultNextLink(t *testing.T) {
+	t.Parallel()
 	fv := newFakeVault(t)
 	fv.pageSize = 1
 	v := Vault{URL: fv.URL(), Tokens: staticTokens("vault-tok"), HTTP: fv.Client(), RecoverWait: time.Millisecond}
@@ -258,6 +266,7 @@ func TestVaultListFollowsKeyVaultNextLink(t *testing.T) {
 }
 
 type apiEnv struct {
+	s    *Server
 	is   *issuer
 	fv   *fakeVault
 	srv  *httptest.Server
@@ -297,6 +306,7 @@ func (e *apiEnv) call(t *testing.T, method, path, tok, body string) (int, string
 }
 
 func TestHealthz(t *testing.T) {
+	t.Parallel()
 	e := newAPI(t)
 	if code, body := e.call(t, "GET", "/healthz", "", ""); code != 200 || !strings.Contains(body, "ok") {
 		t.Fatalf("healthz: %d %s", code, body)
@@ -307,6 +317,7 @@ func TestHealthz(t *testing.T) {
 }
 
 func TestAPI(t *testing.T) {
+	t.Parallel()
 	e := newAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	if code, _ := e.call(t, "PUT", "/v1/apps/web/secrets/db-password", tok, `{"value":"s3cret"}`); code != 204 {
@@ -361,6 +372,7 @@ func TestAPI(t *testing.T) {
 }
 
 func TestAuditNeverLogsValue(t *testing.T) {
+	t.Parallel()
 	e := newAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	e.call(t, "PUT", "/v1/apps/web/secrets/db-password", tok, `{"value":"do-not-log-me"}`)

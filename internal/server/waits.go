@@ -1,0 +1,32 @@
+package server
+
+import "time"
+
+type waits struct {
+	provisionPoll     time.Duration
+	provisionWait     time.Duration
+	opEvery           time.Duration
+	opTries           int
+	sandboxStep       time.Duration
+	sandboxEvery      time.Duration
+	sandboxPowerLimit time.Duration
+	sandboxExecLimit  time.Duration
+}
+
+var normalWaits = waits{
+	provisionPoll:     2 * time.Second,
+	provisionWait:     3 * time.Minute,
+	opEvery:           3 * time.Second,
+	opTries:           20,
+	sandboxStep:       150 * time.Second,
+	sandboxEvery:      3 * time.Second,
+	sandboxPowerLimit: 90 * time.Second,
+	sandboxExecLimit:  200 * time.Second,
+}
+
+func (s *Server) waiting() *waits {
+	if s.waits == nil {
+		return &normalWaits
+	}
+	return s.waits
+}

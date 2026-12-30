@@ -24,6 +24,7 @@ func newRunsAPI(t *testing.T) (*apiEnv, *azfake.Server) {
 }
 
 func TestRunsShowTimeResultAndOutput(t *testing.T) {
+	t.Parallel()
 	e, az := newRunsAPI(t)
 	query := ""
 	az.Logs = func(q string) (int, string) {
@@ -63,6 +64,7 @@ func TestRunsShowTimeResultAndOutput(t *testing.T) {
 }
 
 func TestRunsThatHaveNotStarted(t *testing.T) {
+	t.Parallel()
 	e, az := newRunsAPI(t)
 	waiting := `{"name":"hello-nightly-103","properties":{"status":"Unknown"}}`
 	started := `{"name":"hello-nightly-100","properties":{"status":"Succeeded","startTime":"2026-12-28T02:00:00Z","endTime":"2026-12-28T02:01:00Z"}}`
@@ -85,6 +87,7 @@ func TestRunsThatHaveNotStarted(t *testing.T) {
 }
 
 func TestRunsWithoutOutputOrSchedule(t *testing.T) {
+	t.Parallel()
 	e, az := newRunsAPI(t)
 	az.Logs = func(string) (int, string) { return 400, "Failed to resolve table" }
 	if code, body := e.as(t, "GET", "/v1/apps/hello/runs", ""); code != 200 || !strings.Contains(body, `"result":"Failed"`) {

@@ -141,14 +141,16 @@ func newOperateAPIWith(t *testing.T, self string, with func(*Server)) (*apiEnv, 
 		ARM:   arm.Client{BaseURL: fa.srv.URL, Scope: Scope(cfg), Tokens: staticTokens("arm-tok"), HTTP: fa.srv.Client()},
 		Log:   slog.New(slog.NewJSONHandler(logs, nil)),
 		Self:  self,
+		waits: copyOf(normalWaits),
 	}
 	with(s)
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	return &apiEnv{is: is, fv: fv, srv: srv, logs: logs}, fa
+	return &apiEnv{s: s, is: is, fv: fv, srv: srv, logs: logs}, fa
 }
 
 func TestOperate(t *testing.T) {
+	t.Parallel()
 	e, fa := newOperateAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	code, body := e.call(t, "POST", "/v1/apps/web/scale", tok, `{"min":0,"max":3}`)
@@ -212,6 +214,7 @@ func TestOperate(t *testing.T) {
 }
 
 func TestOperateAudit(t *testing.T) {
+	t.Parallel()
 	e, _ := newOperateAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	e.call(t, "POST", "/v1/apps/web/scale", tok, `{"min":1,"max":2}`)
@@ -228,6 +231,7 @@ func TestOperateAudit(t *testing.T) {
 }
 
 func TestDestroyRefusesSelf(t *testing.T) {
+	t.Parallel()
 	e, fa := newOperateAPIAs(t, "web")
 	fa.apps["other"] = true
 	tok := e.is.sign("k1", claims(nil))
@@ -248,6 +252,7 @@ func TestDestroyRefusesSelf(t *testing.T) {
 }
 
 func TestConfigSelf(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{
 		"SHIPELLE_SERVER_VAULT_URL": "https://v",
 		"SHIPELLE_SERVER_ENV":       "dev", "AZURE_CLIENT_ID": "c", "SHIPELLE_SERVER_SUBSCRIPTION": "s", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix,
@@ -271,6 +276,7 @@ func seedSecrets(fv *fakeVault, names ...string) {
 }
 
 func TestDestroyRemovesAppSecrets(t *testing.T) {
+	t.Parallel()
 	e, fa := newOperateAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	seedSecrets(e.fv, "web--db-url", "web--api-key", "web-x--keep", "global--shared")
@@ -316,6 +322,7 @@ func TestDestroyRemovesAppSecrets(t *testing.T) {
 }
 
 func TestDestroyGoneAppRemovesLeftoverSecrets(t *testing.T) {
+	t.Parallel()
 	e, _ := newOperateAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	seedSecrets(e.fv, "old--leftover", "global--shared")
@@ -335,6 +342,7 @@ func TestDestroyGoneAppRemovesLeftoverSecrets(t *testing.T) {
 }
 
 func TestDestroyRefusedByAzureKeepsSecrets(t *testing.T) {
+	t.Parallel()
 	e, fa := newOperateAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	seedSecrets(e.fv, "web--db-url")
@@ -348,6 +356,7 @@ func TestDestroyRefusedByAzureKeepsSecrets(t *testing.T) {
 }
 
 func TestDestroySecretRemovalFailure(t *testing.T) {
+	t.Parallel()
 	e, fa := newOperateAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	seedSecrets(e.fv, "web--db-url", "web--stuck")
@@ -384,15 +393,14 @@ func TestDestroySecretRemovalFailure(t *testing.T) {
 	}
 }
 
-func withFastOps(t *testing.T) {
-	every, tries := opEvery, opTries
-	opEvery, opTries = time.Millisecond, 3
-	t.Cleanup(func() { opEvery, opTries = every, tries })
+func (e *apiEnv) fastOps() {
+	e.s.waits.opEvery, e.s.waits.opTries = time.Millisecond, 3
 }
 
 func TestScaleReportsAzureFailure(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e, fa := newOperateAPI(t)
+	e.fastOps()
 	fa.opStatus, fa.opError = []string{"InProgress", "Failed"}, "ContainerAppInvalidScale"
 	code, body := e.call(t, "POST", "/v1/apps/web/scale", e.is.sign("k1", claims(nil)), `{"min":1,"max":1}`)
 	if code != 502 || !strings.Contains(body, "Azure failed to scale web: ContainerAppInvalidScale: the change failed") {
@@ -404,8 +412,9 @@ func TestScaleReportsAzureFailure(t *testing.T) {
 }
 
 func TestScaleDone(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e, fa := newOperateAPI(t)
+	e.fastOps()
 	fa.opStatus = []string{"InProgress", "Succeeded"}
 	code, body := e.call(t, "POST", "/v1/apps/web/scale", e.is.sign("k1", claims(nil)), `{"min":1,"max":1}`)
 	if code != 200 || !strings.Contains(body, `"state":"done"`) || !strings.Contains(e.logs.String(), `"outcome":"Succeeded"`) {
@@ -414,8 +423,9 @@ func TestScaleDone(t *testing.T) {
 }
 
 func TestScaleStillRunning(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e, fa := newOperateAPI(t)
+	e.fastOps()
 	fa.opStatus = []string{"InProgress", "InProgress", "InProgress", "InProgress"}
 	code, body := e.call(t, "POST", "/v1/apps/web/scale", e.is.sign("k1", claims(nil)), `{"min":1,"max":1}`)
 	if code != 200 || !strings.Contains(body, `"state":"accepted"`) {
@@ -424,6 +434,7 @@ func TestScaleStillRunning(t *testing.T) {
 }
 
 func TestOperationInProgressTryAgain(t *testing.T) {
+	t.Parallel()
 	e, fa := newOperateAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	for _, p := range [][2]string{{"/v1/apps/web/scale", `{"min":1,"max":1}`}, {"/v1/apps/web/restart", ""}} {
@@ -436,8 +447,9 @@ func TestOperationInProgressTryAgain(t *testing.T) {
 }
 
 func TestRestartRecoversFailed(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e, fa := newOperateAPI(t)
+	e.fastOps()
 	fa.provisioning, fa.opStatus = "Failed", []string{"Succeeded"}
 	n := len(fa.calls)
 	code, body := e.call(t, "POST", "/v1/apps/web/restart", e.is.sign("k1", claims(nil)), "")
@@ -480,8 +492,9 @@ func (e *apiEnv) callRetry(t *testing.T, method, path, tok, body string) (int, s
 }
 
 func TestScaleSendsFreshSuffix(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e, fa := newOperateAPI(t)
+	e.fastOps()
 	tok := e.is.sign("k1", claims(nil))
 	var seen []string
 	for _, b := range []string{`{"min":1,"max":1}`, `{"min":0,"max":1}`} {
@@ -507,8 +520,9 @@ func TestScaleSendsFreshSuffix(t *testing.T) {
 }
 
 func TestScaleReusedSuffixIsAzuresError(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e, fa := newOperateAPI(t)
+	e.fastOps()
 	fa.opStatus, fa.suffixTaken = []string{"Succeeded"}, true
 	code, body := e.call(t, "POST", "/v1/apps/web/scale", e.is.sign("k1", claims(nil)), `{"min":1,"max":1}`)
 	if code != 502 || !strings.Contains(body, "Azure failed to scale web: ContainerAppOperationError: Failed to provision revision for container app 'web'") || !strings.Contains(body, "revision with suffix r2 already exists") {

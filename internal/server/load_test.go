@@ -21,6 +21,7 @@ var loadShown = []string{
 const loadSource = `data-src="/apps/web/load?part=1"`
 
 func TestAppPageShowsTheLoad(t *testing.T) {
+	t.Parallel()
 	e := agentDashboard(t, testAgentKey)
 	e.az.Metrics = azfake.Load
 	c, _ := e.session(t)
@@ -64,6 +65,7 @@ func TestAppPageShowsTheLoad(t *testing.T) {
 }
 
 func TestAppPageWithoutTheMetrics(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, _ := e.session(t)
 	ended := make(chan struct{})

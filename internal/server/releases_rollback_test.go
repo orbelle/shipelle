@@ -62,6 +62,7 @@ func deployTwo(t *testing.T, e *apiEnv, az *azfake.Server, clock *time.Time) []s
 }
 
 func TestAnEarlierReleaseTakesTheTrafficOnceItIsHealthy(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	revs := deployTwo(t, e, az, &clock)
@@ -116,6 +117,7 @@ func TestAnEarlierReleaseTakesTheTrafficOnceItIsHealthy(t *testing.T) {
 }
 
 func TestAReleaseThatIsNotHealthyAgainLeavesTheOneThatServes(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	revs := deployThree(t, e, az, &clock)
@@ -143,6 +145,7 @@ func TestAReleaseThatIsNotHealthyAgainLeavesTheOneThatServes(t *testing.T) {
 }
 
 func TestANewerDeployKeepsTheTrafficOfAReleaseThatIsPutBack(t *testing.T) {
+	t.Parallel()
 	for _, health := range []string{"Healthy", "Unhealthy"} {
 		var clock time.Time
 		e, az := newReleasesAPI(t, &clock)
@@ -181,6 +184,7 @@ func TestANewerDeployKeepsTheTrafficOfAReleaseThatIsPutBack(t *testing.T) {
 }
 
 func TestAConfigurationTooLargeToKeepLeavesTheEarlierOnes(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	deployTwo(t, e, az, &clock)
@@ -209,6 +213,7 @@ func TestAConfigurationTooLargeToKeepLeavesTheEarlierOnes(t *testing.T) {
 }
 
 func TestAPrivateAppStaysPrivateUntilItsPublicReleaseIsHealthy(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newPrivateAPI(t)
 	code, res, raw := deployHello(t, e, deployBody(helloTOML, "v1"))
 	if code != 200 {
@@ -227,10 +232,11 @@ func TestAPrivateAppStaysPrivateUntilItsPublicReleaseIsHealthy(t *testing.T) {
 }
 
 func TestTheSchedulesFollowAReleaseThatIsPutBackWithItsTraffic(t *testing.T) {
+	t.Parallel()
 	for _, status := range []int{0, 403} {
 		var clock time.Time
 		e, az := newReleasesAPI(t, &clock)
-		withFastOps(t)
+		e.fastOps()
 		withJobs(az)
 		clock = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 		if code, _, raw := deployHello(t, e, deployBody(helloTOML+nightlyTOML, "v1")); code != 200 {
@@ -267,6 +273,7 @@ func TestTheSchedulesFollowAReleaseThatIsPutBackWithItsTraffic(t *testing.T) {
 }
 
 func TestAReleaseThatCannotBePutBackChangesNothing(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	revs := deployTwo(t, e, az, &clock)
@@ -299,6 +306,7 @@ func TestAReleaseThatCannotBePutBackChangesNothing(t *testing.T) {
 }
 
 func TestASandboxGoesBackToTheDigestOfAnEarlierRelease(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t)
 	for _, config := range []string{sandboxTOML, strings.Replace(sandboxTOML, `MODE = "dev"`, `MODE = "newer"`, 1)} {
 		if code, _, raw := deployHello(t, e, deployBody(config, "v1")); code != 200 {
@@ -323,6 +331,7 @@ func TestASandboxGoesBackToTheDigestOfAnEarlierRelease(t *testing.T) {
 }
 
 func TestTheNewestConfigurationsThatFitAreKeptAndDestroyRemovesThem(t *testing.T) {
+	t.Parallel()
 	var clock time.Time
 	e, az := newReleasesAPI(t, &clock)
 	random := rand.New(rand.NewSource(1))

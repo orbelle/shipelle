@@ -9,6 +9,7 @@ import (
 )
 
 func TestDashboardSecretAccessToggle(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	jar := []*http.Cookie{c}
@@ -85,6 +86,7 @@ func TestDashboardSecretAccessToggle(t *testing.T) {
 }
 
 func TestDashboardSettingsPage(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	e.fv.secrets["global--shared-token"] = "gl0bal-value"
 	c, csrf := e.session(t)

@@ -47,6 +47,7 @@ func noKey(t *testing.T, e *apiEnv, texts ...string) {
 }
 
 func TestVolumeCreate(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	code, body := e.call(t, "POST", "/v1/apps/hello/volumes", e.is.sign("k1", claims(nil)), `{"name":"data","sizeGB":2}`)
 	if code != 200 || !strings.Contains(body, `"volume":"data"`) || !strings.Contains(body, `"share":"hello-data"`) || !strings.Contains(body, `"sizeGB":2`) {
@@ -83,6 +84,7 @@ func TestVolumeCreate(t *testing.T) {
 }
 
 func TestVolumeCreateDefaultSize(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	if code, body := e.call(t, "POST", "/v1/apps/hello/volumes", e.is.sign("k1", claims(nil)), `{"name":"data"}`); code != 200 || !strings.Contains(body, `"sizeGB":1`) {
 		t.Fatalf("create: %d %s", code, body)
@@ -93,6 +95,7 @@ func TestVolumeCreateDefaultSize(t *testing.T) {
 }
 
 func TestVolumeCreateExists(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	az.ARM[stSharesPath+"/hello-data"] = ownShare("data")
 	code, body := e.call(t, "POST", "/v1/apps/hello/volumes", e.is.sign("k1", claims(nil)), `{"name":"data"}`)
@@ -105,6 +108,7 @@ func TestVolumeCreateExists(t *testing.T) {
 }
 
 func TestVolumeCreateRollsBackShare(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	az.Fail["PUT "+envStoragesDir+"/hello-data"] = 400
 	code, body := e.call(t, "POST", "/v1/apps/hello/volumes", e.is.sign("k1", claims(nil)), `{"name":"data"}`)
@@ -122,6 +126,7 @@ func TestVolumeCreateRollsBackShare(t *testing.T) {
 }
 
 func TestVolumeCreateNoAccount(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	code, body := e.call(t, "POST", "/v1/apps/hello/volumes", e.is.sign("k1", claims(nil)), `{"name":"data"}`)
 	if code != 409 || !strings.Contains(body, "SHIPELLE_SERVER_STORAGE_ACCOUNT") {
@@ -136,6 +141,7 @@ func TestVolumeCreateNoAccount(t *testing.T) {
 }
 
 func TestVolumeNames(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	for _, b := range []string{`{"name":"Data"}`, `{"name":"my-data"}`, `{"name":"1data"}`, `{"name":"abcdefghijklmnop"}`, `{"name":""}`, `{"name":"data","sizeGB":101}`, `{"name":"data","sizeGB":-1}`, `not json`} {
@@ -152,6 +158,7 @@ func TestVolumeNames(t *testing.T) {
 }
 
 func TestStorageName(t *testing.T) {
+	t.Parallel()
 	if n := storageName("hello", "data"); n != "hello-data" {
 		t.Fatalf("short: %s", n)
 	}
@@ -166,6 +173,7 @@ func TestStorageName(t *testing.T) {
 }
 
 func TestVolumeList(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	az.ARM[stSharesPath] = `{"value":[
 		{"name":"hello-data","properties":{"shareQuota":1}},
@@ -199,6 +207,7 @@ func TestVolumeList(t *testing.T) {
 }
 
 func TestVolumeDestroy(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	az.ARM[stSharesPath+"/hello-data"] = ownShare("data")
 	az.ARM[envStoragesDir+"/hello-data"] = ownStorage("hello-data")
@@ -220,6 +229,7 @@ func TestVolumeDestroy(t *testing.T) {
 }
 
 func TestVolumeDestroyConfirm(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	az.ARM[stSharesPath+"/hello-data"] = ownShare("data")
 	for _, b := range []string{"", `{}`, `{"confirm":"hello"}`, `{"confirm":"Data"}`} {
@@ -233,6 +243,7 @@ func TestVolumeDestroyConfirm(t *testing.T) {
 }
 
 func TestVolumeDestroyMounted(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	az.ARM[stSharesPath+"/hello-data"] = ownShare("data")
 	az.ARM[envStoragesDir+"/hello-data"] = ownStorage("hello-data")
@@ -247,6 +258,7 @@ func TestVolumeDestroyMounted(t *testing.T) {
 }
 
 func TestVolumesProtectedApp(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	if code, body := e.call(t, "POST", "/v1/apps/shipelle/volumes", tok, `{"name":"data"}`); code != 409 || !strings.Contains(body, "protected") {
@@ -262,6 +274,7 @@ func TestVolumesProtectedApp(t *testing.T) {
 }
 
 func TestVolumeRoutesRefuseTokens(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	e.s.Storage = Storage{Account: testStorageAccount}
 	for _, scope := range []string{"", `{"scope":"secrets"}`} {
@@ -283,6 +296,7 @@ func TestVolumeRoutesRefuseTokens(t *testing.T) {
 }
 
 func TestDestroyRemovesVolumes(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"properties":{}}`
 	az.ARM[stSharesPath] = `{"value":[{"name":"hello-data"},{"name":"hello-logs"},{"name":"other-data"}]}`
@@ -311,6 +325,7 @@ func TestDestroyRemovesVolumes(t *testing.T) {
 }
 
 func TestDestroyReportsVolumeLeft(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"properties":{}}`
 	az.ARM[stSharesPath] = `{"value":[{"name":"hello-data"}]}`
@@ -323,6 +338,7 @@ func TestDestroyReportsVolumeLeft(t *testing.T) {
 }
 
 func TestConfigStorageAccount(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{"SHIPELLE_SERVER_VAULT_URL": "https://v", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "c", "SHIPELLE_SERVER_SUBSCRIPTION": "s", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix}
 	get := func(k string) string { return env[k] }
 	if c, err := ConfigFromEnv(get); err != nil || c.StorageAccount != testStorageAccount {
@@ -352,6 +368,7 @@ func newInUseAPI(t *testing.T, inUse int, bound time.Duration) (*apiEnv, *azfake
 }
 
 func TestDestroyWaitsForVolumeInUse(t *testing.T) {
+	t.Parallel()
 	e, az := newInUseAPI(t, 2, 30*time.Second)
 	code, body := e.call(t, "DELETE", "/v1/apps/hello", e.is.sign("k1", claims(nil)), `{"confirm":"hello"}`)
 	if code != 200 || !strings.Contains(body, `"volumesRemoved":["data"]`) {
@@ -375,6 +392,7 @@ func TestDestroyWaitsForVolumeInUse(t *testing.T) {
 }
 
 func TestDestroyVolumeInUseAfterBound(t *testing.T) {
+	t.Parallel()
 	e, az := newInUseAPI(t, -1, 50*time.Millisecond)
 	code, body := e.call(t, "DELETE", "/v1/apps/hello", e.is.sign("k1", claims(nil)), `{"confirm":"hello"}`)
 	if code != 502 || !strings.Contains(body, "its volumes data are not removed") || !strings.Contains(body, "Azure still has volume data of app hello in use") || !strings.Contains(body, "run shipelle destroy hello --confirm hello again") {
@@ -386,6 +404,7 @@ func TestDestroyVolumeInUseAfterBound(t *testing.T) {
 }
 
 func TestRemoveVolumeOtherErrorNoRetry(t *testing.T) {
+	t.Parallel()
 	e, az := newInUseAPI(t, 0, 30*time.Second)
 	az.Fail["DELETE "+envStoragesDir+"/hello-data"] = 500
 	code, _ := e.call(t, "DELETE", "/v1/apps/hello", e.is.sign("k1", claims(nil)), `{"confirm":"hello"}`)
@@ -404,6 +423,7 @@ func TestRemoveVolumeOtherErrorNoRetry(t *testing.T) {
 }
 
 func TestVolumesOfAnotherToolAreLeftAlone(t *testing.T) {
+	t.Parallel()
 	e, az := newVolumeAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	const foreign = `{"name":"hello-data","properties":{"metadata":{"app":"hello","volume":"data"}}}`
@@ -435,6 +455,7 @@ var foreignStorages = []string{
 }
 
 func TestARegistrationOfAnotherToolIsLeftAlone(t *testing.T) {
+	t.Parallel()
 	for _, foreign := range foreignStorages {
 		e, az := newVolumeAPI(t)
 		tok := e.is.sign("k1", claims(nil))

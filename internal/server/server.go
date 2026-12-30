@@ -58,6 +58,7 @@ type Server struct {
 	Sandboxes     *sandboxes.Reader
 	SandboxLimits SandboxLimits
 	posts         *openPosts
+	waits         *waits
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

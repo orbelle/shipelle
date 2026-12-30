@@ -24,6 +24,7 @@ func ago(d time.Duration) string {
 }
 
 func TestDatabaseBackupsShowTheTimesAndChangeNothing(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	earliest, older, newer := ago(72*time.Hour), ago(48*time.Hour), ago(24*time.Hour)
 	withBackups(az, `"`+earliest+`"`, older, newer, ago(96*time.Hour), "")
@@ -49,6 +50,7 @@ func TestDatabaseBackupsShowTheTimesAndChangeNothing(t *testing.T) {
 }
 
 func TestDatabaseBackupsWithNoTimeYet(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newDBAPI(t)
 	for _, earliest := range []string{"null", `"` + ago(time.Minute) + `"`} {
 		withBackups(az, earliest, ago(time.Minute))
@@ -60,6 +62,7 @@ func TestDatabaseBackupsWithNoTimeYet(t *testing.T) {
 }
 
 func TestDatabaseBackupsRefuses(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newDBAPI(t)
 	withBackups(az, `"`+ago(72*time.Hour)+`"`)
 	tok := e.is.sign("k1", claims(nil))

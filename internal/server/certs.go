@@ -173,7 +173,7 @@ func (s *Server) dropManagedCert(ctx context.Context, path string) error {
 
 func (s *Server) patchDomains(ctx context.Context, app string, domains []customDomain) (bool, error) {
 	patch := map[string]any{"properties": map[string]any{"configuration": map[string]any{"ingress": map[string]any{"customDomains": domains}}}}
-	o, err := s.ARM.Update(ctx, http.MethodPatch, appPath(app), appsAPI, patch, nil, opEvery, opTries)
+	o, err := s.ARM.Update(ctx, http.MethodPatch, appPath(app), appsAPI, patch, nil, s.waiting().opEvery, s.waiting().opTries)
 	if err != nil {
 		if busy(err) {
 			return false, nil
@@ -458,7 +458,7 @@ func (s *Server) dropAppCerts(ctx context.Context, app string, existing deployed
 			}
 			var refused *arm.StatusError
 			if i+1 < authConfigTries && errors.As(err, &refused) {
-				err = pause(ctx, provisionPoll)
+				err = pause(ctx, s.waiting().provisionPoll)
 			}
 		}
 		if err != nil {

@@ -46,6 +46,7 @@ func delayFirst(azure *httptest.Server) {
 }
 
 func TestSlowAzureStillGetsItsAnswer(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, path, body, want string
 		api                    func(*testing.T) (*apiEnv, *httptest.Server)
@@ -89,6 +90,7 @@ func TestSlowAzureStillGetsItsAnswer(t *testing.T) {
 }
 
 func TestDashboardScaleOutlivesTheTimeouts(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	e.srv, _ = withTimeouts(t, e.srv.Config.Handler)
@@ -100,6 +102,7 @@ func TestDashboardScaleOutlivesTheTimeouts(t *testing.T) {
 }
 
 func TestReadEndsWhenTheClientStopsReading(t *testing.T) {
+	t.Parallel()
 	dist, _ := newDist(t)
 	if err := os.Truncate(filepath.Join(dist, distNames[0]), 64<<20); err != nil {
 		t.Fatal(err)

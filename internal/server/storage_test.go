@@ -203,6 +203,7 @@ func (e *storageEnv) appPatch(t *testing.T, app string) map[string]any {
 }
 
 func TestStorageCreateSetsAccessAsAppSecrets(t *testing.T) {
+	t.Parallel()
 	e := newStorageAPI(t)
 	code, body := e.call(t, "POST", "/v1/storage/web", e.is.sign("k1", claims(nil)), `{"app":"web"}`)
 	if code != 200 || !strings.Contains(body, `"bucket":"web"`) || !strings.Contains(body, `"created":true`) || !strings.Contains(body, `"vars":["BUCKET_NAME","AZURE_STORAGE_ACCOUNT","AZURE_STORAGE_BLOB_ENDPOINT","AZURE_STORAGE_SAS_TOKEN"]`) || !strings.Contains(body, `"revision":"web--`) {
@@ -256,6 +257,7 @@ func TestStorageCreateSetsAccessAsAppSecrets(t *testing.T) {
 }
 
 func TestStorageCreateAgainRotatesTheKey(t *testing.T) {
+	t.Parallel()
 	e := newStorageAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	if code, body := e.call(t, "POST", "/v1/storage/web", tok, `{"app":"web"}`); code != 200 {
@@ -293,6 +295,7 @@ func newStorageClock(e *storageEnv, at time.Time) *apiEnv {
 }
 
 func TestStorageCreateRefuses(t *testing.T) {
+	t.Parallel()
 	e := newStorageAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	e.az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps/tf"] = `{"tags":{"ManagedBy":"Terraform"},"properties":{"template":{"containers":[{"name":"tf"}]}}}`
@@ -334,6 +337,7 @@ func TestStorageCreateRefuses(t *testing.T) {
 }
 
 func TestStorageRefusesWithoutAnAccount(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[azfake.GroupPath+"/providers/Microsoft.Storage/storageAccounts"] = `{"value":[{"name":"someone-elses"}]}`
 	az.ARM[appsPath+"hello"] = storageApp
@@ -365,6 +369,7 @@ func TestStorageRefusesWithoutAnAccount(t *testing.T) {
 }
 
 func TestStorageListShowsOwnBuckets(t *testing.T) {
+	t.Parallel()
 	e := newStorageAPI(t)
 	e.az.ARM[accountRel+"/blobServices/default/containers"] = `{"value":[
 		{"name":"gone","properties":{"lastModifiedTime":"2026-12-07T09:00:00Z"}},
@@ -383,6 +388,7 @@ func TestStorageListShowsOwnBuckets(t *testing.T) {
 }
 
 func TestStorageDestroyRevokesAndRemovesSecrets(t *testing.T) {
+	t.Parallel()
 	e := newStorageAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	if code, body := e.call(t, "POST", "/v1/storage/web", tok, `{"app":"web"}`); code != 200 {
@@ -418,6 +424,7 @@ func TestStorageDestroyRevokesAndRemovesSecrets(t *testing.T) {
 }
 
 func TestStorageDestroyRefuses(t *testing.T) {
+	t.Parallel()
 	e := newStorageAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	e.az.ARM[accountRel+"/blobServices/default/containers/platform"] = `{"name":"platform","properties":{"metadata":{}}}`
@@ -436,6 +443,7 @@ func TestStorageDestroyRefuses(t *testing.T) {
 }
 
 func TestStorageNamedAccount(t *testing.T) {
+	t.Parallel()
 	e := newStorageAPI(t)
 	e.az.ARM[azfake.GroupPath+"/providers/Microsoft.Storage/storageAccounts"] = `{"value":[{"name":"a"},{"name":"b"}]}`
 	s := &Server{

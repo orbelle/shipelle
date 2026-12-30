@@ -83,6 +83,7 @@ func (f *fakeEntra) signIn(waits *[]time.Duration) DeviceSignIn {
 }
 
 func TestDeviceSignInToken(t *testing.T) {
+	t.Parallel()
 	f := newFakeEntra(t, "person-token", "authorization_pending", "authorization_pending")
 	var waits []time.Duration
 	var prompts []string
@@ -109,6 +110,7 @@ func TestDeviceSignInToken(t *testing.T) {
 }
 
 func TestDeviceSignInSlowDown(t *testing.T) {
+	t.Parallel()
 	f := newFakeEntra(t, "tok", "slow_down", "authorization_pending")
 	var waits []time.Duration
 	if _, err := f.signIn(&waits).Token(context.Background(), PostgresUserScope, func(string) error { return nil }); err != nil {
@@ -120,6 +122,7 @@ func TestDeviceSignInSlowDown(t *testing.T) {
 }
 
 func TestDeviceSignInEnds(t *testing.T) {
+	t.Parallel()
 	for answer, want := range map[string]error{
 		"authorization_declined": errSignInDeclined,
 		"access_denied":          errSignInDeclined,
@@ -147,6 +150,7 @@ func TestDeviceSignInEnds(t *testing.T) {
 }
 
 func TestDeviceSignInMalformed(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("<html>"))
 	}))
@@ -158,6 +162,7 @@ func TestDeviceSignInMalformed(t *testing.T) {
 }
 
 func TestDeviceSignInDefaultLogin(t *testing.T) {
+	t.Parallel()
 	d := DeviceSignIn{TenantID: "11111111-2222-3333-4444-555555555555"}
 	if got := d.endpoint("token"); got != "https://login.microsoftonline.com/11111111-2222-3333-4444-555555555555/oauth2/v2.0/token" {
 		t.Fatalf("endpoint %s", got)

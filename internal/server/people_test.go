@@ -47,6 +47,7 @@ func routeNeeds(r routeRule) string {
 }
 
 func TestEveryRouteNeedsItsLevel(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newDBAPI(t, withStorage, func(s *Server) {
 		s.People = people(t, peopleList)
 		s.Registry = Registry{Server: testRegistry}
@@ -90,6 +91,7 @@ func TestEveryRouteNeedsItsLevel(t *testing.T) {
 }
 
 func TestADeployerDeploysScalesAndSetsSecrets(t *testing.T) {
+	t.Parallel()
 	e, _ := newDeployAPI(t, "shipelle", func(s *Server) { s.People = people(t, peopleList) })
 	dev := e.is.person("dev@example.com")
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", dev, deployBody(helloTOML, "v0.1.0")); code != 200 {
@@ -108,6 +110,7 @@ func TestADeployerDeploysScalesAndSetsSecrets(t *testing.T) {
 }
 
 func TestOnlyAnAdminReleases(t *testing.T) {
+	t.Parallel()
 	acr := newFakeACR(t, "shipelle:v0.1.40")
 	e, fa := newOperateAPIWith(t, "web", func(s *Server) { s.Images, s.People = acr.check(), people(t, peopleList) })
 	code, body := e.call(t, "POST", "/v1/release", e.is.person("dev@example.com"), `{"tag":"v0.1.40"}`)
@@ -120,6 +123,7 @@ func TestOnlyAnAdminReleases(t *testing.T) {
 }
 
 func TestTokensStopWithTheRightsOfTheirMaker(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	e.s.People = people(t, peopleList)
 	for _, scope := range []string{ScopeDeploy, ScopeSecrets} {
@@ -144,6 +148,7 @@ func TestTokensStopWithTheRightsOfTheirMaker(t *testing.T) {
 }
 
 func TestDashboardFollowsTheLevels(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	jar := []*http.Cookie{c}
@@ -195,6 +200,7 @@ func TestDashboardFollowsTheLevels(t *testing.T) {
 }
 
 func TestParsePeople(t *testing.T) {
+	t.Parallel()
 	got := people(t, peopleList+",")
 	if len(got) != 3 || got["read@example.com"].Level != Reader || got["dev@example.com"].Level != Deployer || got["boss@example.com"].Level != Admin {
 		t.Fatalf("people: %v", got)
@@ -210,6 +216,7 @@ func TestParsePeople(t *testing.T) {
 }
 
 func TestPeopleComeFromTheEnvironmentOnly(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{PeopleSetting: peopleList}
 	for _, name := range RequiredSettings() {
 		env[name] = "x"
@@ -237,6 +244,7 @@ func TestPeopleComeFromTheEnvironmentOnly(t *testing.T) {
 }
 
 func TestDocsSayWhatEveryoneMayDo(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"install.md", "settings.md"} {
 		b, err := os.ReadFile("../../docs/" + name)
 		if err != nil {

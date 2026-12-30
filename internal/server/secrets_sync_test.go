@@ -91,6 +91,7 @@ func (fa *syncARM) patch(t *testing.T) map[string]any {
 }
 
 func TestSyncMountsDeclaredAndGivesEveryAppSecretAsEnv(t *testing.T) {
+	t.Parallel()
 	e, fa := newSyncAPI(t, "", plainApp)
 	code, body := e.call(t, "POST", "/v1/apps/web/secrets/sync", e.is.sign("k1", claims(nil)), `{"names":["a"]}`)
 	if code != 200 || !strings.Contains(body, `"mount":"/mnt/secrets"`) || !strings.Contains(body, `"newRevision":true`) || !strings.Contains(body, `"names":["a"]`) {
@@ -141,6 +142,7 @@ func TestSyncMountsDeclaredAndGivesEveryAppSecretAsEnv(t *testing.T) {
 }
 
 func TestSyncRollsRevisionWhenMountExists(t *testing.T) {
+	t.Parallel()
 	e, fa := newSyncAPI(t, "", mountedApp)
 	code, body := e.call(t, "POST", "/v1/apps/web/secrets/sync", e.is.sign("k1", claims(nil)), `{"names":["b","a"]}`)
 	if code != 200 || !strings.Contains(body, `"newRevision":true`) || !strings.Contains(body, `"revision":"web--d`) || !strings.Contains(body, `"names":["a","b"]`) || !strings.Contains(body, `"mount":"/mnt/secrets"`) {
@@ -162,6 +164,7 @@ func TestSyncRollsRevisionWhenMountExists(t *testing.T) {
 }
 
 func TestSyncNoNamesRemovesMount(t *testing.T) {
+	t.Parallel()
 	e, fa := newSyncAPI(t, "", mountedApp)
 	code, body := e.call(t, "POST", "/v1/apps/web/secrets/sync", e.is.sign("k1", claims(nil)), `{"names":[]}`)
 	if code != 200 || !strings.Contains(body, `"names":[]`) || strings.Contains(body, "mount") {
@@ -178,6 +181,7 @@ func TestSyncNoNamesRemovesMount(t *testing.T) {
 }
 
 func TestSyncRefuses(t *testing.T) {
+	t.Parallel()
 	e, fa := newSyncAPI(t, "shipelle", plainApp)
 	tok := e.is.sign("k1", claims(nil))
 	code, body := e.call(t, "POST", "/v1/apps/web/secrets/sync", tok, `{"names":["a","nope"]}`)
