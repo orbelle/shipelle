@@ -83,6 +83,7 @@ Shipelle does what fly.io does, under the same names, unless this list says othe
 | Volumes belong to one machine | Volumes are shared by an app's replicas | Azure Files |
 | Secrets are write-only | A person who may deploy may read them, except the server's own, and each read is recorded; agents see them masked | Teams hand secrets between stores and people |
 | Remote builders | The developer or pipeline builds and pushes | Not decided against; later |
+| A Managed Postgres backup is restored by command into a new cluster | shipelle db backup list shows the times a database can be restored to; the operator restores it in Azure | Azure restores the whole server, as a new one that costs money, and the server has no right to create one |
 | Tigris object storage | Azure Blob storage | The platform |
 
 In Shipelle and not in fly.io: the register of internal APIs, attach, data sets, tokens that may only write secrets, marking a secret as operator only, removing old images, agents that sign in under their own name with a level, and guarded environments with their proofs, requests, approvals and emergency deploys.
