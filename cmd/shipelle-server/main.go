@@ -135,6 +135,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 	}
 	srv := &http.Server{Addr: cfg.Addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 60 * time.Second}
 	go s.KeepSignInSecret(ctx, server.SecretKeepEvery)
+	go s.KeepPullIdentityFromApps(ctx)
 	go func() {
 		<-ctx.Done()
 		s.LogOpenPosts()

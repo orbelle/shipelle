@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	appsAPI             = "2024-03-01"
+	appsAPI             = "2025-01-01"
 	operationInProgress = "ContainerAppOperationInProgress"
 )
 

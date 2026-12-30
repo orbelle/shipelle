@@ -33,7 +33,7 @@ func (s *fakeStorage) serve(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	if rest, ok := strings.CutPrefix(r.URL.Path, envStoragesDir); ok {
-		if r.URL.Query().Get("api-version") != "2024-03-01" {
+		if r.URL.Query().Get("api-version") != appsAPIVersion {
 			writeJSON(w, 400, map[string]any{"error": map[string]string{"code": "MissingApiVersion"}})
 			return true
 		}

@@ -256,6 +256,8 @@ type scheduleSpec struct {
 	secrets   []map[string]string
 	registry  any
 	identity  map[string]any
+
+	identitySettings []identitySetting
 }
 
 func (s *Server) putSchedule(ctx context.Context, spec scheduleSpec, sc appconfig.Schedule, have []scheduledJob) (scheduledJob, error) {
@@ -286,6 +288,11 @@ func (s *Server) putSchedule(ctx context.Context, spec scheduleSpec, sc appconfi
 			"secrets":               spec.secrets,
 		},
 		"template": scheduleTemplate(spec.container, spec.volumes, command, spec.tags, user),
+	}
+	if len(spec.identitySettings) > 0 {
+		props["configuration"].(map[string]any)["identitySettings"] = spec.identitySettings
+	} else if kept := existing.Properties.Configuration["identitySettings"]; kept != nil {
+		props["configuration"].(map[string]any)["identitySettings"] = kept
 	}
 	if spec.profile != "" {
 		props["workloadProfileName"] = spec.profile
