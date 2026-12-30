@@ -1,6 +1,6 @@
 # Design: limiting a person or an agent to named apps
 
-**Only stories 1 to 7 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and a limited deployer runs them: it creates and operates them, by command and in the dashboard, and by command it also deploys them, puts a release or a revision back, and runs commands in them. The rules for `deploy/app.toml` hold for such a deploy. It sees the reduced list, and reads the apps inside as its level allows. While an entry is limited, every deploy keeps the pull identity from the code of the app and runs the image by digest. The registry sign-in writes only the images of the apps inside, and reads the shared images. App tokens, databases, services and proxy are refused, also inside, until the later stories. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
+**Only stories 1 to 8 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and a limited deployer runs them: it creates and operates them, by command and in the dashboard, and by command it also deploys them, puts a release or a revision back, and runs commands in them. The rules for `deploy/app.toml` hold for such a deploy. It sees the reduced list, and reads the apps inside as its level allows. While an entry is limited, every deploy keeps the pull identity from the code of the app and runs the image by digest. The registry sign-in writes only the images of the apps inside, and reads the shared images. A limited deployer makes, lists and revokes the tokens of the apps inside, and a token carries the limit of its maker on every call. Databases, services and proxy are refused, also inside, until the later stories. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
 
 It was written from the code of v0.8.1 and of `shipelle certs` and `shipelle redis`, which came after that version. What the code or Azure's documents did not settle is in [Not verified](#not-verified), and what only the owner can settle is in [Decisions for the owner](#decisions-for-the-owner).
 
@@ -152,7 +152,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `POST /v1/registry/token` | `internal/server/registry.go` | Get a sign-in that writes only to the images of the apps inside. See [The registry sign-in](#the-registry-sign-in) |
 | `POST /v1/apps/{app}/tokens` | `internal/server/tokens.go` | Inside. See [Tokens](#tokens) |
 | `GET /v1/apps/{app}/tokens` | `internal/server/tokens.go` | Inside |
-| `DELETE /v1/apps/{app}/tokens/{id}` | `internal/server/tokens.go` | Inside, also a token that someone else made for the app |
+| `DELETE /v1/apps/{app}/tokens/{id}` | `internal/server/tokens.go` | Inside, also a token that someone else made for the app. An id of a token for another app gets the same 404 as one that does not exist |
 
 ### Volumes and buckets
 
@@ -271,7 +271,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 | Way | File | Today | For a limited entry |
 |---|---|---|---|
 | `shipelle auth docker` by a person or an agent | `internal/server/registry.go`, `internal/cli/registry.go` | Reads and writes `apps/*`, for an hour | Writes the repositories of the apps inside, reads those and the shared images |
-| `shipelle auth docker` with an app token | `internal/server/registry.go` | Reads and writes `apps/<app>`, for an hour | The same, and reads the shared images |
+| `shipelle auth docker` with an app token | `internal/server/registry.go` | Reads and writes `apps/<app>`, for an hour | The same, and reads the shared images. With a token that a limited entry made, refused while the app has the pull identity in its code's reach |
 | `shipelle deploy` with the image in the file | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Runs an image of any repository | Only `apps/<app>` and the shared images |
 | `shipelle deploy --image` | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Runs an image of `apps/<app>` | The same |
 | `shipelle images prune` | `internal/server/images.go` | The server removes images of one app with a token of its own, which it never gives out | Inside, and not in a shared image |
@@ -301,8 +301,8 @@ A limited deployer makes tokens for the apps inside, with the scope `deploy` or 
 
 1. **It is made only for an app inside.** The route has the app in its path.
 2. **It works for that one app.** `tokenAllows` in `internal/server/tokens.go` lets a token use a short list of routes, and only with its own app. This is so today.
-3. **The maker is looked up on every call.** `identifyDeployToken` asks today whether the maker is still a deployer. It will also ask whether the token's app is inside the maker's limit. A limit that is added or narrowed later stops the tokens for apps that are now outside, with a 403 that names the limit.
-4. **It carries the limit of its maker.** The rules for `deploy/app.toml` and for the registry hold for the token as for the maker. Without this, a limited person could deploy with their own token what they may not deploy themselves.
+3. **The maker is looked up on every call.** `identifyDeployToken` asks whether the maker is still a deployer, and whether the token's app is inside the maker's limit. A limit that is added or narrowed later stops the tokens for apps that are now outside, with a 403 that names the limit.
+4. **It carries the limit of its maker.** The rules for `deploy/app.toml` and for the registry hold for the token as for the maker, and a refusal names the maker. Without this, a limited person could deploy with their own token what they may not deploy themselves.
 5. **It makes no other token.** The route is not on its list.
 
 A token that someone without a limit made for an app inside works with the rights of that person. The server cannot know to whom it was given. That stays open: such a token can deploy the app with a new identity or with another app's image. The server keeps only the hash of a token, so a limited person cannot get one from shipelle.
@@ -369,7 +369,7 @@ A limited person or agent gets a token on a scope map of its own rights:
 | Each shared image | `content/read`, `metadata/read` |
 
 - **Every app in one sign-in.** Docker keeps one sign-in for a registry, so one token has to serve all the apps inside. `--app` narrows it to one app, and an app outside is refused with 403.
-- **An app that still has the pull identity in its code's reach is left out**, because a new image under its tag would run with it. The answer names the app and says that someone without a limit deploys it first or, when shipelle did not make it, that it stays out. With `--app` for that app alone, or when no app and no shared image is left, the sign-in is refused with 403 for the same reason.
+- **An app that still has the pull identity in its code's reach is left out**, because a new image under its tag would run with it. The answer names the app and says that someone without a limit deploys it first or, when shipelle did not make it, that it stays out. With `--app` for that app alone, with a token that a limited entry made for that app, or when no app and no shared image is left, the sign-in is refused with 403 for the same reason.
 - **The name** of the scope map is `shipelle-limit-` and 32 hexadecimal digits of the SHA-256 of the sorted rights. That is 47 of the 50 characters that Azure allows. A changed limit gives another name, so an old scope map never serves a new limit. Two people with the same limit share one.
 - **An existing scope map is compared** with the rights, and written again when they differ. This holds for the scope map of a limit and for that of an app token.
 - **Removal.** When it issues a token, the server also removes scope maps named `shipelle-limit-` that no token uses and that no entry needs any more. An entry needs the one for all its apps with the shared images of now. One for a single app, by `--app`, or without an app that is left out goes when its last token has gone, and the next such sign-in makes it again.

@@ -197,16 +197,16 @@ func (s *Server) registryToken(w http.ResponseWriter, r *http.Request, caller Ca
 	}
 	app, m := caller.TokenApp, pushScopeMap()
 	var leftOut []leftOutApp
-	switch {
-	case app != "":
-		m = appScopeMap(app, s.Registry.Shared)
-	case caller.Apps != nil:
+	if caller.Apps != nil {
 		app = r.URL.Query().Get("app")
 		var err error
 		if m, leftOut, err = s.limitedSignIn(r.Context(), caller, app); err != nil {
 			s.armFail(w, "registry.token", app, caller, err)
 			return
 		}
+	}
+	if caller.TokenApp != "" {
+		m = appScopeMap(app, s.Registry.Shared)
 	}
 	removed := s.removeExpiredTokens(r.Context(), caller)
 	s.dropLimitScopeMaps(r.Context(), caller, m.name)
@@ -236,7 +236,7 @@ func (s *Server) registryToken(w http.ResponseWriter, r *http.Request, caller Ca
 func (s *Server) limitedSignIn(ctx context.Context, caller Caller, app string) (scopeMap, []leftOutApp, error) {
 	names := caller.Apps
 	if app != "" {
-		if err := s.withinLimit(caller.Name, target{about: aboutPathApp, app: app, open: true}); err != nil {
+		if err := s.withinLimit(caller.entry(), target{about: aboutPathApp, app: app, open: true}); err != nil {
 			return scopeMap{}, nil, err
 		}
 		names = []string{app}
