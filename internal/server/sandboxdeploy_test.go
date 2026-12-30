@@ -309,6 +309,7 @@ func TestAPushedImageRunsAsASandbox(t *testing.T) {
 
 func TestASandboxIsSuspendedOnlyWhenTheFileAsks(t *testing.T) {
 	e, _, f := newSandboxDeployAPI(t)
+	sandboxStep = time.Minute
 	if code, _, raw := deployHello(t, e, deployBody(sandboxTOML+"\n[sandbox]\nsuspend_after = \"30m\"\n", "v1")); code != 200 {
 		t.Fatalf("%d %s", code, raw)
 	}

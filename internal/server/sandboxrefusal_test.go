@@ -4,16 +4,17 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 const leftOut = " (the rest of Azure's answer is left out, because it may repeat the value of a secret)"
 
 var refusedCommands = map[string]struct{ at, method, path, body string }{
-	"deploy, image list":    {"GET diskimages", "POST", "/deploy", stepBody(sandboxTOML, "", 1)},
-	"deploy, image build":   {"POST diskimages", "POST", "/deploy", stepBody(sandboxTOML, "", 1)},
-	"deploy, create":        {"POST sandboxes", "POST", "/deploy", stepBody(sandboxTOML, "", 1)},
-	"deploy, remove old":    {"DELETE sandboxes", "POST", "/deploy", stepBody(sandboxTOML, "", 1)},
-	"deploy, remove image":  {"DELETE diskimages", "POST", "/deploy", stepBody(sandboxTOML, "", 1)},
+	"deploy, image list":    {"GET diskimages", "POST", "/deploy", stepBody(sandboxTOML, "", 60)},
+	"deploy, image build":   {"POST diskimages", "POST", "/deploy", stepBody(sandboxTOML, "", 60)},
+	"deploy, create":        {"POST sandboxes", "POST", "/deploy", stepBody(sandboxTOML, "", 60)},
+	"deploy, remove old":    {"DELETE sandboxes", "POST", "/deploy", stepBody(sandboxTOML, "", 60)},
+	"deploy, remove image":  {"DELETE diskimages", "POST", "/deploy", stepBody(sandboxTOML, "", 60)},
 	"stop":                  {"POST sandboxes", "POST", "/stop", ""},
 	"exec":                  {"POST sandboxes", "POST", "/exec", `{"command":["id"]}`},
 	"status":                {"GET sandboxes", "GET", "", ""},
@@ -23,10 +24,17 @@ var refusedCommands = map[string]struct{ at, method, path, body string }{
 	"destroy, remove image": {"DELETE diskimages", "DELETE", "", `{"confirm":"hello"}`},
 }
 
+func newRefusalAPI(t *testing.T) (*apiEnv, *fakeSandboxGroup, func(string, string, string) (int, string)) {
+	t.Helper()
+	e, f, call := newSandboxAPI(t)
+	sandboxStep, sandboxPowerLimit, sandboxExecLimit = time.Minute, time.Minute, time.Minute
+	return e, f, call
+}
+
 func refusedCommand(t *testing.T, name string, set ...func(*apiEnv)) func(answer string) (message, logs string) {
 	t.Helper()
 	c := refusedCommands[name]
-	e, f, call := newSandboxAPI(t)
+	e, f, call := newRefusalAPI(t)
 	for _, s := range set {
 		s(e)
 	}
@@ -127,14 +135,14 @@ func TestARefusedDeployNeverRepeatsAVariable(t *testing.T) {
 			continue
 		}
 		t.Run(name, func(t *testing.T) {
-			e, f, call := newSandboxAPI(t)
+			e, f, call := newRefusalAPI(t)
 			for _, answer := range []string{`{"errors":{"` + value + `":["` + value + `"]}}`, `{"error":{"code":"` + value + `","message":"` + value + `"}}`, value} {
 				clear(f.items)
 				f.add("diskimages", "image-1", "hello", "hello--d1", "")
 				f.add("sandboxes", "box-1", "hello", "hello--d1", "image-1")
 				e.logs.Reset()
 				f.refuse[c.at], f.answer = 400, answer
-				code, raw := call("POST", "/v1/apps/hello/deploy", stepBody(strings.Replace(sandboxTOML, `"dev"`, `"`+value+`"`, 1), "", 1))
+				code, raw := call("POST", "/v1/apps/hello/deploy", stepBody(strings.Replace(sandboxTOML, `"dev"`, `"`+value+`"`, 1), "", 60))
 				if code != 502 || !strings.Contains(raw, "400 Bad Request"+leftOut) || strings.Contains(raw+e.logs.String(), value) {
 					t.Errorf("%d %s, logs %s", code, raw, e.logs)
 				}
@@ -144,7 +152,7 @@ func TestARefusedDeployNeverRepeatsAVariable(t *testing.T) {
 }
 
 func TestARefusalIsLeftOutWhenTheSecretsCannotBeRead(t *testing.T) {
-	e, f, call := newSandboxAPI(t)
+	e, f, call := newRefusalAPI(t)
 	e.fv.srv.Close()
 	f.refuse["POST sandboxes"], f.answer = 400, `{"error":{"code":"Unproven"},"errors":{"Unproven":""}}`
 	code, raw := call("POST", "/v1/apps/hello/stop", "")
@@ -154,7 +162,7 @@ func TestARefusalIsLeftOutWhenTheSecretsCannotBeRead(t *testing.T) {
 }
 
 func TestAnUnreadableGroupIsLoggedWithoutTheTextsOfAzure(t *testing.T) {
-	e, f, call := newSandboxAPI(t)
+	e, f, call := newRefusalAPI(t)
 	f.refuse["GET sandboxes"], f.answer = 400, `{"error":{"code":"Bad","message":"beside"}}`
 	call("POST", "/v1/apps/hello/exec", `{"command":["id"]}`)
 	if logs := e.logs.String(); !strings.Contains(logs, "400 Bad Request, code Bad") || strings.Contains(logs, "beside") {
