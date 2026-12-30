@@ -229,7 +229,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		return
 	}
 	if cfg.Database != "" || cfg.Redis {
-		fail(w, http.StatusBadRequest, "shipelle deploy does not create databases: run shipelle db create <db> and shipelle db attach <db> -a "+app+"; Redis is not offered in env "+s.Env+": remove database and redis from "+appconfig.File)
+		fail(w, http.StatusBadRequest, "shipelle deploy does not create databases: run shipelle db create <db> and shipelle db attach <db> -a "+app+", or shipelle redis attach -a "+app+" for Redis, and remove database and redis from "+appconfig.File)
 		return
 	}
 	if msg := checkSecretNames(cfg.Secrets); msg != "" {

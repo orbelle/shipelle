@@ -38,6 +38,7 @@ func (c Config) PartsOff() []PartOff {
 		{"private apps", private},
 		{"app addresses under the environment's domain", unset(setting{"SHIPELLE_WILDCARD_CERTIFICATE_ID", c.WildcardCert})},
 		{"buckets and volumes", unset(setting{"SHIPELLE_SERVER_STORAGE_ACCOUNT", c.StorageAccount})},
+		{"Redis", unset(setting{RedisSetting, c.RedisURL})},
 		{"services attached to other apps", unset(setting{"SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX", c.ServiceAudiencePrefix}, tenant)},
 		{"data service", unset(setting{"SHIPELLE_SERVER_DATA_APP", c.DataApp})},
 		{"shipelle db connect", unset(setting{"SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID", c.DBConnectClientID}, tenant)},

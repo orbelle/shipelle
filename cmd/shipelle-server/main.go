@@ -109,6 +109,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 		},
 		Data:    server.NewDataService(cfg, hc),
 		Storage: server.Storage{Account: cfg.StorageAccount, HTTP: hc},
+		Redis:   server.Redis{URL: cfg.RedisURL, PasswordName: cfg.RedisPasswordName, Open: server.OpenRedis},
 		ServiceTokens: func(scope string) auth.TokenSource {
 			return server.FromCredential(cred, scope)
 		},

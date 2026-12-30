@@ -32,6 +32,8 @@ The server takes no secret value from an environment variable or a file. A secre
 | Variable | Meaning | When unset |
 |----------|---------|------------|
 | `SHIPELLE_SERVER_STORAGE_ACCOUNT` | Name of the env's storage account for buckets and volumes. | `shipelle storage` and `shipelle volumes` are refused, naming this setting. |
+| `SHIPELLE_SERVER_REDIS_URL` | Address of the env's Redis, as `rediss://<host>:<port>` or `rediss://<user>@<host>:<port>`, with `redis://` for one without TLS. The user is the one the server makes the apps' users as, by default `default`. The server does not start with a password in it or with an address it cannot read. What the Redis must have is in [install.md](install.md#redis). | `shipelle redis` is refused, naming this setting. |
+| `SHIPELLE_SERVER_REDIS_PASSWORD_NAME` | Key Vault reference: the server's own secret holding the password of that user, read each time it is needed. | `redis-password`. |
 | `SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX` | Prefix of the Entra application id URIs of the env's services: service `<name>` has audience `api://<tenant>/<prefix><name>`. The data service's audience derives from it unless `SHIPELLE_SERVER_DATA_AUDIENCE` is set. | `shipelle attach`, `shipelle data attach` and `shipelle proxy` are refused, naming this setting. |
 | `SHIPELLE_SERVER_CLERK_ISSUER` | Clerk issuer URL for CLI and dashboard sign-in. | Read from the server's vault secret `<self>--clerk-issuer`; without either, sign-in is off. |
 | `SHIPELLE_SERVER_CLERK_CLI_CLIENT_ID` | Clerk OAuth client id of the `shipelle` CLI's device sign-in. | Read from the vault secret `<self>--clerk-cli-client-id`. |
@@ -199,6 +201,7 @@ An agent cannot sign in at a browser. With the agent key, a random value of 32 o
 - **Registry tokens.** `shipelle auth docker` gets a registry token named `shipellepush-<...>` that lasts an hour, on the scope map `shipelle-apps-push`, or `shipelle-app-<app>-push` for an app's deploy token. `shipelle destroy` uses one named `shipelledel-<...>` on `shipelle-apps-delete`. The server makes a missing scope map and removes its own expired tokens.
 - **Postgres.** The server signs in as the Entra administrator whose object id is its own. It creates each database with three roles, `<db>_schema_admin`, `<db>_writer` and `<db>_reader`; no app and no person owns one.
 - **Storage.** A bucket's key is a signature bound to an access policy on its container, valid a year; running `shipelle storage create` again replaces it. The storage account's key never leaves the server.
+- **Redis.** Each attached app has the Redis user `shipelle-app-<app>`, limited to keys and channels that start with `<app>:`. Redis gets only the SHA-256 of its password. The user has no command that lists the keys of others, changes the Redis or loads functions. Running `shipelle redis attach` again replaces the password. While the setting is set, `shipelle destroy` also removes the user of the app, and says so when the Redis does not answer. The server changes no other user.
 - **Only shipelle calls the API.** Every caller of `/v1` must send the header `X-Shipelle-Client`, which the CLI fills with its version, also in a pipeline. A call without it is refused with 403 before its sign-in is looked at, the answer says how to install or update shipelle, and the log has a line `denied`. The one exception is a published service, which asks `GET /v1/data/attachments` with its own identity and needs no mark. A CLI of v0.6.0 or older does not send the mark, so it is refused until `shipelle update` has run; that command, `/healthz`, `/download/` and the dashboard work without the mark. A script that calls `/v1` by itself sends the header with any value. The mark is no protection: any client can send it, and it gives no right.
 - **Agents and secrets.** The CLI sends `X-Shipelle-Agent` when it finds an agent's own marker in its environment. The client declares it, so it keeps an honest agent within the settings and is no defence against a dishonest one.
 - **Downloads.** An image built with `--build-arg ARCHIVE_FROM=<server>` also carries the last `ARCHIVE_KEEP` versions of the CLI (5 by default) that this server offers, under `/download/v<version>/`.
@@ -212,6 +215,7 @@ Every change is one JSON line in the server's log with who asked, never a secret
 | Tokens | `token.create`, `token.revoke`, `registry.token` |
 | Databases | `db.create`, `db.attach`, `db.detach`, `db.users.add`, `db.users.remove`, `db.connect.start`, `db.connect.end` |
 | Storage | `storage.create`, `storage.destroy`, `volume.create`, `volume.destroy` |
+| Redis | `redis.attach`, `redis.detach` |
 | Services | `services.attach`, `services.detach`, `data.attach`, `data.detach`, `data.lookup`, `proxy` |
 | Sessions in an app | `exec.start`, `exec.end` |
 | The agent key | `dashboard.agent admitted`, `dashboard.agent refused` |

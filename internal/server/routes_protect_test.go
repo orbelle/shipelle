@@ -102,6 +102,8 @@ var routeRules = []routeRule{
 	{pattern: "DELETE /v1/apps/{app}", refuses: []routeCall{{"/v1/apps/theirs", `{"confirm":"theirs"}`}}},
 	{pattern: "GET /v1/apps/{app}/exec", refuses: []routeCall{{"/v1/apps/theirs/exec", ""}}},
 	{pattern: "POST /v1/apps/{app}/exec", refuses: []routeCall{{"/v1/apps/theirs/exec", `{"command":["id"]}`}}},
+	{pattern: "POST /v1/apps/{app}/redis", refuses: []routeCall{{"/v1/apps/theirs/redis", ""}}},
+	{pattern: "DELETE /v1/apps/{app}/redis", refuses: []routeCall{{"/v1/apps/theirs/redis", ""}}},
 	{pattern: "GET /v1/apps/{app}/volumes", leavesApp: reads},
 	{pattern: "POST /v1/apps/{app}/volumes", refuses: []routeCall{{"/v1/apps/theirs/volumes", `{"name":"data"}`}}},
 	{pattern: "DELETE /v1/apps/{app}/volumes/{volume}", refuses: []routeCall{{"/v1/apps/theirs/volumes/data", `{"confirm":"data"}`}}},

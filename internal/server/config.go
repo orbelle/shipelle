@@ -60,6 +60,8 @@ type Config struct {
 	SandboxGroups          []sandboxes.Group
 	SandboxURL             string
 	SandboxLimits          SandboxLimits
+	RedisURL               string
+	RedisPasswordName      string
 }
 
 const (
@@ -141,6 +143,14 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 	c.CacheDSN = strings.TrimSpace(getenv("SHIPELLE_SERVER_CACHE_DSN"))
 	if err := checkCacheDSN(c.CacheDSN); err != nil {
 		return Config{}, err
+	}
+	c.RedisURL = strings.TrimSpace(getenv(RedisSetting))
+	if err := checkRedisURL(c.RedisURL); err != nil {
+		return Config{}, err
+	}
+	c.RedisPasswordName = strings.TrimSpace(getenv(RedisPasswordSetting))
+	if c.RedisPasswordName == "" {
+		c.RedisPasswordName = DefaultRedisPasswordName
 	}
 	c.Admins = strings.TrimSpace(getenv("SHIPELLE_SERVER_ADMINS"))
 	people, err := ParsePeople(getenv(PeopleSetting))
