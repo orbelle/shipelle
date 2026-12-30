@@ -154,6 +154,7 @@ func appOf(name, image string) string {
 }
 
 func TestPruneKeepsTheNewestImages(t *testing.T) {
+	t.Parallel()
 	e, az, f, prune := newImagesAPI(t, fiveImages())
 	code, raw := prune(`{"keep":2}`)
 	if code != 200 || f.left() != "v4 v5" {
@@ -176,6 +177,7 @@ func TestPruneKeepsTheNewestImages(t *testing.T) {
 }
 
 func TestPruneKeepsImagesInUseAndNamed(t *testing.T) {
+	t.Parallel()
 	const repo = testRegistry + "/apps/web"
 	list := strings.TrimSuffix(appsPath, "/")
 	jobs := azfake.GroupPath + "/providers/Microsoft.App/jobs"
@@ -219,6 +221,7 @@ func TestPruneKeepsImagesInUseAndNamed(t *testing.T) {
 }
 
 func TestPruneKeepsTheImageOfASandbox(t *testing.T) {
+	t.Parallel()
 	group := newFakeSandboxGroup(t)
 	group.add("sandboxes", "box-1", "other", "other--d1", "image-1")
 	group.add("diskimages", "image-1", "other", "other--d1", "")
@@ -245,6 +248,7 @@ func TestPruneKeepsTheImageOfASandbox(t *testing.T) {
 }
 
 func TestPruneNeedsNoRightToDiskImagesWithoutADeployedSandbox(t *testing.T) {
+	t.Parallel()
 	group := newFakeSandboxGroup(t)
 	group.items["sandboxes/box-1"] = map[string]any{"id": "box-1", "state": "Running", "labels": map[string]string{"owner": "someone"}}
 	_, _, f, prune := newImagesAPI(t, fiveImages(), withSandboxes("westeurope/workers"), func(s *Server) { s.Sandboxes.URL = group.srv.URL })
@@ -259,6 +263,7 @@ func TestPruneNeedsNoRightToDiskImagesWithoutADeployedSandbox(t *testing.T) {
 }
 
 func TestPruneDryRunRemovesNothing(t *testing.T) {
+	t.Parallel()
 	e, _, f, prune := newImagesAPI(t, fiveImages())
 	code, raw := prune(`{"keep":2,"dryRun":true}`)
 	var res struct{ Removed, WouldRemove []prunedImage }
@@ -288,6 +293,7 @@ func platformImages() map[string]fakeImage {
 }
 
 func TestPruneRemovesAMultiPlatformImageWithItsUnsharedParts(t *testing.T) {
+	t.Parallel()
 	_, _, f, prune := newImagesAPI(t, platformImages())
 	code, raw := prune(`{"keep":1}`)
 	if code != 200 || f.left() != "new new-amd new-sig protected shared" {
@@ -299,6 +305,7 @@ func TestPruneRemovesAMultiPlatformImageWithItsUnsharedParts(t *testing.T) {
 }
 
 func TestPruneThatStopsHalfwayIsFinishedByTheNextRun(t *testing.T) {
+	t.Parallel()
 	_, az, f, prune := newImagesAPI(t, platformImages())
 	f.refuse[sha("old-amd")] = 500
 	code, raw := prune(`{"keep":1}`)
@@ -315,6 +322,7 @@ func TestPruneThatStopsHalfwayIsFinishedByTheNextRun(t *testing.T) {
 }
 
 func TestPruneRemovesNothingWhenItIsNotSure(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		body string
 		set  func(az *azfake.Server, f *fakeImages)
@@ -345,6 +353,7 @@ func TestPruneRemovesNothingWhenItIsNotSure(t *testing.T) {
 }
 
 func TestPruneLeavesThePushSignInAsItIs(t *testing.T) {
+	t.Parallel()
 	e, az, f, prune := newImagesAPI(t, fiveImages())
 	if code, raw := prune(`{"keep":1}`); code != 200 || f.left() != "v5" {
 		t.Fatalf("%d %s", code, raw)

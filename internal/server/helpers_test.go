@@ -49,8 +49,12 @@ type issuer struct {
 }
 
 func newIssuer(t *testing.T) *issuer {
+	return newIssuerWith(t, "k1")
+}
+
+func newIssuerWith(t *testing.T, key string) *issuer {
 	is := &issuer{t: t, keys: map[string]*rsa.PrivateKey{}, revoked: map[string]bool{}}
-	is.addKey("k1")
+	is.keys["k1"] = testKey(t, key)
 	is.srv = issuerServer{httptest.NewServer(http.HandlerFunc(is.serve))}
 	t.Cleanup(is.srv.Close)
 	return is
@@ -109,11 +113,28 @@ func (is *issuer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (is *issuer) addKey(kid string) {
-	k, err := rsa.GenerateKey(rand.Reader, 2048)
+var testKeys = map[string]func() (*rsa.PrivateKey, error){
+	"k1":    sync.OnceValues(newTestKey),
+	"k2":    sync.OnceValues(newTestKey),
+	"entra": sync.OnceValues(newTestKey),
+	"other": sync.OnceValues(newTestKey),
+}
+
+func newTestKey() (*rsa.PrivateKey, error) { return rsa.GenerateKey(rand.Reader, 2048) }
+
+func copyOf[T any](v T) *T { return &v }
+
+func testKey(t *testing.T, name string) *rsa.PrivateKey {
+	t.Helper()
+	k, err := testKeys[name]()
 	if err != nil {
-		is.t.Fatal(err)
+		t.Fatal(err)
 	}
+	return k
+}
+
+func (is *issuer) addKey(kid string) {
+	k := testKey(is.t, kid)
 	is.mu.Lock()
 	is.keys[kid] = k
 	is.mu.Unlock()
@@ -153,11 +174,7 @@ func (is *issuer) sign(kid string, c jwt.MapClaims) string {
 	k := is.keys[kid]
 	is.mu.Unlock()
 	if k == nil {
-		var err error
-		k, err = rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			is.t.Fatal(err)
-		}
+		k = testKey(is.t, "other")
 	}
 	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, c)
 	tok.Header["kid"] = kid

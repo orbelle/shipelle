@@ -6,6 +6,7 @@ import (
 )
 
 func TestTheServerStartsWithTheRequiredSettingsAloneAndSaysWhatIsOff(t *testing.T) {
+	t.Parallel()
 	set := map[string]string{}
 	for _, name := range RequiredSettings() {
 		set[name] = "x"

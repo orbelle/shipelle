@@ -42,6 +42,7 @@ func sandboxCalls(az *azfake.Server) int {
 }
 
 func TestAppsShowsSandboxesAndNamesTheGroupItCannotRead(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newDBAPI(t, withSandboxes("westeurope/workers,westeurope/closed"))
 	azfake.Dev(az)
 	az.ARM[workersPath] = twoBoxes
@@ -63,6 +64,7 @@ func TestAppsShowsSandboxesAndNamesTheGroupItCannotRead(t *testing.T) {
 }
 
 func TestWithoutTheSettingNothingIsAskedOfSandboxes(t *testing.T) {
+	t.Parallel()
 	vars := map[string]string{
 		"SHIPELLE_SERVER_VAULT_URL": "https://kv", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "mi", "SHIPELLE_SERVER_SUBSCRIPTION": "sub", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg",
 		"SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry,
@@ -96,6 +98,7 @@ func TestWithoutTheSettingNothingIsAskedOfSandboxes(t *testing.T) {
 }
 
 func TestDashboardShowsTheSandboxesOfOthersWhateverTheFilter(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t, withSandboxes("westeurope/workers,westeurope/closed"))
 	e.az.ARM[workersPath] = twoBoxes
 	e.az.Fail["GET "+closedPath] = 403
@@ -127,6 +130,7 @@ func TestDashboardShowsTheSandboxesOfOthersWhateverTheFilter(t *testing.T) {
 }
 
 func TestNoAppCommandChangesAnythingOnASandboxsName(t *testing.T) {
+	t.Parallel()
 	calls := []routeCall{
 		{"PUT /v1/apps/theirs/secrets/key", `{"value":"v"}`}, {"DELETE /v1/apps/theirs/secrets/key", ""},
 		{"PUT /v1/apps/theirs/secrets-access", `{"default":"operator"}`}, {"DELETE /v1/apps/theirs/tokens/abc", ""},
@@ -186,6 +190,7 @@ func TestNoAppCommandChangesAnythingOnASandboxsName(t *testing.T) {
 }
 
 func TestTheSandboxesAreReadAgainBeforeAnAppIsChanged(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newDBAPI(t, withSandboxes("westeurope/workers,westeurope/closed"))
 	azfake.Dev(az)
 	az.ARM[workersPath] = `[]`

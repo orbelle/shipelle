@@ -73,7 +73,7 @@ type dataEnv struct {
 
 func newDataAPI(t *testing.T, opts ...func(*DataService)) *dataEnv {
 	svc := newFakeDataService(t)
-	entra := newIssuer(t)
+	entra := newIssuerWith(t, "entra")
 	d := NewDataService(Config{DataApp: "data-api", ServiceAudiencePrefix: testAudiencePrefix, EntraTenantID: dataTenant, EntraLoginURL: "https://login.example"}, http.DefaultClient)
 	d.KeysURL = entra.srv.URL + "/.well-known/jwks.json"
 	d.URL = svc.srv.URL
@@ -119,6 +119,7 @@ func withDataTags(app, sets, url string, env bool) string {
 }
 
 func TestParseIndex(t *testing.T) {
+	t.Parallel()
 	if got := parseIndex(dataIndexMD); strings.Join(got, ",") != "search,users" {
 		t.Fatalf("data sets: %v", got)
 	}
@@ -133,6 +134,7 @@ func TestParseIndex(t *testing.T) {
 }
 
 func TestParseDatasetRoutes(t *testing.T) {
+	t.Parallel()
 	got := parseRoutes(usersMD)
 	if len(got) != 2 || got[0] != (DataRoute{"GET", "/users", "List users. Needs the app's managed identity token and an attachment to the data set."}) || got[1].Path != "/users/{id}" {
 		t.Fatalf("routes: %+v", got)
@@ -143,6 +145,7 @@ func TestParseDatasetRoutes(t *testing.T) {
 }
 
 func TestNewDataServiceDefaults(t *testing.T) {
+	t.Parallel()
 	d := NewDataService(Config{DataApp: "data-api", ServiceAudiencePrefix: testAudiencePrefix, EntraTenantID: dataTenant}, nil)
 	if d.App != "data-api" || d.Audience != dataAudience || d.KeysURL != DefaultEntraLogin+"/"+dataTenant+"/discovery/keys" || !d.identityConfigured() {
 		t.Fatalf("defaults: %+v", d)
@@ -166,6 +169,7 @@ func TestNewDataServiceDefaults(t *testing.T) {
 }
 
 func TestDataList(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t, func(d *DataService) { d.URL = "" })
 	e.s.Data.HTTP = &http.Client{Transport: toServer{e.svc.srv.Listener.Addr().String()}}
 	code, body := e.call(t, "GET", "/v1/data", e.is.sign("k1", claims(nil)), "")
@@ -195,6 +199,7 @@ func TestDataList(t *testing.T) {
 }
 
 func TestDataListNoDataSet(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t)
 	e.svc.pages["/"] = "# data-api\n\n## Data sets\n\nNo data set is served yet.\n"
 	code, body := e.call(t, "GET", "/v1/data", e.is.sign("k1", claims(nil)), "")
@@ -204,6 +209,7 @@ func TestDataListNoDataSet(t *testing.T) {
 }
 
 func TestDataListNoService(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t, func(d *DataService) { d.URL = "" })
 	delete(e.az.ARM, appsPath+"data-api")
 	if code, body := e.call(t, "GET", "/v1/data", e.is.sign("k1", claims(nil)), ""); code != 404 || !strings.Contains(body, "the data service data-api is not deployed in env dev") {
@@ -216,6 +222,7 @@ func TestDataListNoService(t *testing.T) {
 }
 
 func TestDataListServiceDown(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t)
 	e.svc.fail = 500
 	if code, body := e.call(t, "GET", "/v1/data", e.is.sign("k1", claims(nil)), ""); code != 502 || !strings.Contains(body, "data-api answered 500") {
@@ -231,6 +238,7 @@ func TestDataListServiceDown(t *testing.T) {
 }
 
 func TestDataDescribe(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t)
 	code, body := e.call(t, "GET", "/v1/data/users", e.is.sign("k1", claims(nil)), "")
 	var res struct {
@@ -244,6 +252,7 @@ func TestDataDescribe(t *testing.T) {
 }
 
 func TestDataDescribeUnknown(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	if code, body := e.call(t, "GET", "/v1/data/orders", tok, ""); code != 404 || !strings.Contains(body, "serves no data set orders: the data sets are search, users") {
@@ -259,6 +268,7 @@ func TestDataDescribeUnknown(t *testing.T) {
 }
 
 func TestDataAttach(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	code, body := e.call(t, "POST", "/v1/data/users/attach", tok, `{"app":"hello"}`)
@@ -294,6 +304,7 @@ func TestDataAttach(t *testing.T) {
 }
 
 func TestDataAttachTwice(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t)
 	e.az.ARM[appsPath+"hello"] = withDataTags(helloAppJSON, "users:reader", e.svc.srv.URL, true)
 	code, body := e.call(t, "POST", "/v1/data/users/attach", e.is.sign("k1", claims(nil)), `{"app":"hello","role":"reader"}`)
@@ -317,6 +328,7 @@ func TestDataAttachTwice(t *testing.T) {
 }
 
 func TestDataAttachRefusals(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	e.az.ARM[appsPath+"fresh"] = `{"name":"fresh","tags":{"ManagedBy":"shipelle"},"identity":{"type":"UserAssigned"},"properties":{"template":{"containers":[{"name":"fresh"}]}}}`
@@ -364,6 +376,7 @@ func TestDataAttachRefusals(t *testing.T) {
 }
 
 func TestDataDetach(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t)
 	url := "https://" + dataFQDN
 	tok := e.is.sign("k1", claims(nil))
@@ -409,6 +422,7 @@ func TestDataDetach(t *testing.T) {
 }
 
 func TestDeployKeepsDataAttachment(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"public","Database":"hello","DatabaseRole":"writer","DatabaseHost":"` + pgHost + `","DataSets":"users:reader","DataURL":"https://` + dataFQDN + `","DataAudience":"` + dataAudience + `"},"identity":{"type":"SystemAssigned,UserAssigned","principalId":"p","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestReadyRevisionName":"hello--r1"}}`
 	toml := strings.Replace(helloTOML, `ingress = "external"`, `access = "public"`, 1)
@@ -428,6 +442,7 @@ func TestDeployKeepsDataAttachment(t *testing.T) {
 }
 
 func TestDataAttachmentsLookup(t *testing.T) {
+	t.Parallel()
 	e := newDataAPI(t)
 	lookup := func(tok, principal string) (int, string) {
 		return e.call(t, "GET", "/v1/data/attachments?principal="+principal, tok, "")
@@ -499,6 +514,7 @@ func TestDataAttachmentsLookup(t *testing.T) {
 }
 
 func TestWithoutADataAppTheDataCommandsSayNoneIsConfigured(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	e.s.Data = NewDataService(Config{ServiceAudiencePrefix: testAudiencePrefix, EntraTenantID: dataTenant, PublishedApps: "search-api", DataAudience: "api://x/y", DataURL: "http://data"}, e.s.Data.HTTP)
 	if d := e.s.Data; d.App != "" || d.Audience != "" || d.URL != "" {
@@ -524,6 +540,7 @@ func TestWithoutADataAppTheDataCommandsSayNoneIsConfigured(t *testing.T) {
 }
 
 func TestWithoutAnAudiencePrefixAttachAndProxyNameTheSetting(t *testing.T) {
+	t.Parallel()
 	e := newServicesAPI(t)
 	e.s.Data = NewDataService(Config{EntraTenantID: dataTenant, PublishedApps: "search-api"}, e.s.Data.HTTP)
 	tok := e.is.sign("k1", claims(nil))

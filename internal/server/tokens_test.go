@@ -67,6 +67,7 @@ func (e *tokenEnv) create(t *testing.T, app, body string) map[string]string {
 var deployTokenShape = regexp.MustCompile(`^shipelledt_[0-9a-f]{16}_[A-Za-z0-9_-]{43}$`)
 
 func TestDeployTokenLifecycle(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	req, _ := newReq(t, e.apiEnv, "POST", "/v1/apps/hello/tokens", e.person())
 	req.Body = nil
@@ -122,6 +123,7 @@ func TestDeployTokenLifecycle(t *testing.T) {
 }
 
 func TestDeployTokenExpiry(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	short := e.create(t, "hello", `{"name":"ci","expiry":"24h"}`)
 	if short["expires"] != regNow.Add(24*time.Hour).Format(time.RFC3339) || short["name"] != "ci" {
@@ -149,6 +151,7 @@ func TestDeployTokenExpiry(t *testing.T) {
 }
 
 func TestDeployTokenRefusedWhenWrong(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	tok := e.create(t, "hello", "")["token"]
 	tampered := tok[:len(tok)-1] + "A"
@@ -164,6 +167,7 @@ func TestDeployTokenRefusedWhenWrong(t *testing.T) {
 }
 
 func TestDeployTokenNotForProtectedApps(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	e.az.ARM[appsPath+"tf"] = `{"name":"tf","tags":{"ManagedBy":"terraform"},"properties":{}}`
 	for _, app := range []string{"shipelle", "tf"} {
@@ -180,6 +184,7 @@ func TestDeployTokenNotForProtectedApps(t *testing.T) {
 }
 
 func TestDeployTokenDeploys(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	tok := e.create(t, "hello", "")["token"]
 	e.fv.secrets["hello--greeting"] = "hi there"
@@ -195,6 +200,7 @@ func TestDeployTokenDeploys(t *testing.T) {
 }
 
 func TestDeployTokenRegistryPushIsAppScoped(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	tok := e.create(t, "hello", "")["token"]
 	code, body := e.call(t, "POST", "/v1/registry/token?app=hello", tok, "")
@@ -244,6 +250,7 @@ func TestDeployTokenRegistryPushIsAppScoped(t *testing.T) {
 }
 
 func TestDeployTokenScopeMapRoleMissing(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	tok := e.create(t, "hello", "")["token"]
 	e.az.Fail["PUT "+regPath+"/scopeMaps/shipelle-app-hello-push"] = 403
@@ -259,6 +266,7 @@ func TestDeployTokenScopeMapRoleMissing(t *testing.T) {
 }
 
 func TestDestroyRevokesDeployTokens(t *testing.T) {
+	t.Parallel()
 	e := newTokenAPI(t)
 	e.az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"properties":{}}`
 	hello := e.create(t, "hello", "")
@@ -290,6 +298,7 @@ func TestDestroyRevokesDeployTokens(t *testing.T) {
 }
 
 func TestDeployTokenRouteTable(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []string{ScopeDeploy, ScopeSecrets} {
 		t.Run(scope, func(t *testing.T) { checkTokenRouteTable(t, scope) })
 	}

@@ -111,7 +111,7 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 		ingress["traffic"] = []any{map[string]any{"revisionName": good.Name, "weight": 100}}
 	}
 	configuration["activeRevisionsMode"] = "Multiple"
-	o, err := s.ARM.Update(ctx, http.MethodPatch, appPath(app), appsAPI, map[string]any{"properties": map[string]any{"configuration": configuration}}, nil, opEvery, opTries)
+	o, err := s.ARM.Update(ctx, http.MethodPatch, appPath(app), appsAPI, map[string]any{"properties": map[string]any{"configuration": configuration}}, nil, s.waiting().opEvery, s.waiting().opTries)
 	if err == nil && o.Failed() {
 		err = &opFailure{verb: "roll back", app: app, o: o}
 	}

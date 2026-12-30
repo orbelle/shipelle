@@ -14,6 +14,7 @@ import (
 const helloDef = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"properties":{"configuration":{"activeRevisionsMode":"Single"},"template":{"containers":[{"name":"hello","image":"x"}]}}}`
 
 func TestProtectedAppsRefuseEveryChange(t *testing.T) {
+	t.Parallel()
 	defs := map[string]string{
 		"guarded": `{"name":"guarded","tags":{"ManagedBy":"shipelle","Protected":"True"},"properties":{"configuration":{},"template":{"containers":[{"name":"guarded","image":"x"}]}}}`,
 		"infra":   `{"name":"infra","tags":{"ManagedBy":"terraform"},"properties":{"configuration":{},"template":{"containers":[{"name":"infra","image":"x"}]}}}`,
@@ -52,6 +53,7 @@ func TestProtectedAppsRefuseEveryChange(t *testing.T) {
 }
 
 func TestProtectedMessageNamesTheRoute(t *testing.T) {
+	t.Parallel()
 	for by, want := range map[string]string{
 		apps.BySelf:         "shipelle release is the only way it changes",
 		apps.ByTerraformTag: "Terraform changes it, not shipelle",
@@ -67,6 +69,7 @@ func TestProtectedMessageNamesTheRoute(t *testing.T) {
 }
 
 func TestProtectedAppsAllowSafeVerbs(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"guarded"] = `{"name":"guarded","tags":{"ManagedBy":"shipelle","Protected":"true"},"properties":{}}`
 	az.ARM[appsPath+"guarded/revisions"] = `{"value":[]}`
@@ -91,6 +94,7 @@ func TestProtectedAppsAllowSafeVerbs(t *testing.T) {
 }
 
 func TestAppsShipelleDidNotMakeRefuseEveryVerb(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"theirs"] = `{"name":"theirs","properties":{"provisioningState":"Failed"}}`
 	az.ARM[appsPath+"infra"] = `{"name":"infra","tags":{"ManagedBy":"terraform"},"properties":{"provisioningState":"Failed"}}`
@@ -117,6 +121,7 @@ func TestAppsShipelleDidNotMakeRefuseEveryVerb(t *testing.T) {
 }
 
 func TestGlobalSecretsSkipProtectedApps(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = `{"value":[
 		{"name":"hello","tags":{"ManagedBy":"shipelle"}},
@@ -144,6 +149,7 @@ func TestGlobalSecretsSkipProtectedApps(t *testing.T) {
 }
 
 func TestReleaseStillChangesTheProtectedServer(t *testing.T) {
+	t.Parallel()
 	e, fa := newReleaseAPI(t, newFakeACR(t, "shipelle:v0.1.40"))
 	tok := e.is.sign("k1", claims(nil))
 	if code, body := e.call(t, "POST", "/v1/apps/web/stop", tok, ""); code != 409 || !strings.Contains(body, "shipelle release is the only way it changes") {

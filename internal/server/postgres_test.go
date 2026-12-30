@@ -125,6 +125,7 @@ func envOf(body map[string]any) map[string]map[string]any {
 }
 
 func TestDatabaseCreate(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	code, body := e.call(t, "POST", "/v1/databases/notes", tok, "")
@@ -149,6 +150,7 @@ func TestDatabaseCreate(t *testing.T) {
 }
 
 func TestDatabaseCreateRefuses(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	for _, bad := range []string{"Notes", "postgres", "azure_sys", "template1", "p", "notes-db"} {
@@ -179,6 +181,7 @@ func TestDatabaseCreateRefuses(t *testing.T) {
 }
 
 func TestDatabaseAdminSetting(t *testing.T) {
+	t.Parallel()
 	e, _, fdb := newDBAPI(t, func(s *Server) { s.Postgres.Admin = "dev-admin-override" })
 	if code, body := e.call(t, "POST", "/v1/databases/notes", e.is.sign("k1", claims(nil)), ""); code != 200 || fdb.user != "dev-admin-override" {
 		t.Fatalf("admin setting: %d %s %s", code, body, fdb.user)
@@ -186,6 +189,7 @@ func TestDatabaseAdminSetting(t *testing.T) {
 }
 
 func TestDatabaseAttach(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	fdb.created["notes"] = true
@@ -232,6 +236,7 @@ func TestDatabaseAttach(t *testing.T) {
 }
 
 func TestDatabaseAttachSchemaAdmin(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	if code, body := e.call(t, "POST", "/v1/databases/notes/attach", e.is.sign("k1", claims(nil)), `{"app":"notes","role":"schema_admin"}`); code != 200 {
@@ -256,6 +261,7 @@ func pgxOptions(t *testing.T, dsn string) string {
 }
 
 func TestDatabaseURLParsesWithPgx(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ role, options string }{
 		{pgadmin.SchemaAdmin, "-c role=appdb_schema_admin"},
 		{pgadmin.Writer, ""},
@@ -279,6 +285,7 @@ func TestDatabaseURLParsesWithPgx(t *testing.T) {
 }
 
 func TestDatabaseReattachRollsCorrectURL(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"] = true
 	az.ARM[appsPath+"notes"] = `{"name":"notes","tags":{"ManagedBy":"shipelle","Access":"private","Database":"notes","DatabaseRole":"schema_admin","DatabaseHost":"` + pgHost + `"},"identity":{"principalId":"` + notesOID + `"},"properties":{"template":{"containers":[{"name":"notes","env":[{"name":"PGOPTIONS","value":"-c role=notes_schema_admin"},{"name":"DATABASE_URL","value":"postgres://notes@` + pgHost + `:5432/notes?options=-c+role%3Dnotes_schema_admin&sslmode=require"}]}]}}}`
@@ -297,6 +304,7 @@ func TestDatabaseReattachRollsCorrectURL(t *testing.T) {
 }
 
 func TestDatabaseAttachRefuses(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	for name, c := range map[string]struct {
@@ -346,6 +354,7 @@ func TestDatabaseAttachRefuses(t *testing.T) {
 }
 
 func TestDatabaseDetach(t *testing.T) {
+	t.Parallel()
 	e, az, fdb := newDBAPI(t)
 	fdb.created["notes"], fdb.attached["notes"] = true, "notes"
 	az.ARM[appsPath+"notes"] = `{"name":"notes","tags":{"ManagedBy":"shipelle","Access":"private","Database":"notes","DatabaseRole":"writer","DatabaseHost":"` + pgHost + `"},"identity":{"principalId":"` + notesOID + `"},"properties":{"template":{"containers":[{"name":"notes","env":[{"name":"MODE","value":"dev"},{"name":"PGHOST","value":"h"},{"name":"PGPORT","value":"5432"},{"name":"PGDATABASE","value":"notes"},{"name":"PGUSER","value":"notes"},{"name":"PGSSLMODE","value":"require"},{"name":"DATABASE_URL","value":"postgres://notes@h:5432/notes?sslmode=require"},{"name":"API_KEY","secretRef":"api-key"}]}]}}}`
@@ -378,6 +387,7 @@ func TestDatabaseDetach(t *testing.T) {
 }
 
 func TestDeployKeepsDatabaseAttachment(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","Access":"public","Database":"hello","DatabaseRole":"schema_admin","DatabaseHost":"` + pgHost + `"},"identity":{"type":"SystemAssigned,UserAssigned","principalId":"p","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestReadyRevisionName":"hello--r1"}}`
 	toml := strings.Replace(helloTOML, `ingress = "external"`, `access = "public"`, 1)
@@ -401,6 +411,7 @@ PGHOST = "from-the-file"`, 1)
 }
 
 func TestDeployRefusesDatabaseAndRedis(t *testing.T) {
+	t.Parallel()
 	e, _ := newDeployAPI(t, "shipelle")
 	tok := e.is.sign("k1", claims(nil))
 	for _, extra := range []string{"database = \"hello\"", "redis = true"} {
@@ -417,6 +428,7 @@ func TestDeployRefusesDatabaseAndRedis(t *testing.T) {
 }
 
 func TestTokenOID(t *testing.T) {
+	t.Parallel()
 	if got := tokenOID(tokenWithOID("abc")); got != "abc" {
 		t.Fatalf("oid %q", got)
 	}

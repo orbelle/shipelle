@@ -42,6 +42,7 @@ func (e *tokenEnv) admin() string {
 }
 
 func TestAgentHeaderSanitised(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{"": "", "  ": "", "claude-code": "claude-code", "Cursor": "cursor", "bad tool!": "agent", strings.Repeat("a", 60): "agent"} {
 		if got := agentTool(in); got != want {
 			t.Errorf("agentTool(%q) = %q, want %q", in, got, want)
@@ -50,6 +51,7 @@ func TestAgentHeaderSanitised(t *testing.T) {
 }
 
 func TestAgentAllowedByDefault(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	code, body := e.callAgent(t, "GET", "/v1/apps/hello/secrets/database-url", e.person(), "", "claude-code")
 	if code != 200 || !strings.Contains(body, "postgres://") {
@@ -61,6 +63,7 @@ func TestAgentAllowedByDefault(t *testing.T) {
 }
 
 func TestUserDenyRefusesAgentNotPerson(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	if _, err := e.s.changeUserSetting(t.Context(), Caller{Name: "dev@example.com", OID: "oid-dev"}, Deny); err != nil {
 		t.Fatal(err)
@@ -80,6 +83,7 @@ func TestUserDenyRefusesAgentNotPerson(t *testing.T) {
 }
 
 func TestUserAllowOverridesCompanyDefaultButNotDenyAll(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	adminCaller := Caller{Name: "admin@example.com", OID: "oid-admin"}
 	if _, err := e.s.changeCompanySetting(t.Context(), adminCaller, Deny, nil); err != nil {
@@ -106,6 +110,7 @@ func TestUserAllowOverridesCompanyDefaultButNotDenyAll(t *testing.T) {
 }
 
 func TestCompanySettingAdminsOnly(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	_, err := e.s.changeCompanySetting(t.Context(), Caller{Name: "dev@example.com", OID: "oid-dev"}, Deny, nil)
 	if err == nil || !strings.Contains(err.Error(), "only an admin") {
@@ -127,6 +132,7 @@ func TestCompanySettingAdminsOnly(t *testing.T) {
 }
 
 func TestOperatorOnlyKeys(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	code, body := e.callAgent(t, "PUT", "/v1/apps/hello/secrets-access", e.person(), `{"operator_only":["billing-key"]}`, "claude-code")
 	if code != 200 || !strings.Contains(body, `"operator_only":["billing-key"]`) {
@@ -173,6 +179,7 @@ func TestOperatorOnlyKeys(t *testing.T) {
 }
 
 func TestScopeDefaultOperator(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	if code, body := e.call(t, "PUT", "/v1/secrets-access", e.person(), `{"default":"operator"}`); code != 200 || !strings.Contains(body, `"default":"operator"`) {
 		t.Fatalf("global default operator: %d %s", code, body)
@@ -193,6 +200,7 @@ func TestScopeDefaultOperator(t *testing.T) {
 }
 
 func TestSecretsTokenMarksButNeverOpens(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	tok := e.create(t, "hello", `{"scope":"secrets"}`)["token"]
 	if code, body := e.call(t, "PUT", "/v1/apps/hello/secrets-access", tok, `{"operator_only":["billing-key"]}`); code != 200 {
@@ -207,6 +215,7 @@ func TestSecretsTokenMarksButNeverOpens(t *testing.T) {
 }
 
 func TestUnsetAndDestroyDropMarks(t *testing.T) {
+	t.Parallel()
 	e := settingsEnv(t)
 	if code, body := e.call(t, "PUT", "/v1/apps/hello/secrets-access", e.person(), `{"operator_only":["billing-key","database-url"]}`); code != 200 {
 		t.Fatalf("mark: %d %s", code, body)
@@ -225,6 +234,7 @@ func TestUnsetAndDestroyDropMarks(t *testing.T) {
 }
 
 func TestParseAdmins(t *testing.T) {
+	t.Parallel()
 	got := ParseAdmins(" A@example.com, b@example.com;a@example.com\nnot-an-email ")
 	if strings.Join(got, ",") != "a@example.com,b@example.com" {
 		t.Fatalf("admins: %v", got)

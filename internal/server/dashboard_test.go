@@ -158,7 +158,7 @@ type dashEnv struct {
 	az      *azfake.Server
 	fv      *fakeVault
 	ui      UI
-	logs    *bytes.Buffer
+	logs    *lockedBuffer
 	plain   *http.Client
 	cfg     Config
 	vault   Vault
@@ -228,7 +228,7 @@ func newDashboard(t *testing.T, mods ...func(*Server)) *dashEnv {
 			t.Fatal(err)
 		}
 	}
-	logs := &bytes.Buffer{}
+	logs := &lockedBuffer{}
 	s := &Server{
 		Env:     "dev",
 		Version: "v0.1.40",
@@ -354,7 +354,7 @@ func (e *dashEnv) session(t *testing.T) (*http.Cookie, string) {
 
 func (e *dashEnv) armWrites() []string {
 	var out []string
-	for _, r := range e.az.Requests {
+	for _, r := range e.az.Seen() {
 		if r.Method != http.MethodGet && !strings.HasPrefix(r.Path, "/v1/workspaces/") {
 			out = append(out, r.Method+" "+strings.TrimPrefix(r.Path, azfake.GroupPath+"/providers/Microsoft.App/containerApps/"))
 		}
@@ -363,6 +363,7 @@ func (e *dashEnv) armWrites() []string {
 }
 
 func TestDashboardOff(t *testing.T) {
+	t.Parallel()
 	e, _ := newReadAPI(t, UI{})
 	for _, p := range []string{"/", "/landing", "/login", "/signed-out", "/apps/web", "/static/site.css", "/app.js", "/config.json"} {
 		if resp, _ := get(t, e.srv.URL+p); resp.StatusCode != 404 {
@@ -447,6 +448,7 @@ func TestDevSession(t *testing.T) {
 }
 
 func TestDashboardSignIn(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	r := e.do(t, "GET", "/", nil, nil, "")
 	if r.code != 200 || !strings.Contains(r.body, `href="/login"`) || !strings.Contains(r.body, "Sign in with your @example.com account") || strings.Count(r.body, "<script") != 1 || !strings.Contains(r.body, `<script src="/static/theme.js"></script>`) {
@@ -500,6 +502,7 @@ func TestDashboardSignIn(t *testing.T) {
 }
 
 func TestDashboardStateChecked(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	state, q := e.startSignIn(t)
 	cases := map[string]struct {
@@ -524,6 +527,7 @@ func TestDashboardStateChecked(t *testing.T) {
 }
 
 func TestDashboardRefusals(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	cases := map[string]string{
 		"unverified":  "Verify your email",
@@ -547,6 +551,7 @@ func TestDashboardRefusals(t *testing.T) {
 }
 
 func TestDashboardAppPageAndActions(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	if r := e.do(t, "GET", "/apps/web", nil, nil, ""); r.code != http.StatusSeeOther || r.header.Get("Location") != "/" {
 		t.Fatalf("signed-out app page: %d", r.code)
@@ -632,6 +637,7 @@ func TestDashboardAppPageAndActions(t *testing.T) {
 }
 
 func TestDashboardSignOut(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	if r := e.do(t, "POST", "/logout", []*http.Cookie{c}, url.Values{"csrf": {"forged"}}, ""); r.code != 403 {
@@ -662,6 +668,7 @@ func TestDashboardSignOut(t *testing.T) {
 }
 
 func TestDashboardBrowserPosts(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	jar := []*http.Cookie{c}
@@ -760,6 +767,7 @@ func TestDashboardPagesSecure(t *testing.T) {
 }
 
 func TestDashboardInstallPanel(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	command := `<code class="command" data-testid="install-command">curl -fsSL ` + publicURL + `/download/install.sh | bash -s -- --from ` + publicURL + `</code>`
 	install := []string{"Install the CLI", "shipelle v0.1.40, the same release as this server", command,
@@ -817,6 +825,7 @@ func TestDashboardInstallPanel(t *testing.T) {
 }
 
 func TestDashboardLandingWithoutDownloads(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	e.server.Dist = t.TempDir()
 	c, _ := e.session(t)
@@ -827,6 +836,7 @@ func TestDashboardLandingWithoutDownloads(t *testing.T) {
 }
 
 func TestLoadUI(t *testing.T) {
+	t.Parallel()
 	ak := newFakeClerkWeb(t)
 	fv := newFakeVault(t)
 	vault := Vault{URL: fv.URL(), Tokens: staticTokens("vault-tok"), HTTP: fv.Client()}
@@ -873,6 +883,7 @@ func TestLoadUI(t *testing.T) {
 }
 
 func TestClerkClientURLs(t *testing.T) {
+	t.Parallel()
 	ak := newFakeClerkWeb(t)
 	c := &Clerk{Issuer: testIssuer, ClientID: testWebClient, Secret: fakeAPIKey, HTTP: ak.client()}
 	raw, err := c.AuthURL(context.Background(), "st", "verifier-verifier-verifier-verifier-verifier", "https://shipelle.example.com/")
@@ -931,6 +942,7 @@ func peek(s *front.Sessions, value string) (front.Session, bool) {
 }
 
 func TestSessionSeal(t *testing.T) {
+	t.Parallel()
 	s := testSessions(t, fakeAPIKey)
 	exp := time.Now().Add(5 * time.Minute).Truncate(time.Second)
 	id := Identity{UserID: "user_dev", Email: "dev@example.com", SessionID: "session_dev", RefreshToken: "rt_secret_value", Expires: exp}
@@ -973,6 +985,7 @@ func TestSessionSeal(t *testing.T) {
 }
 
 func TestSessionCookieSize(t *testing.T) {
+	t.Parallel()
 	s := testSessions(t, fakeAPIKey)
 	long := func(n int) string { return strings.Repeat("x", n) }
 	c, err := sealed(t, s, Identity{UserID: "user_" + long(40), Email: long(244) + "@example.com", SessionID: "session_" + long(40),
@@ -989,6 +1002,7 @@ func TestSessionCookieSize(t *testing.T) {
 }
 
 func TestDashboardSessionSurvivesRestart(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	e.restart(t)
@@ -1014,6 +1028,7 @@ func TestDashboardSessionSurvivesRestart(t *testing.T) {
 }
 
 func TestDashboardRefresh(t *testing.T) {
+	t.Parallel()
 	for name, ttl := range map[string]time.Duration{"about to expire": 5 * time.Second, "near expiry": 30 * time.Second} {
 		t.Run(name, func(t *testing.T) {
 			e := newDashboard(t)
@@ -1054,6 +1069,7 @@ func TestDashboardRefresh(t *testing.T) {
 }
 
 func TestDashboardRefreshRefused(t *testing.T) {
+	t.Parallel()
 	for name, set := range map[string]func(*fakeClerkWeb){
 		"invalid grant": func(f *fakeClerkWeb) { f.refuse = true },
 		"outsider":      func(f *fakeClerkWeb) { f.refreshAs = "outsider" },
@@ -1082,6 +1098,7 @@ func TestDashboardRefreshRefused(t *testing.T) {
 }
 
 func TestConfigDashboard(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{
 		"SHIPELLE_SERVER_VAULT_URL": "https://kv", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "mi",
 		"SHIPELLE_SERVER_SUBSCRIPTION": "sub", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix,
@@ -1110,6 +1127,7 @@ func TestConfigDashboard(t *testing.T) {
 }
 
 func TestSecretsOfOwnApp(t *testing.T) {
+	t.Parallel()
 	is := newIssuer(t)
 	fv := newFakeVault(t)
 	s := &Server{
@@ -1142,6 +1160,7 @@ func TestSecretsOfOwnApp(t *testing.T) {
 }
 
 func TestDashboardShowsEveryURL(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	apps := azfake.GroupPath + "/providers/Microsoft.App/containerApps"
 	const selfAzure, webAzure = "shipelle.example-1.westeurope.azurecontainerapps.io", "web.example-1.westeurope.azurecontainerapps.io"
@@ -1190,6 +1209,7 @@ func TestDashboardShowsEveryURL(t *testing.T) {
 }
 
 func TestDashboardShowsProtectedApps(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	apps := azfake.GroupPath + "/providers/Microsoft.App/containerApps"
 	e.az.ARM[apps] = `{"value":[
@@ -1225,6 +1245,7 @@ func TestDashboardShowsProtectedApps(t *testing.T) {
 }
 
 func TestDashboardRefusesProtectedActions(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	apps := azfake.GroupPath + "/providers/Microsoft.App/containerApps"
 	e.az.ARM[apps+"/guarded"] = `{"name":"guarded","tags":{"Protected":"true"},"properties":{}}`
@@ -1252,6 +1273,7 @@ func TestDashboardRefusesProtectedActions(t *testing.T) {
 }
 
 func TestDashboardAllowedEmailDomainSetting(t *testing.T) {
+	t.Parallel()
 	ak := newFakeClerkWeb(t)
 	cfg := dashConfig(ak)
 	cfg.Domain = "example.org"
@@ -1275,6 +1297,7 @@ func TestDashboardAllowedEmailDomainSetting(t *testing.T) {
 }
 
 func TestDashboardAppsFilter(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	list := azfake.GroupPath + "/providers/Microsoft.App/containerApps"
 	e.az.ARM[list] = `{"value":[
@@ -1392,6 +1415,7 @@ func TestDashboardAppsFilter(t *testing.T) {
 }
 
 func TestDashboardAppsOwnTags(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	list := azfake.GroupPath + "/providers/Microsoft.App/containerApps"
 	e.az.ARM[list] = `{"value":[
@@ -1442,6 +1466,7 @@ func TestDashboardAppsOwnTags(t *testing.T) {
 }
 
 func TestDashboardDeletesApp(t *testing.T) {
+	t.Parallel()
 	e := newDashboard(t)
 	c, csrf := e.session(t)
 	jar := []*http.Cookie{c}

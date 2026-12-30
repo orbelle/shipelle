@@ -60,13 +60,14 @@ func newDeployAPI(t *testing.T, self string, opts ...func(*Server)) (*apiEnv, *a
 		Log:    slog.New(slog.NewJSONHandler(logs, nil)),
 		Self:   self,
 		Admins: []string{"admin@example.com"},
+		waits:  copyOf(normalWaits),
 	}
 	for _, o := range opts {
 		o(s)
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	return &apiEnv{is: is, fv: fv, srv: srv, logs: logs}, az
+	return &apiEnv{s: s, is: is, fv: fv, srv: srv, logs: logs}, az
 }
 
 func deployBody(config, tag string) string {
@@ -93,6 +94,7 @@ func onlyWrite(t *testing.T, az *azfake.Server) (azfake.Request, map[string]any)
 }
 
 func TestDeployCreatesApp(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v0.1.0"))
 	if code != 200 {
@@ -182,6 +184,7 @@ func TestDeployCreatesApp(t *testing.T) {
 }
 
 func TestDeployUpdatesApp(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"identity":{"type":"SystemAssigned, UserAssigned","principalId":"p-hello","userAssignedIdentities":{"` + strings.ToUpper(pullIdentity) + `":{}}},"properties":{"latestRevisionName":"hello--d2","latestReadyRevisionName":"hello--d1","template":{"containers":[{"name":"hello","image":"old"},{"name":"side","image":"side"}]}}}`
 	toml := strings.Replace(strings.Replace(helloTOML, `secrets = ["greeting"]`, "", 1), `ingress = "external"`, `ingress = "internal"`, 1)
@@ -212,6 +215,7 @@ func TestDeployUpdatesApp(t *testing.T) {
 }
 
 func TestDeployAddsPullIdentityToAnUpdate(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"identity":{"type":"UserAssigned","userAssignedIdentities":{"/x/other":{}}},"properties":{"latestRevisionName":"hello--d1"}}`
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v1")); code != 200 {
@@ -225,6 +229,7 @@ func TestDeployAddsPullIdentityToAnUpdate(t *testing.T) {
 }
 
 func TestDeployAddsSystemIdentityToAnOlderApp(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"identity":{"type":"UserAssigned","userAssignedIdentities":{"` + strings.ToUpper(pullIdentity) + `":{},"/x/other":{}}},"properties":{"latestRevisionName":"hello--d1"}}`
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v1")); code != 200 {
@@ -250,6 +255,7 @@ func TestDeployAddsSystemIdentityToAnOlderApp(t *testing.T) {
 }
 
 func TestDeployRefusesOwnApp(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	toml := strings.Replace(helloTOML, `name = "hello"`, `name = "shipelle"`, 1)
 	code, body := e.call(t, "POST", "/v1/apps/shipelle/deploy", e.is.sign("k1", claims(nil)), deployBody(toml, "v1"))
@@ -272,6 +278,7 @@ func TestDeployRefusesOwnApp(t *testing.T) {
 }
 
 func TestDeployRefusesTerraformApp(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"terraform"},"properties":{}}`
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v1"))
@@ -284,6 +291,7 @@ func TestDeployRefusesTerraformApp(t *testing.T) {
 }
 
 func TestDeployMissingSecret(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	delete(e.fv.secrets, "hello--greeting")
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v1"))
@@ -296,6 +304,7 @@ func TestDeployMissingSecret(t *testing.T) {
 }
 
 func TestDeployARMFailure(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.Fail["PUT "+appsPath+"hello"] = 400
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v1"))
@@ -308,6 +317,7 @@ func TestDeployARMFailure(t *testing.T) {
 }
 
 func TestDeployRefuses(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	tok := e.is.sign("k1", claims(nil))
 	for name, b := range map[string]string{
@@ -342,6 +352,7 @@ func TestDeployRefuses(t *testing.T) {
 }
 
 func TestDeployDefaults(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	toml := "version = 1\nname = \"hello\"\nimage = \"hello\"\nport = 3000\nhealth = \"/up\"\naccess = \"public\"\n"
 	if code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(toml, "v1")); code != 200 {
@@ -362,6 +373,7 @@ func TestDeployDefaults(t *testing.T) {
 }
 
 func TestDeployScaleRule(t *testing.T) {
+	t.Parallel()
 	const requests = `{"http":{"metadata":{"concurrentRequests":"50"}},"name":"shipelle-requests"}`
 	const byHand = `{"http":{"metadata":{"concurrentRequests":"7"}},"name":"by-hand"}`
 	const queue = `{"custom":{"auth":[{"secretRef":"queue","triggerParameter":"connection"}],"metadata":{"queueLength":"5"},"type":"azure-servicebus"},"name":"queue"}`
@@ -393,6 +405,7 @@ func TestDeployScaleRule(t *testing.T) {
 }
 
 func TestRevisionSuffix(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC)
 	a, b := revisionSuffix(now), revisionSuffix(now.Add(time.Second))
 	if a == b || len(a) != len(b) || !strings.HasPrefix(a, "d") {
@@ -406,6 +419,7 @@ func TestRevisionSuffix(t *testing.T) {
 }
 
 func TestDeployGivesSecretsAsEnv(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	e.fv.secrets["hello--database-url"] = "postgres://x"
 	e.fv.secrets["web--leak"] = "other-app"
@@ -437,8 +451,9 @@ func TestDeployGivesSecretsAsEnv(t *testing.T) {
 }
 
 func TestDeployReportsAzureFailure(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
+	e.fastOps()
 	az.Async["PUT "+appsPath+"hello"] = "Failed"
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v1"))
 	if code != 502 || !strings.Contains(body, "Azure failed to deploy hello: Refused: refused by the fake") || !strings.Contains(body, "shipelle status hello shows its provisioning") {
@@ -456,6 +471,7 @@ func TestDeployReportsAzureFailure(t *testing.T) {
 }
 
 func TestDeployOperationInProgressTryAgain(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.Busy["PUT "+appsPath+"hello"] = true
 	code, body, retry := e.callRetry(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), deployBody(helloTOML, "v1"))
@@ -465,6 +481,7 @@ func TestDeployOperationInProgressTryAgain(t *testing.T) {
 }
 
 func TestDeployWritesAppTags(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	az.ARM[appsPath+"hello"] = `{"name":"hello","tags":{"ManagedBy":"shipelle","ShipelleTag.group":"old","ShipelleTag.gone":"yes"},"identity":{"type":"SystemAssigned, UserAssigned","principalId":"p-hello","userAssignedIdentities":{"` + pullIdentity + `":{}}},"properties":{"latestRevisionName":"hello--d1"}}`
 	toml := strings.Replace(helloTOML, "[env.dev]", "[tags]\ngroup = \"acme\"\nteam = \"platform\"\n\n[env.dev]", 1)

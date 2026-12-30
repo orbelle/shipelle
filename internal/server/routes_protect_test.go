@@ -186,6 +186,7 @@ func registeredRoutes(t *testing.T) []string {
 }
 
 func TestEveryRouteIsInTheProtectionTable(t *testing.T) {
+	t.Parallel()
 	registered := registeredRoutes(t)
 	var listed []string
 	for _, r := range routeRules {
@@ -230,6 +231,7 @@ func (r routeRule) checkPath(t *testing.T, path string) {
 }
 
 func TestEveryRouteLeavesAnAppShipelleDidNotMake(t *testing.T) {
+	t.Parallel()
 	for name, tags := range map[string]string{
 		"untagged":  `{}`,
 		"protected": `{"Protected":"true"}`,
@@ -303,6 +305,7 @@ func TestEveryRouteLeavesAnAppShipelleDidNotMake(t *testing.T) {
 }
 
 func TestRestartOfTheFailedServerKeepsItsScaleAndTemplate(t *testing.T) {
+	t.Parallel()
 	for name, tags := range map[string]string{
 		"terraform": `{"ManagedBy":"terraform","Protected":"true"}`,
 		"shipelle":  `{"ManagedBy":"shipelle"}`,

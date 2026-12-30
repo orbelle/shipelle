@@ -59,6 +59,7 @@ func newDownloadServer(t *testing.T, dist string) *httptest.Server {
 }
 
 func TestDownloadServesEachFile(t *testing.T) {
+	t.Parallel()
 	dist, _ := newDist(t)
 	srv := newDownloadServer(t, dist)
 	for _, n := range append([]string{sumsFile, installFile}, distNames...) {
@@ -92,6 +93,7 @@ func TestDownloadServesEachFile(t *testing.T) {
 }
 
 func TestDownloadRefuses(t *testing.T) {
+	t.Parallel()
 	dist, _ := newDist(t)
 	if err := os.WriteFile(filepath.Join(filepath.Dir(dist), "secret"), []byte("outside"), 0o644); err != nil {
 		t.Fatal(err)
@@ -117,6 +119,7 @@ func TestDownloadRefuses(t *testing.T) {
 }
 
 func TestDownloadIndex(t *testing.T) {
+	t.Parallel()
 	dist, sums := newDist(t)
 	srv := newDownloadServer(t, dist)
 	_, health := get(t, srv.URL+"/healthz")
@@ -159,6 +162,7 @@ func TestDownloadIndex(t *testing.T) {
 }
 
 func TestDownloadNoDist(t *testing.T) {
+	t.Parallel()
 	srv := newDownloadServer(t, filepath.Join(t.TempDir(), "none"))
 	for _, p := range []string{"/download/", "/download/SHA256SUMS", "/download/install.sh", "/download/shipelle-linux-amd64"} {
 		if resp, _ := get(t, srv.URL+p); resp.StatusCode != 404 {
@@ -174,6 +178,7 @@ func TestDownloadNoDist(t *testing.T) {
 }
 
 func TestConfigDist(t *testing.T) {
+	t.Parallel()
 	env := map[string]string{
 		"SHIPELLE_SERVER_VAULT_URL": "https://kv", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "mi",
 		"SHIPELLE_SERVER_SUBSCRIPTION": "sub", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix,
@@ -190,6 +195,7 @@ func TestConfigDist(t *testing.T) {
 }
 
 func TestVersionHeader(t *testing.T) {
+	t.Parallel()
 	dist, _ := newDist(t)
 	srv := newDownloadServer(t, dist)
 	for _, p := range []string{"/healthz", "/download/", "/download/shipelle-linux-amd64", "/v1/apps", "/"} {
@@ -229,6 +235,7 @@ func addVersion(t *testing.T, dist, v string, withSums bool) map[string]string {
 }
 
 func TestDownloadVersioned(t *testing.T) {
+	t.Parallel()
 	dist, current := newDist(t)
 	old := map[string]map[string]string{
 		"v1.3.9":  addVersion(t, dist, "v1.3.9", true),
@@ -272,6 +279,7 @@ func TestDownloadVersioned(t *testing.T) {
 }
 
 func TestDownloadVersionedMissing(t *testing.T) {
+	t.Parallel()
 	dist, _ := newDist(t)
 	addVersion(t, dist, "v1.3.9", true)
 	addVersion(t, dist, "v1.3.8", false)
@@ -302,6 +310,7 @@ func TestDownloadVersionedMissing(t *testing.T) {
 }
 
 func TestDownloadVersionsWithoutArchive(t *testing.T) {
+	t.Parallel()
 	dist, _ := newDist(t)
 	srv := newDownloadServer(t, dist)
 	_, body := get(t, srv.URL+"/download/")

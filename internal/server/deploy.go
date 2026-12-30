@@ -431,7 +431,7 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 	}
 	made := storedRelease{Revision: revision, Image: image, Digest: s.releaseDigest(r.Context(), app, registry, repo, body.Tag), DeployedAt: s.now().UTC().Truncate(time.Second), DeployedBy: caller.Name, State: releasePending}
 	var written deployedApp
-	outcome, err := s.ARM.Update(r.Context(), method, appPath(app), appsAPI, req, &written, opEvery, opTries)
+	outcome, err := s.ARM.Update(r.Context(), method, appPath(app), appsAPI, req, &written, s.waiting().opEvery, s.waiting().opTries)
 	if err != nil && busy(err) {
 		s.armFail(w, "app.deploy", app, caller, err)
 		return

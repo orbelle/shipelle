@@ -33,8 +33,8 @@ func withJobs(az *azfake.Server, jobs ...string) {
 
 func newScheduleAPI(t *testing.T, app string, jobs ...string) (*apiEnv, *azfake.Server, *fakeDB) {
 	t.Helper()
-	withFastOps(t)
 	e, az, db := newDBAPI(t)
+	e.fastOps()
 	az.ARM[appsPath+"hello"] = app
 	az.ARM[pgServersPath+"/dev-psql/databases"] = `{"value":[{"name":"postgres"},{"name":"orders"},{"name":"Other"},{"name":"unmade"}]}`
 	db.created["orders"] = true
@@ -68,6 +68,7 @@ func (e *apiEnv) as(t *testing.T, method, path, body string) (int, string) {
 }
 
 func TestDeployRunsACommandOnASchedule(t *testing.T) {
+	t.Parallel()
 	e, az, db := newScheduleAPI(t, attachedJSON)
 	az.Then[nightlyPath] = []string{nightlyJSON}
 	code, body := e.as(t, "POST", "/v1/apps/hello/deploy", deployBody(helloTOML+nightlyTOML, "v2"))
@@ -132,6 +133,7 @@ func TestDeployRunsACommandOnASchedule(t *testing.T) {
 }
 
 func TestDeployKeepsTheUserOfASchedule(t *testing.T) {
+	t.Parallel()
 	e, az, db := newScheduleAPI(t, attachedJSON, nightlyJSON)
 	db.roles["orders"][nightlyUser] = "writer"
 	if code, body := e.as(t, "POST", "/v1/apps/hello/deploy", deployBody(helloTOML+nightlyTOML, "v2")); code != 200 {
@@ -146,6 +148,7 @@ func TestDeployKeepsTheUserOfASchedule(t *testing.T) {
 }
 
 func TestDeployRemovesAScheduleThatLeftTheFile(t *testing.T) {
+	t.Parallel()
 	e, az, db := newScheduleAPI(t, attachedJSON, nightlyJSON, foreignJSON)
 	db.roles["orders"][nightlyUser] = "writer"
 	db.roles["orders"]["hello.gone.d0"] = "reader"
@@ -163,6 +166,7 @@ func TestDeployRemovesAScheduleThatLeftTheFile(t *testing.T) {
 }
 
 func TestScheduleRolesLeavePeopleAlone(t *testing.T) {
+	t.Parallel()
 	e, _, db := newScheduleAPI(t, attachedJSON, nightlyJSON)
 	kept := []string{"hello.ops@example.com", "hello.ops.d1@example.com", "hello.ops"}
 	for _, who := range kept {
@@ -189,6 +193,7 @@ func TestScheduleRolesLeavePeopleAlone(t *testing.T) {
 }
 
 func TestAnAppWithoutSchedulesOnlyReadsJobs(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newScheduleAPI(t, attachedJSON)
 	for _, c := range [][3]string{
 		{"POST", "/v1/apps/hello/deploy", deployBody(helloTOML, "v2")},
@@ -202,6 +207,7 @@ func TestAnAppWithoutSchedulesOnlyReadsJobs(t *testing.T) {
 }
 
 func TestDeployRefusesAJobThatShipelleDidNotMake(t *testing.T) {
+	t.Parallel()
 	theirs := strings.Replace(nightlyJSON, `"ManagedBy":"shipelle",`, "", 1)
 	e, az, _ := newScheduleAPI(t, attachedJSON, theirs)
 	code, body := e.as(t, "POST", "/v1/apps/hello/deploy", deployBody(helloTOML+nightlyTOML, "v2"))
@@ -211,6 +217,7 @@ func TestDeployRefusesAJobThatShipelleDidNotMake(t *testing.T) {
 }
 
 func TestDeployReportsASchedulesFailure(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		toml, want string
 		breaks     func(*azfake.Server, *fakeDB)
@@ -231,6 +238,7 @@ func TestDeployReportsASchedulesFailure(t *testing.T) {
 }
 
 func TestDeployKeepsAJobWhoseRoleIsNotTaken(t *testing.T) {
+	t.Parallel()
 	e, az, db := newScheduleAPI(t, attachedJSON, nightlyJSON)
 	db.roles["orders"][nightlyUser] = "writer"
 	db.err = errRefused
@@ -240,6 +248,7 @@ func TestDeployKeepsAJobWhoseRoleIsNotTaken(t *testing.T) {
 }
 
 func TestDestroyRemovesTheSchedules(t *testing.T) {
+	t.Parallel()
 	e, az, db := newScheduleAPI(t, attachedJSON, nightlyJSON, foreignJSON)
 	db.roles["orders"][nightlyUser] = "writer"
 	code, body := e.as(t, "DELETE", "/v1/apps/hello", `{"confirm":"hello"}`)
@@ -262,6 +271,7 @@ func TestDestroyRemovesTheSchedules(t *testing.T) {
 }
 
 func TestDatabaseAccessReachesTheSchedules(t *testing.T) {
+	t.Parallel()
 	e, az, db := newScheduleAPI(t, attachedJSON, nightlyJSON)
 	db.roles["orders"][nightlyUser] = "writer"
 	if code, body := e.as(t, "POST", "/v1/databases/orders/attach", `{"app":"hello","role":"reader"}`); code != 200 {
@@ -291,6 +301,7 @@ func TestDatabaseAccessReachesTheSchedules(t *testing.T) {
 }
 
 func TestAttachReportsASchedulesFailure(t *testing.T) {
+	t.Parallel()
 	e, az, _ := newScheduleAPI(t, attachedJSON, nightlyJSON)
 	az.Fail["PATCH "+nightlyPath] = 400
 	code, body := e.as(t, "POST", "/v1/databases/orders/attach", `{"app":"hello"}`)
@@ -300,6 +311,7 @@ func TestAttachReportsASchedulesFailure(t *testing.T) {
 }
 
 func TestDatabaseUsersReachTheSchedules(t *testing.T) {
+	t.Parallel()
 	app := strings.Replace(attachedJSON, `"Database":"orders",`, "", 1)
 	e, az, db := newScheduleAPI(t, app, nightlyJSON)
 	az.ARM[azfake.GroupPath+"/providers/Microsoft.App/containerApps"] = `{"value":[` + app + `]}`
@@ -319,6 +331,7 @@ func TestDatabaseUsersReachTheSchedules(t *testing.T) {
 }
 
 func TestSecretsReachTheSchedules(t *testing.T) {
+	t.Parallel()
 	for _, c := range [][2]string{{"/v1/apps/hello/secrets/deploy", ""}, {"/v1/apps/hello/secrets/sync", `{"names":["greeting"]}`}} {
 		e, az, _ := newScheduleAPI(t, attachedJSON, nightlyJSON)
 		if code, body := e.as(t, "POST", c[0], c[1]); code != 200 {
@@ -334,9 +347,10 @@ func TestSecretsReachTheSchedules(t *testing.T) {
 }
 
 func TestRollbackPutsTheSchedulesBack(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	revs := strings.Replace(revisionsJSON(revR2, revR3), `"active":true`, `"template":{"containers":[{"name":"hello","image":"registry/hello:good"}]},"active":true`, 2)
 	e, az := rollbackAPI(t, rollbackAppJSON, revs)
+	e.fastOps()
 	withJobs(az, nightlyJSON)
 	if code, body := e.as(t, "POST", "/v1/apps/hello/rollback", `{"failed":"hello--r3"}`); code != 200 {
 		t.Fatalf("rollback: %d %s", code, body)
@@ -348,8 +362,9 @@ func TestRollbackPutsTheSchedulesBack(t *testing.T) {
 }
 
 func TestDataAccessReachesTheSchedules(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e := newDataAPI(t)
+	e.fastOps()
 	withJobs(e.az, nightlyJSON, foreignJSON)
 	attached := false
 	for range 2 {
@@ -384,8 +399,9 @@ func TestDataAccessReachesTheSchedules(t *testing.T) {
 }
 
 func TestServiceAttachReachesTheSchedules(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e := newServicesAPI(t)
+	e.fastOps()
 	withJobs(e.az, nightlyJSON)
 	if code, body := e.as(t, "POST", "/v1/services/search-api/attach", `{"app":"hello"}`); code != 200 {
 		t.Fatalf("attach: %d %s", code, body)
@@ -396,8 +412,9 @@ func TestServiceAttachReachesTheSchedules(t *testing.T) {
 }
 
 func TestRedisReachesTheSchedules(t *testing.T) {
-	withFastOps(t)
+	t.Parallel()
 	e, az, _ := newRedisAPI(t)
+	e.fastOps()
 	az.ARM[appsPath+"hello"] = strings.Replace(attachedJSON, `"Database":"orders",`, "", 1)
 	withJobs(az, nightlyJSON)
 	if code, body := e.as(t, "POST", "/v1/apps/hello/redis", ""); code != 200 {
@@ -421,6 +438,7 @@ func TestRedisReachesTheSchedules(t *testing.T) {
 }
 
 func TestScheduleJobName(t *testing.T) {
+	t.Parallel()
 	app := strings.Repeat("a", 32)
 	long, other := scheduleJobName(app, "nightly"), scheduleJobName(app, "hourly")
 	if scheduleJobName("web", "nightly") != "web-nightly" || len(long) > 32 || long == other || !strings.HasPrefix(long, "s-") {

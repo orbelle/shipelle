@@ -224,19 +224,17 @@ func (f *fakeSandboxGroup) writes() []string {
 	return out
 }
 
-func fastSandboxes(t *testing.T) {
-	step, every := sandboxStep, sandboxEvery
-	sandboxStep, sandboxEvery = time.Minute, 5*time.Millisecond
-	t.Cleanup(func() { sandboxStep, sandboxEvery = step, every })
+func fastSandboxes(s *Server) {
+	s.waits = copyOf(normalWaits)
+	s.waits.sandboxStep, s.waits.sandboxEvery = time.Minute, 5*time.Millisecond
 }
 
 const shortStep = 300 * time.Millisecond
 
 func newSandboxDeployAPI(t *testing.T, opts ...func(*Server)) (*apiEnv, *azfake.Server, *fakeSandboxGroup) {
-	fastSandboxes(t)
 	f := newFakeSandboxGroup(t)
 	acr := newFakeACR(t, "shipelle-hello:v1", "apps/hello:v1")
-	e, az := newDeployAPI(t, "shipelle", append([]func(*Server){func(s *Server) {
+	e, az := newDeployAPI(t, "shipelle", append([]func(*Server){fastSandboxes, func(s *Server) {
 		g, _ := sandboxes.ParseGroups("westeurope/workers")
 		s.Sandboxes = NewSandboxes(Config{Env: "dev", Subscription: s.ARM.Scope.Subscription, ResourceGroup: s.ARM.Scope.ResourceGroup, SandboxGroups: g, SandboxURL: f.srv.URL}, staticTokens("sandbox-tok"), f.srv.Client())
 		s.Images = acr.check()
@@ -275,6 +273,7 @@ func noSecret(t *testing.T, e *apiEnv, f *fakeSandboxGroup, answers ...string) {
 }
 
 func TestDeployRunsTheImageAsASandbox(t *testing.T) {
+	t.Parallel()
 	e, az, f := newSandboxDeployAPI(t)
 	f.image, f.state = []string{"Building", "Ready"}, []string{"Creating", "Running"}
 	code, res, raw := deployHello(t, e, deployBody(sandboxTOML, "v1"))
@@ -305,6 +304,7 @@ func TestDeployRunsTheImageAsASandbox(t *testing.T) {
 }
 
 func TestAPushedImageRunsAsASandbox(t *testing.T) {
+	t.Parallel()
 	e, _, _ := newSandboxDeployAPI(t, func(s *Server) { s.Registry.Server = "sharedregistry.azurecr.io" })
 	code, res, raw := deployHello(t, e, `{"source":"shipelle",`+deployBody(sandboxTOML, "v1")[1:])
 	if code != 200 || res["image"] != "sharedregistry.azurecr.io/apps/hello@"+newDigest {
@@ -313,6 +313,7 @@ func TestAPushedImageRunsAsASandbox(t *testing.T) {
 }
 
 func TestASandboxIsSuspendedOnlyWhenTheFileAsks(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t)
 	if code, _, raw := deployHello(t, e, deployBody(sandboxTOML+"\n[sandbox]\nsuspend_after = \"30m\"\n", "v1")); code != 200 {
 		t.Fatalf("%d %s", code, raw)
@@ -324,6 +325,7 @@ func TestASandboxIsSuspendedOnlyWhenTheFileAsks(t *testing.T) {
 }
 
 func TestTheNewSandboxRunsBeforeTheOldOneIsRemoved(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t)
 	f.add("diskimages", "old-image", "hello", "hello--d0", "")
 	f.add("sandboxes", "old-box", "hello", "hello--d0", "old-image")
@@ -350,6 +352,7 @@ func TestTheNewSandboxRunsBeforeTheOldOneIsRemoved(t *testing.T) {
 }
 
 func TestASandboxThatDoesNotComeUpIsRemovedAndTheOldOneStays(t *testing.T) {
+	t.Parallel()
 	const old = "diskimages/old-image sandboxes/old-box"
 	for name, c := range map[string]struct {
 		set  func(*fakeSandboxGroup)
@@ -381,8 +384,9 @@ func TestASandboxThatDoesNotComeUpIsRemovedAndTheOldOneStays(t *testing.T) {
 }
 
 func TestALongBuildGoesOnInTheNextCall(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t)
-	f.image, sandboxStep = []string{"Building"}, shortStep
+	f.image, e.s.waits.sandboxStep = []string{"Building"}, shortStep
 	code, first, raw := deployHello(t, e, stepBody(sandboxTOML, "", 600))
 	rev, _ := first["revision"].(string)
 	if code != 200 || first["state"] != "building" || rev == "" {
@@ -393,7 +397,7 @@ func TestALongBuildGoesOnInTheNextCall(t *testing.T) {
 	if code, res, raw := deployHello(t, e, stepBody(sandboxTOML, rev, 600)); code != 200 || res["state"] != "building" {
 		t.Fatalf("%d %s", code, raw)
 	}
-	f.state, sandboxStep = []string{"Running"}, time.Minute
+	f.state, e.s.waits.sandboxStep = []string{"Running"}, time.Minute
 	code, res, raw := deployHello(t, e, stepBody(sandboxTOML, rev, 600))
 	if code != 200 || res["state"] != "done" || res["revision"] != rev || len(f.bodies["diskimages"]) != 1 || len(f.bodies["sandboxes"]) != 1 {
 		t.Fatalf("%d %s after %v", code, raw, f.writes())
@@ -404,10 +408,11 @@ func TestALongBuildGoesOnInTheNextCall(t *testing.T) {
 }
 
 func TestADeployThatCannotGoOnLeavesNothing(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t)
 	f.add("diskimages", "old-image", "hello", "hello--d0", "")
 	f.add("sandboxes", "old-box", "hello", "hello--d0", "old-image")
-	f.image, sandboxStep = []string{"Building"}, shortStep
+	f.image, e.s.waits.sandboxStep = []string{"Building"}, shortStep
 	_, first, _ := deployHello(t, e, stepBody(sandboxTOML, "", 600))
 	eventually(t, "the disk image is made", func() bool { return strings.Contains(f.left(), "diskimages/diskimages-new1") })
 	delete(e.fv.secrets, "hello--greeting")
@@ -420,6 +425,7 @@ func TestADeployThatCannotGoOnLeavesNothing(t *testing.T) {
 }
 
 func TestADeployCallNeverRemovesASandboxThatCameUp(t *testing.T) {
+	t.Parallel()
 	noKey := strings.Replace(sandboxTOML, `"greeting"`, `"1key"`, 1)
 	for name, c := range map[string]struct {
 		config string
@@ -456,6 +462,7 @@ func TestADeployCallNeverRemovesASandboxThatCameUp(t *testing.T) {
 }
 
 func TestAnUnknownDeployRemovesNothing(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t)
 	f.add("sandboxes", "box", "hello", "hello--d0", "image")
 	code, _, raw := deployHello(t, e, stepBody(sandboxTOML, "hello--d0", 600))
@@ -465,6 +472,7 @@ func TestAnUnknownDeployRemovesNothing(t *testing.T) {
 }
 
 func TestANewSandboxThatStopsBetweenTwoCallsIsRemoved(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t)
 	f.add("diskimages", "old-image", "hello", "hello--d0", "")
 	f.add("sandboxes", "old-box", "hello", "hello--d0", "old-image")
@@ -479,6 +487,7 @@ func TestANewSandboxThatStopsBetweenTwoCallsIsRemoved(t *testing.T) {
 }
 
 func TestADeployThatANewerOneOvertookIsRemoved(t *testing.T) {
+	t.Parallel()
 	e, _, f := newSandboxDeployAPI(t)
 	f.add("diskimages", "newer-image", "hello", "hello--dzzzzzzzzz", "")
 	f.add("sandboxes", "newer-box", "hello", "hello--dzzzzzzzzz", "newer-image")
@@ -491,6 +500,7 @@ func TestADeployThatANewerOneOvertookIsRemoved(t *testing.T) {
 }
 
 func TestASandboxDeployThatIsRefusedChangesNothing(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		config string
 		set    func(*apiEnv, *azfake.Server, *fakeSandboxGroup)
@@ -535,6 +545,7 @@ func TestASandboxDeployThatIsRefusedChangesNothing(t *testing.T) {
 const ourHello = `{"name":"hello","tags":{"ManagedBy":"shipelle"},"properties":{}}`
 
 func TestASandboxNeedsASandboxGroup(t *testing.T) {
+	t.Parallel()
 	e, az := newDeployAPI(t, "shipelle")
 	code, _, raw := deployHello(t, e, deployBody(sandboxTOML, "v1"))
 	if code != 409 || !strings.Contains(raw, sandboxes.Setting) || len(az.Writes()) != 0 {
@@ -543,6 +554,7 @@ func TestASandboxNeedsASandboxGroup(t *testing.T) {
 }
 
 func TestDestroyRemovesTheSandboxAndItsDiskImages(t *testing.T) {
+	t.Parallel()
 	e, az, f := newSandboxDeployAPI(t)
 	tok := e.is.sign("k1", claims(nil))
 	az.Fail["DELETE "+appsPath+"hello"] = 204

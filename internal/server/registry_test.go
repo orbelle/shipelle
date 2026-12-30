@@ -44,6 +44,7 @@ func newRegistryAPI(t *testing.T, registry string) (*apiEnv, *azfake.Server) {
 }
 
 func TestRegistryToken(t *testing.T) {
+	t.Parallel()
 	e, az := newRegistryAPI(t, testRegistry)
 	old := "shipellepush-" + itoa(int(regNow.Add(-time.Minute).Unix())) + "-aaaaaa"
 	live := "shipellepush-" + itoa(int(regNow.Add(time.Minute).Unix())) + "-bbbbbb"
@@ -95,6 +96,7 @@ func TestRegistryToken(t *testing.T) {
 }
 
 func TestRegistryTokenRefuses(t *testing.T) {
+	t.Parallel()
 	e, az := newRegistryAPI(t, testRegistry)
 	if code, _ := e.call(t, "POST", "/v1/registry/token", e.is.sign("k1", claims(outsider)), ""); code != 403 {
 		t.Errorf("outsider: %d", code)
@@ -119,6 +121,7 @@ func TestRegistryTokenRefuses(t *testing.T) {
 }
 
 func TestPushTokenExpiry(t *testing.T) {
+	t.Parallel()
 	if exp, ok := pushTokenExpiry("shipellepush-1764482400-abcdef"); !ok || exp.Unix() != 1764482400 {
 		t.Fatalf("parse: %v %v", exp, ok)
 	}
@@ -130,6 +133,7 @@ func TestPushTokenExpiry(t *testing.T) {
 }
 
 func TestAppsCreate(t *testing.T) {
+	t.Parallel()
 	e, az := newRegistryAPI(t, testRegistry)
 	tok := e.is.sign("k1", claims(nil))
 	code, body := e.call(t, "POST", "/v1/apps/hello/create", tok, "")
@@ -170,6 +174,7 @@ func TestAppsCreate(t *testing.T) {
 }
 
 func TestDeployFromTheServersRegistry(t *testing.T) {
+	t.Parallel()
 	e, az := newRegistryAPI(t, testRegistry)
 	b, _ := json.Marshal(map[string]string{"config": helloTOML, "tag": "v1", "source": "shipelle"})
 	code, body := e.call(t, "POST", "/v1/apps/hello/deploy", e.is.sign("k1", claims(nil)), string(b))
@@ -198,6 +203,7 @@ func TestDeployFromTheServersRegistry(t *testing.T) {
 }
 
 func TestConfigRegistry(t *testing.T) {
+	t.Parallel()
 	base := map[string]string{"SHIPELLE_SERVER_VAULT_URL": "https://v", "SHIPELLE_SERVER_ENV": "dev", "AZURE_CLIENT_ID": "c", "SHIPELLE_SERVER_SUBSCRIPTION": "s", "SHIPELLE_SERVER_RESOURCE_GROUP": "rg", "SHIPELLE_SERVER_PUBLIC_URL": "https://shipelle.example.com", "SHIPELLE_SERVER_ALLOWED_EMAIL_DOMAIN": testDomain, "SHIPELLE_SERVER_REGISTRY": testRegistry, "SHIPELLE_SERVER_STORAGE_ACCOUNT": testStorageAccount, "SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX": testAudiencePrefix}
 	get := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	c, err := ConfigFromEnv(get(base))
@@ -332,6 +338,7 @@ func tokenWrites(az *azfake.Server) (puts, deletes []azfake.Request) {
 }
 
 func TestDestroyRemovesRepository(t *testing.T) {
+	t.Parallel()
 	dp := newFakeDataPlane(t, "apps/web", "apps/web-x")
 	dp.unauth = 2
 	e, az := newDestroyRegistryAPI(t, dp)
@@ -369,6 +376,7 @@ func TestDestroyRemovesRepository(t *testing.T) {
 }
 
 func TestDestroyWithoutRepository(t *testing.T) {
+	t.Parallel()
 	dp := newFakeDataPlane(t)
 	e, az := newDestroyRegistryAPI(t, dp)
 	az.ARM[appsPath+"web"] = `{"name":"web","tags":{"ManagedBy":"shipelle"}}`
@@ -382,6 +390,7 @@ func TestDestroyWithoutRepository(t *testing.T) {
 }
 
 func TestDestroyGoneAppRemovesRepository(t *testing.T) {
+	t.Parallel()
 	dp := newFakeDataPlane(t, "apps/old")
 	e, _ := newDestroyRegistryAPI(t, dp)
 	tok := e.is.sign("k1", claims(nil))
@@ -395,6 +404,7 @@ func TestDestroyGoneAppRemovesRepository(t *testing.T) {
 }
 
 func TestDestroyRefusedIssuesNoDeleteToken(t *testing.T) {
+	t.Parallel()
 	dp := newFakeDataPlane(t, "apps/web")
 	e, az := newDestroyRegistryAPI(t, dp)
 	az.ARM[appsPath+"web"] = `{"name":"web","tags":{"ManagedBy":"shipelle"}}`
@@ -408,6 +418,7 @@ func TestDestroyRefusedIssuesNoDeleteToken(t *testing.T) {
 }
 
 func TestDestroyRepositoryFailure(t *testing.T) {
+	t.Parallel()
 	dp := newFakeDataPlane(t, "apps/web")
 	dp.tokenStatus = http.StatusForbidden
 	e, az := newDestroyRegistryAPI(t, dp)
@@ -427,12 +438,14 @@ func TestDestroyRepositoryFailure(t *testing.T) {
 }
 
 func TestDeleteTokenExpiry(t *testing.T) {
+	t.Parallel()
 	if exp, ok := pushTokenExpiry("shipelledel-1764482400-abcdef"); !ok || exp.Unix() != 1764482400 {
 		t.Fatalf("shipelledel expiry: %v %v", exp, ok)
 	}
 }
 
 func TestTheServerMakesTheSharedScopeMaps(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, method, path, body string
 		actions                  []string
@@ -481,6 +494,7 @@ func TestTheServerMakesTheSharedScopeMaps(t *testing.T) {
 }
 
 func TestScopeMapFailureNamesTheCustomRole(t *testing.T) {
+	t.Parallel()
 	e, az := newRegistryAPI(t, testRegistry)
 	az.Fail["PUT "+regPath+"/scopeMaps/shipelle-apps-push"] = 403
 	code, body := e.call(t, "POST", "/v1/registry/token", e.is.sign("k1", claims(nil)), "")
@@ -493,6 +507,7 @@ func TestScopeMapFailureNamesTheCustomRole(t *testing.T) {
 }
 
 func TestRegistryNamesFitTheirLimit(t *testing.T) {
+	t.Parallel()
 	const limit = 50
 	app := "a" + strings.Repeat("b", 31)
 	for len(app) > 0 && secretname.CheckApp(app) != nil {

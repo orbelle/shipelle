@@ -43,6 +43,7 @@ func (e *apiEnv) neverLogged(t *testing.T, names ...string) {
 }
 
 func TestAnAgentCreatesDeploysAndOperatesApps(t *testing.T) {
+	t.Parallel()
 	bot := agentCredential("deploy-bot")
 	e := agentsEnv(t)
 	e.s.Auth = NewAuthenticator(Config{}, nil)
@@ -104,6 +105,7 @@ func TestAnAgentRunsTheCLIWithoutASignIn(t *testing.T) {
 }
 
 func TestAnAgentIsRefusedAboveItsLevel(t *testing.T) {
+	t.Parallel()
 	e := agentsEnv(t)
 	const release = "/v1/release"
 	for _, c := range []struct{ agent, method, path, has, needs string }{
@@ -139,6 +141,7 @@ func TestAnAgentIsRefusedAboveItsLevel(t *testing.T) {
 }
 
 func TestARemovedAgentIsRefusedAndTheOthersWork(t *testing.T) {
+	t.Parallel()
 	e := agentsEnv(t)
 	bot := agentCredential("deploy-bot")
 	works := func(who, tok string) {
@@ -178,6 +181,7 @@ func TestARemovedAgentIsRefusedAndTheOthersWork(t *testing.T) {
 }
 
 func TestOnlyTheStoredCredentialSignsAnAgentIn(t *testing.T) {
+	t.Parallel()
 	e := agentsEnv(t)
 	delete(e.fv.secrets, "shipelle--sign-in-root-bot")
 	e.fv.secrets["shipelle--sign-in-watch-bot"] = agentCredential("deploy-bot")
@@ -205,6 +209,7 @@ func TestOnlyTheStoredCredentialSignsAnAgentIn(t *testing.T) {
 }
 
 func TestAnAgentThatSignsInIsHeldToTheSecretRules(t *testing.T) {
+	t.Parallel()
 	e := agentsEnv(t)
 	bot := agentCredential("deploy-bot")
 	e.fv.secrets["hello--database-url"] = "postgres://value"
@@ -224,6 +229,7 @@ func TestAnAgentThatSignsInIsHeldToTheSecretRules(t *testing.T) {
 }
 
 func TestTheOtherSignInsWorkBesideAgents(t *testing.T) {
+	t.Parallel()
 	e := agentsEnv(t)
 	if code, body := e.call(t, "GET", "/v1/me", e.person(), ""); code != 200 || !strings.Contains(body, `"name":"dev@example.com"`) {
 		t.Errorf("a person: %d %s", code, body)
@@ -252,6 +258,7 @@ func TestTheOtherSignInsWorkBesideAgents(t *testing.T) {
 }
 
 func TestParseAgents(t *testing.T) {
+	t.Parallel()
 	got := people(t, "Agent:Deploy-Bot=deployer, agent:"+strings.Repeat("a", 56)+"=reader, dev@example.com=admin")
 	if len(got) != 3 || got["agent:deploy-bot"] != Deployer {
 		t.Fatalf("people: %v", got)

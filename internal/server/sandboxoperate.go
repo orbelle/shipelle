@@ -16,11 +16,6 @@ import (
 
 const maxSandboxCommand = 256 * 1024
 
-var (
-	sandboxPowerLimit = 90 * time.Second
-	sandboxExecLimit  = 200 * time.Second
-)
-
 type sandboxStatus struct {
 	Name     string            `json:"name"`
 	Type     string            `json:"type"`
@@ -147,7 +142,7 @@ func (s *Server) powerSandbox(ctx context.Context, caller Caller, app, action st
 		send, want = s.Sandboxes.Resume, "Running"
 		boxes = []sandboxes.Sandbox{currentSandbox(boxes)}
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), sandboxPowerLimit)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.waiting().sandboxPowerLimit)
 	defer cancel()
 	until, _ := ctx.Deadline()
 	status := http.StatusOK
@@ -162,7 +157,7 @@ func (s *Server) powerSandbox(ctx context.Context, caller Caller, app, action st
 			}
 			s.audit("app."+action, caller, app, sandboxAttrs(b)...)
 		}
-		err := waitUntil(until, func() (bool, string, error) {
+		err := waitUntil(until, s.waiting().sandboxEvery, func() (bool, string, error) {
 			state, err := s.Sandboxes.State(ctx, b.ID)
 			if err != nil {
 				return false, hidden(ctx, err).Error(), nil
@@ -210,7 +205,7 @@ func (s *Server) execSandbox(w http.ResponseWriter, r *http.Request, caller Call
 	attrs := sandboxAttrs(box)
 	s.audit("exec.start", caller, app, attrs...)
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(r.Context(), sandboxExecLimit)
+	ctx, cancel := context.WithTimeout(r.Context(), s.waiting().sandboxExecLimit)
 	defer cancel()
 	ran, err := s.Sandboxes.Run(ctx, box.ID, body.Command)
 	reason := "command"
@@ -219,7 +214,7 @@ func (s *Server) execSandbox(w http.ResponseWriter, r *http.Request, caller Call
 		reason = "client"
 	case ctx.Err() != nil:
 		reason = "limit"
-		err = fmt.Errorf("the command did not end within %s, the longest that shipelle waits for one in a sandbox, and it may still run", sandboxExecLimit)
+		err = fmt.Errorf("the command did not end within %s, the longest that shipelle waits for one in a sandbox, and it may still run", s.waiting().sandboxExecLimit)
 	case err != nil:
 		reason = "error"
 		err = hidden(s.withValues(ctx, app, nil), err)

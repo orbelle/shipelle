@@ -54,6 +54,7 @@ func newLoginEnv(t *testing.T, mod func(*Server, *deviceFake)) (*apiEnv, *device
 }
 
 func TestLoginCheckClerk(t *testing.T) {
+	t.Parallel()
 	e, f := newLoginEnv(t, nil)
 	code, body := e.call(t, "POST", "/v1/checks/login", e.is.sign("k1", claims(nil)), "")
 	if code != 200 || !strings.Contains(body, `"ok":true`) || !strings.Contains(body, `"dashboard":"off"`) || !strings.Contains(body, `"client":"`+testCLIClient+`"`) || !strings.Contains(body, `"keys":1`) {
@@ -73,6 +74,7 @@ func TestLoginCheckClerk(t *testing.T) {
 }
 
 func TestLoginCheckWithDashboard(t *testing.T) {
+	t.Parallel()
 	ak := newFakeClerkWeb(t)
 	ak.is.extra = func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/oauth/device_authorization" {
@@ -95,6 +97,7 @@ func TestLoginCheckWithDashboard(t *testing.T) {
 }
 
 func TestLoginCheckFailures(t *testing.T) {
+	t.Parallel()
 	cases := map[string]struct {
 		mod    func(*Server, *deviceFake)
 		status int
