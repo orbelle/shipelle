@@ -206,6 +206,10 @@ func (s *Server) deploySandbox(w http.ResponseWriter, r *http.Request, caller Ca
 			registry, repo, tag = req.back.source()
 			digest = req.back.Digest
 		}
+		if err := s.imageWithinLimit(caller, app, registry, repo); err != nil {
+			s.armFail(w, "app.deploy", app, caller, err)
+			return
+		}
 		if digest == "" {
 			digest, err = s.Images.Digest(ctx, registry, clientID, repo, tag)
 		}

@@ -203,6 +203,16 @@ func (s *Server) exec(w http.ResponseWriter, r *http.Request, caller Caller) {
 		s.armFail(w, "exec.start", app, caller, err)
 		return
 	}
+	if caller.Apps != nil {
+		_, leftOut, err := s.openToLimited(r.Context(), app)
+		if err == nil && len(leftOut) > 0 {
+			err = &AuthError{Status: http.StatusForbidden, Reason: leftOut[0].Reason}
+		}
+		if err != nil {
+			s.armFail(w, "exec.start", app, caller, err)
+			return
+		}
+	}
 	t, err := s.resolveExec(r.Context(), app, q.Get("replica"), q.Get("container"))
 	switch {
 	case errors.Is(err, arm.ErrNotFound) && s.orUnread(app, err) == err:

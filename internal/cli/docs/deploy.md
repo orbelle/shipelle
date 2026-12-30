@@ -130,7 +130,7 @@ identities = ["reports-reader"]
 ```
 
 - `shipelle deploy` attaches each named identity beside the registry pull identity and keeps it on every redeploy. It never detaches one: an identity already on the app stays.
-- A name must be on the shipelle server's allow list for its environment, `SHIPELLE_SERVER_APP_IDENTITIES` (a comma list of user-assigned identity resource ids; the name is the last part of each id). A name off the list refuses the deploy, naming the identities the server allows, and nothing is written. Unset, the server allows none.
+- A name must be on the shipelle server's allow list for its environment, `SHIPELLE_SERVER_APP_IDENTITIES` (a comma list of user-assigned identity resource ids; the name is the last part of each id). When your entry is limited to named apps (see `shipelle help auth`), you may name only an identity that the app already has. A name off the list refuses the deploy, naming the identities the server allows, and nothing is written. Unset, the server allows none.
 - The shipelle server's own identity needs Managed Identity Operator on each allowed identity, or Azure refuses the deploy.
 - `shipelle status <app>` lists the app's attached user-assigned identities as `identities`; `--json` as `"identities": [...]`. `[env.<name>] identities` overrides the list for one environment.
 

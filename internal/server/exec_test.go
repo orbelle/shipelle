@@ -47,6 +47,8 @@ type fakeACA struct {
 	retryAfter string
 	execHeader map[string]string
 	execBody   string
+	apps       string
+	jobs       string
 	tokenFails int
 	tokenCode  string
 	tokenCalls int
@@ -74,6 +76,12 @@ func newFakeACA(t *testing.T) *fakeACA {
 		if r.Header.Get("Authorization") != "Bearer arm-tok" || r.URL.Query().Get("api-version") != appsAPI {
 			w.WriteHeader(401)
 			return
+		}
+		for path, list := range map[string]string{strings.TrimSuffix(appsPrefix, "/"): f.apps, armRG + jobsPath: f.jobs} {
+			if r.Method == "GET" && r.URL.Path == path && list != "" {
+				_, _ = w.Write([]byte(list))
+				return
+			}
 		}
 		rel, ok := strings.CutPrefix(r.URL.Path, appsPrefix)
 		if !ok {
@@ -186,6 +194,7 @@ func (f *fakeACA) exec(w http.ResponseWriter, r *http.Request) {
 }
 
 type execEnv struct {
+	s    *Server
 	is   *issuer
 	aca  *fakeACA
 	srv  *httptest.Server
@@ -208,7 +217,7 @@ func newExecAPI(t *testing.T) *execEnv {
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
-	return &execEnv{is: is, aca: aca, srv: srv, logs: logs}
+	return &execEnv{s: s, is: is, aca: aca, srv: srv, logs: logs}
 }
 
 func (e *execEnv) dial(t *testing.T, query string) (*websocket.Conn, *http.Response) {

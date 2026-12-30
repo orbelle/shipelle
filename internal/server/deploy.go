@@ -321,6 +321,17 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		fail(w, http.StatusBadGateway, "the shipelle server (app "+s.Self+") names no registry pulled with an identity, or no Container Apps environment, so shipelle deploy has none to give an app: see docs/install.md")
 		return
 	}
+	repo, tag := cfg.Image, dr.tag
+	if dr.source == "shipelle" {
+		registry, repo = s.Registry.Server, AppsRepoPrefix+app
+	}
+	if dr.back != nil {
+		registry, repo, tag = dr.back.source()
+	}
+	if err := s.imageWithinLimit(caller, app, registry, repo); err != nil {
+		s.armFail(w, "app.deploy", app, caller, err)
+		return
+	}
 	var existing deployedApp
 	exists := true
 	if err := s.ARM.Get(r.Context(), appPath(app), appsAPI, &existing); errors.Is(err, arm.ErrNotFound) {
@@ -334,6 +345,10 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	}
 	if !exists && dr.back != nil {
 		s.armFail(w, "app.rollback", app, caller, arm.ErrNotFound)
+		return
+	}
+	if err := s.identitiesWithinLimit(caller, app, named, existing); err != nil {
+		s.armFail(w, "app.deploy", app, caller, err)
 		return
 	}
 	beside := dr.back != nil || dr.canary
@@ -382,13 +397,6 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 		return
 	}
 	opening := private && !wasPrivate
-	repo, tag := cfg.Image, dr.tag
-	if dr.source == "shipelle" {
-		registry, repo = s.Registry.Server, AppsRepoPrefix+app
-	}
-	if dr.back != nil {
-		registry, repo, tag = dr.back.source()
-	}
 	taggedImage := registry + "/" + repo + ":" + tag
 	digest := ""
 	if dr.back != nil {
