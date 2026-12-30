@@ -103,6 +103,8 @@ func TestTheLimitsDesignSaysForEachWayOutWhetherItIsClosed(t *testing.T) {
 	needLines(t, section, map[string][]string{
 		"| Attaching a service":                            {"**Closed.**"},
 		"| Volume |":                                       {"**Closed**"},
+		"| A domain that an app outside has |":             {"**Closed**"},
+		"| A domain that is meant for an app outside":      {"A record", "**Stays open**"},
 		"| Database, by attaching |":                       {"**Closed.**"},
 		"| An identity of the operator":                    {"**Closed**"},
 		"| Another app's image":                            {"**Closed**"},
