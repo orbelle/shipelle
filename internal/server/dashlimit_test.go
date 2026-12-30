@@ -171,7 +171,7 @@ func TestALimitedPersonReadsThePagesInsideOnly(t *testing.T) {
 		}
 	}
 	r := do("GET", "/apps/web", "")
-	for _, want := range []string{`data-name="db-password"`, `action="/apps/web/scale"`, `action="/apps/web/restart"`, `action="/apps/web/stop"`, `action="/apps/web/destroy"`, `action="/apps/web/secrets-access"`, "with every tag, unless something else runs an image of it;"} {
+	for _, want := range []string{`data-name="db-password"`, `action="/apps/web/scale"`, `action="/apps/web/restart"`, `action="/apps/web/stop"`, `action="/apps/web/destroy"`, `action="/apps/web/secrets-access"`, "with every tag, unless something else runs an image of it or it is a shared image;"} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("the page of an app inside lacks %s", want)
 		}

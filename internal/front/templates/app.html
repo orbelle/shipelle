@@ -12,7 +12,7 @@
 <div id="logs" data-testid="logs-box" data-src="/apps/{{.App.Name}}/logs?since={{.Since}}&amp;part=1"><p class="muted"><a href="/apps/{{.App.Name}}/logs?since={{.Since}}" data-testid="logs-link">Show the logs</a></p></div>
 <h2>Delete</h2>
 <section class="panel" data-testid="destroy-panel">
-  <p>Deleting {{.App.Name}} removes, as <code>shipelle destroy {{.App.Name}}</code> does: the app with its revisions, its own identity and its custom domain; its own secrets{{with .Secrets}} ({{len .}}){{end}}; its registry repository <code>apps/{{.App.Name}}</code> with every tag{{if .Limited}}, unless something else runs an image of it{{end}}; its deploy tokens; and its volumes with their data. Global secrets, databases and storage buckets stay. It cannot be undone.</p>
+  <p>Deleting {{.App.Name}} removes, as <code>shipelle destroy {{.App.Name}}</code> does: the app with its revisions, its own identity and its custom domain; its own secrets{{with .Secrets}} ({{len .}}){{end}}; its registry repository <code>apps/{{.App.Name}}</code> with every tag{{if .Limited}}, unless something else runs an image of it or it is a shared image{{end}}; its deploy tokens; and its volumes with their data. Global secrets, databases and storage buckets stay. It cannot be undone.</p>
   <form method="post" action="/apps/{{.App.Name}}/destroy" class="toolbar" data-testid="destroy">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>Type <strong>{{.App.Name}}</strong> to confirm <input type="text" name="confirm" autocomplete="off" spellcheck="false" required data-testid="destroy-confirm"></label>

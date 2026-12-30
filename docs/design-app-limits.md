@@ -1,6 +1,6 @@
 # Design: limiting a person or an agent to named apps
 
-**Only stories 1 to 5 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and a limited deployer runs them, by command and in the dashboard: everything that brings no new code and opens no shell. It sees the reduced list, and reads the apps inside as its level allows. While an entry is limited, every deploy keeps the pull identity from the code of the app and runs the image by digest. Deploy, canary, rollback, exec, the registry sign-in, app tokens, databases, services and proxy are refused, also inside, until the later stories. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
+**Only stories 1 to 6 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and a limited deployer runs them, by command and in the dashboard: everything that deploys no code and opens no shell. It sees the reduced list, and reads the apps inside as its level allows. While an entry is limited, every deploy keeps the pull identity from the code of the app and runs the image by digest. The registry sign-in writes only the images of the apps inside, and reads the shared images. Deploy, canary, rollback, exec, app tokens, databases, services and proxy are refused, also inside, until the later stories. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
 
 It was written from the code of v0.8.1 and of `shipelle certs` and `shipelle redis`, which came after that version. What the code or Azure's documents did not settle is in [Not verified](#not-verified), and what only the owner can settle is in [Decisions for the owner](#decisions-for-the-owner).
 
@@ -369,11 +369,11 @@ A limited person or agent gets a token on a scope map of its own rights:
 | Each shared image | `content/read`, `metadata/read` |
 
 - **Every app in one sign-in.** Docker keeps one sign-in for a registry, so one token has to serve all the apps inside. `--app` narrows it to one app, and an app outside is refused with 403.
-- **An app that still has the pull identity in its code's reach is left out**, because a new image under its tag would run with it. The answer names the app and says that someone without a limit deploys it first or, when shipelle did not make it, that it stays out.
+- **An app that still has the pull identity in its code's reach is left out**, because a new image under its tag would run with it. The answer names the app and says that someone without a limit deploys it first or, when shipelle did not make it, that it stays out. With `--app` for that app alone, or when no app and no shared image is left, the sign-in is refused with 403 for the same reason.
 - **The name** of the scope map is `shipelle-limit-` and 32 hexadecimal digits of the SHA-256 of the sorted rights. That is 47 of the 50 characters that Azure allows. A changed limit gives another name, so an old scope map never serves a new limit. Two people with the same limit share one.
 - **An existing scope map is compared** with the rights, and written again when they differ. This holds for the scope map of a limit and for that of an app token.
-- **Removal.** When it issues a token, the server also removes scope maps named `shipelle-limit-` that no token uses and that no entry needs any more.
-- **The answer** keeps `repositories` as one text, with the names joined by a comma and a space, so the CLI of today can read it. A new field lists what may only be read.
+- **Removal.** When it issues a token, the server also removes scope maps named `shipelle-limit-` that no token uses and that no entry needs any more. An entry needs the one for all its apps with the shared images of now. One for a single app, by `--app`, or without an app that is left out goes when its last token has gone, and the next such sign-in makes it again.
+- **The answer** keeps `repositories` as one text, with the names joined by a comma and a space, so the CLI of today can read it. The new field `readOnly` lists what may only be read, and `leftOut` each app that is left out, with its `reason`. A field that would be empty is not there.
 
 ### Shared images
 
@@ -389,7 +389,7 @@ A new optional setting, `SHIPELLE_SERVER_SHARED_IMAGES`, names repositories that
 
 **None beyond those of today.** The custom role Registry token issuer in [install.md](install.md#3-the-servers-rights) already has reading, writing and deleting of scope maps and tokens, and `generateCredentials`. Azure documents `scopeMaps/read` as the right to list them as well.
 
-The number of tokens and scope maps depends on the tier of the registry: 100 of each in Basic, 500 in Standard. A scope map holds at most 500 actions. With three for each app and two for each shared image, 100 apps and 100 shared images fit exactly.
+The number of tokens and scope maps depends on the tier of the registry: 100 of each in Basic, 500 in Standard and 50,000 in Premium. A scope map holds at most 500 actions. With three for each app and two for each shared image, 100 apps and 100 shared images fit exactly.
 
 ### What stays open for an hour
 
@@ -408,8 +408,8 @@ Nothing here was tried against Azure. These points come from Azure's documents, 
 | Whether a replica that already runs loses the identity at once or only when it starts again | Until then its code could still read every image | Story 10, in a real environment |
 | Whether a later change that does not name `identitySettings` leaves it. By Azure's documents it does, because a change is a JSON merge patch. The server makes all changes with `2025-01-01`. Whether a change by something else with the older version drops it is open | An app that has it must keep it | Story 10, in a real environment |
 | That the server's other calls work with `2025-01-01` as with `2024-03-01`. Azure's published definitions of container apps and jobs only add fields between the two | Every install uses the newer version | Story 10, in a real environment |
-| That a scope map with several repositories and different actions works for `docker push` and `docker pull`, and how soon a new or changed one counts | The sign-in depends on it | Story 6 |
-| Whether a push that Docker tries to speed up by mounting a layer from another repository falls back to an upload | A push by a limited person could fail | Story 6 |
+| That a scope map with several repositories and different actions works for `docker push` and `docker pull`, and how soon a new or changed one counts | The sign-in depends on it | Story 10, in a real environment |
+| Whether a push that Docker tries to speed up by mounting a layer from another repository falls back to an upload | A push by a limited person could fail | Story 10, in a real environment |
 | Whether code in one private app can use a sign-in, or a token for the shared Entra application, at another private app | It may be one more way out | Story 10 |
 | Whether the verification id in the TXT record of a domain is the same for every app. The server takes it from the app (`checkRecords` in `internal/server/certs.go`) | If each app had its own, the record would already keep a domain with an A record from the other apps | Story 10, in a real environment |
 | Whether every published service refuses an app that is not attached | It is up to each service | The operator, for their services |

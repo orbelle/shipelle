@@ -76,7 +76,7 @@ func authCmd(d deps, args []string, stdout, stderr io.Writer) int {
 	}
 	var appName, dir *string
 	fs, envName, asJSON, err := readFlags("auth docker", args[1:], func(fs *flag.FlagSet) {
-		appName = fs.String("app", "", "with SHIPELLE_API_TOKEN: the app the deploy token pushes (default: the app in --dir's deploy/app.toml)")
+		appName = fs.String("app", "", "with SHIPELLE_API_TOKEN: the app the deploy token pushes (default: the app in --dir's deploy/app.toml); with an entry limited to named apps: only this one of them")
 		dir = fs.String("dir", ".", "with SHIPELLE_API_TOKEN and no --app: the app repo holding deploy/app.toml")
 	})
 	if err != nil || fs.NArg() != 0 {
@@ -138,10 +138,27 @@ func authCmd(d deps, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if *asJSON {
-		printJSON(stdout, map[string]any{"env": label, "registry": tok.Registry, "username": tok.Username, "expires": tok.Expires, "repositories": tok.Repositories})
+		res := map[string]any{"env": label, "registry": tok.Registry, "username": tok.Username, "expires": tok.Expires, "repositories": tok.Repositories}
+		if len(tok.ReadOnly) > 0 {
+			res["readOnly"] = tok.ReadOnly
+		}
+		if len(tok.LeftOut) > 0 {
+			res["leftOut"] = tok.LeftOut
+		}
+		printJSON(stdout, res)
 		return 0
 	}
-	fmt.Fprintf(stdout, "docker is logged in to %s as %s until %s; it may push %s/%s only\n", tok.Registry, tok.Username, tok.Expires, tok.Registry, tok.Repositories)
+	push := "nothing"
+	if tok.Repositories != "" {
+		push = tok.Registry + "/" + strings.ReplaceAll(tok.Repositories, ", ", ", "+tok.Registry+"/") + " only"
+	}
+	fmt.Fprintf(stdout, "docker is logged in to %s as %s until %s; it may push %s\n", tok.Registry, tok.Username, tok.Expires, push)
+	if len(tok.ReadOnly) > 0 {
+		fmt.Fprintf(stdout, "it may also pull %s/%s\n", tok.Registry, strings.Join(tok.ReadOnly, ", "+tok.Registry+"/"))
+	}
+	for _, l := range tok.LeftOut {
+		fmt.Fprintf(stdout, "left out %s: %s\n", l.App, l.Reason)
+	}
 	fmt.Fprintf(stdout, "push: docker push %s/apps/<app>:<tag>, then shipelle deploy --image <app>:<tag>\n", tok.Registry)
 	return 0
 }

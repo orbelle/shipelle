@@ -39,7 +39,7 @@ Everything goes in one resource group, because the server reaches no other.
 | Log Analytics workspace | A daily cap is wise | `shipelle logs` reads it |
 | Container Apps environment | Workload profiles with the `Consumption` profile, on the apps subnet, external load balancer, logs sent to the workspace above | The server and every app run here |
 | Key Vault | RBAC authorization. Private endpoint in the endpoints subnet, private DNS zone `privatelink.vaultcore.azure.net` linked to the network, public access off | Holds every secret of every app, and the server's own |
-| Container registry | Admin user off, anonymous pull off, public network access on, so developers can push. The Basic tier is enough, tokens and scope maps included | Holds `shipelle` (the server's image) and `apps/<app>` (what developers push) |
+| Container registry | Admin user off, anonymous pull off, public network access on, so developers can push. The Basic tier is enough, tokens and scope maps included: see [how many a tier holds](#the-registry-sign-in-and-a-limit) | Holds `shipelle` (the server's image) and `apps/<app>` (what developers push) |
 | Managed identity, server | User-assigned | What the server acts as |
 | Managed identity, pull | User-assigned | What Container Apps pulls images as, for the server and for every app |
 | Container app, server | See [The server](#8-the-server) | |
@@ -272,6 +272,7 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_SERVER_ENTRA_TENANT_ID`, `SHIPELLE_SERVER_ENTRA_CLIENT_ID` | Tenant id, and the shared application's client id | Private apps. `shipelle db connect` and published services need the tenant id too |
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the second registration | `shipelle db connect` |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids | Identities apps may run as |
+| `SHIPELLE_SERVER_SHARED_IMAGES` | Comma-separated repositories, such as `apps/base,tools/build` | Images that limited entries and app tokens may read besides their own. See [The registry sign-in and a limit](#the-registry-sign-in-and-a-limit) |
 | `SHIPELLE_SERVER_SANDBOX_GROUPS` | Comma-separated `<region>/<sandbox group>` | Sandboxes shown beside the apps. Apps with `type = "sandbox"` run in the first group |
 | `SHIPELLE_SERVER_SANDBOX_MAX_COUNT`, `SHIPELLE_SERVER_SANDBOX_MAX_CPU`, `SHIPELLE_SERVER_SANDBOX_MAX_MEMORY` | A number, cores such as `4`, and a size such as `8Gi` | Optional limits on the sandboxes that shipelle deploys. See [Limits](settings.md#limits-on-sandboxes) |
 | `SHIPELLE_SERVER_SMOKE_JOB`, `SHIPELLE_SERVER_ISOLATION_JOB` | Job names | `shipelle test` |
@@ -292,7 +293,32 @@ Each level includes the one before it. Everyone who is not on the list is refuse
 
 An agent that creates, deploys or removes apps by itself gets an entry of its own, such as `agent:deploy-bot=deployer`, and a credential that an admin stores: see [Agents that sign in](settings.md#agents-that-sign-in).
 
-App names after the level limit an entry to these apps, such as `bob@example.com=deployer:web+orders-api` or `agent:deploy-bot=deployer:web`. So far a limited entry may run `shipelle env`, `shipelle check login` and `shipelle settings`, see the list of apps, and read of its own apps the status and logs and what else its level shows. A limited deployer also creates, scales, restarts, stops, starts and destroys its own apps, removes their old images, and changes their secrets, domains, volumes, buckets and Redis. In the dashboard a limited person sees the same list, the page, load and logs of their own apps, and the settings, and a deployer acts there on their own apps and changes their own setting for agents. A limited entry is refused everything else: deploy, rollback, exec, the registry sign-in, app tokens, also those that it made, databases, services and proxy, and every other app. A destroy by a limited deployer keeps the registry repository when something else runs an image of it, and says so: then someone without a limit runs `shipelle destroy` for the same name. A limit does not reach the dashboard's agent key: whoever holds it reads the page, load and logs of every app, so do not give it to a limited person or agent. While any entry is limited, every deploy of a container app runs its image by digest and keeps the pull identity from the code of the app, and the server does the second at its start for the apps inside a limit that already run: look in its log for `pull identity`. Limits are not finished. Do not use them to separate teams. The server does not start with a limit that it cannot read, or with one on an admin. See [Limiting an entry to named apps](settings.md#limiting-an-entry-to-named-apps).
+App names after the level limit an entry to these apps, such as `bob@example.com=deployer:web+orders-api` or `agent:deploy-bot=deployer:web`. So far a limited entry may run `shipelle env`, `shipelle check login` and `shipelle settings`, see the list of apps, and read of its own apps the status and logs and what else its level shows. A limited deployer also creates, scales, restarts, stops, starts and destroys its own apps, removes their old images, and changes their secrets, domains, volumes, buckets and Redis. `shipelle auth docker` signs it in to push the images of its own apps and to read the shared images, and nothing else. In the dashboard a limited person sees the same list, the page, load and logs of their own apps, and the settings, and a deployer acts there on their own apps and changes their own setting for agents. A limited entry is refused everything else: deploy, rollback, exec, app tokens, also those that it made, databases, services and proxy, and every other app. A destroy by a limited deployer keeps the registry repository when something else runs an image of it or it is a shared image, and says so: then someone without a limit runs `shipelle destroy` for the same name. A limit does not reach the dashboard's agent key: whoever holds it reads the page, load and logs of every app, so do not give it to a limited person or agent. While any entry is limited, every deploy of a container app runs its image by digest and keeps the pull identity from the code of the app, and the server does the second at its start for the apps inside a limit that already run: look in its log for `pull identity`. Limits are not finished. Do not use them to separate teams. The server does not start with a limit that it cannot read, or with one on an admin. See [Limiting an entry to named apps](settings.md#limiting-an-entry-to-named-apps).
+
+### The registry sign-in and a limit
+
+`shipelle auth docker` gives Docker a registry token that lasts an hour, and Azure checks it, not the server. So a limit does not reach a sign-in that was made before it:
+
+- **A sign-in from before a limit works for up to an hour more.** It still pushes to every `apps/<app>`, or to the apps of the old limit when the limit was changed.
+- **To end it at once**, delete the registry's tokens whose names begin with `shipellepush-`, in the portal under Repository permissions, Tokens, or with the Azure CLI. Do it when the server runs with the new list. Everyone, pipelines included, then runs `shipelle auth docker` again:
+
+```sh
+az acr token list --registry <registry> --query "[?starts_with(name, 'shipellepush-')].name" --output tsv |
+  while read -r token; do az acr token delete --registry <registry> --name "$token" --yes; done
+```
+
+A registry holds a limited number of tokens and scope maps, by its tier:
+
+| Tier | Tokens | Scope maps |
+|---|---|---|
+| Basic | 100 | 100 |
+| Standard | 500 | 500 |
+| Premium | 50,000 | 50,000 |
+
+- Each `shipelle auth docker` makes one token. The server removes expired ones at the next sign-in, so Basic is enough for about 100 sign-ins in an hour, pipelines included.
+- The server uses two scope maps for everyone, one for each app whose deploy token signed in, one for each different set of apps that limits name, and for an hour or so one for each app that a limited entry signs in to alone with `--app`. Azure's own three may count too.
+
+`SHIPELLE_SERVER_SHARED_IMAGES` names repositories that every limited deployer and every app token may read, such as base images. When it names the repository of an app, whoever may push that app changes the image for everyone. When it is unset, they read only the images of their own apps. The server exits with code 2 and one line when it cannot read the setting.
 
 Never put a secret in an environment variable. The server exits with code 2 and names every required variable that is missing.
 
@@ -390,6 +416,7 @@ To go back, release the tag of the version before, or, when your code updates th
 | `shipelle deploy` says that the app is deployed but its schedules are not in line, with no access to `jobs` | The server's identity lacks the role Scheduled jobs on the resource group. Assign it and deploy again. See [Rights](#3-the-servers-rights) |
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
 | A person or an agent is refused with 403 that says they are limited to apps | Their entry in `SHIPELLE_SERVER_DEPLOYERS` names apps after the level. See [People](#people) |
+| `shipelle auth docker` leaves out an app, or is refused because the code of an app can still use the identity that pulls every image | Someone without a limit deploys that app once, or you restart the server and look in its log for `pull identity`. An app that shipelle did not make stays out |
 | A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |
 | `shipelle apps` says a sandbox group could not be read | The server's identity lacks the role Sandbox reader on that group, or `SHIPELLE_SERVER_SANDBOX_GROUPS` gives the wrong region or name. See [Rights](#3-the-servers-rights) |
 | The deploy of a sandbox says there is no access to `diskimages` or `sandboxes` | The server's identity lacks the role Sandbox deployer on the first sandbox group. See [Rights](#3-the-servers-rights) |

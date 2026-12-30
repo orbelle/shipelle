@@ -212,7 +212,7 @@ shipelle deploy --image web:v1
 ```
 
 - `shipelle apps create <app>` checks the name and prints the app's repository, `exampleregistry.azurecr.io/apps/<app>`. Nothing is created until you push and deploy. `shipelle destroy <app>` deletes that repository with the app.
-- `shipelle auth docker` logs Docker in to the environment's registry with a token that lasts 1h and may push to `apps/*` only (`apps/<app>` only with a deploy token, below). shipelle passes the password to `docker login` on stdin and never prints it. Run it again when the hour is up.
+- `shipelle auth docker` logs Docker in to the environment's registry with a token that lasts 1h and may push to `apps/*` only (`apps/<app>` only with a deploy token, below, and only your own apps when the operator limits you to named apps, see `shipelle help auth`). shipelle passes the password to `docker login` on stdin and never prints it. Run it again when the hour is up.
 - `shipelle deploy --image <app>:<tag>` deploys that image with `deploy/app.toml`, whose app must be `<app>`. It takes `--image` or `--tag`, not both.
 
 ## Deploy from a pipeline, as FLY_API_TOKEN
@@ -220,7 +220,7 @@ shipelle deploy --image web:v1
 A repo's pipeline deploys its app with a deploy token, as fly.io's `fly tokens create deploy` and `FLY_API_TOKEN`. Nobody signs in, and the pipeline uses only shipelle and docker: no Azure command and no infrastructure code.
 
 1. Once, signed in yourself: run `shipelle tokens create hello --name ci`. It prints the token once, on stdout. Keep it as the pipeline's secret `SHIPELLE_API_TOKEN` (an Azure DevOps secret variable or a GitHub Actions repository secret).
-2. In the pipeline, with `SHIPELLE_API_TOKEN` set, `shipelle` sends the token instead of a sign-in. `shipelle auth docker` (its app read from `deploy/app.toml`, or `--app`) gets a 1h push token for `apps/<app>` only. `shipelle deploy --image <app>:<sha>` and `shipelle status <app>` work for that app.
+2. In the pipeline, with `SHIPELLE_API_TOKEN` set, `shipelle` sends the token instead of a sign-in. `shipelle auth docker` (its app read from `deploy/app.toml`, or `--app`) gets a 1h push token for `apps/<app>` only, which also pulls the images that the operator shares (`SHIPELLE_SERVER_SHARED_IMAGES`), such as a base image. `shipelle deploy --image <app>:<sha>` and `shipelle status <app>` work for that app.
 3. The token is refused (403) for any other app and for everything else: secrets, exec, logs, destroy, scale, restart, stop, start, db and token management. An expired, revoked or wrong token is refused with 401.
 4. A pipeline that pushes secrets, such as one exporting from Infisical, uses a secrets token instead: `shipelle tokens create hello --scope secrets --name infisical`. It may run `shipelle secrets set`, `import`, `unset`, `list` and `deploy` for that app, and nothing else; it never reads a value (see `shipelle help secrets`). `--scope deploy` is the default.
 

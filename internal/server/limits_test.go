@@ -141,7 +141,7 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 		s.Data = NewDataService(Config{}, http.DefaultClient)
 	})
 	e.giveAgents("deploy-bot")
-	open := []string{"GET /v1/me", "GET /v1/env", "GET /v1/settings", "POST /v1/checks/login", "GET /v1/apps", "GET /v1/secrets", "GET /v1/secrets-access", "GET /v1/storage", "POST /v1/storage/{bucket}", "DELETE /v1/storage/{bucket}"}
+	open := []string{"GET /v1/me", "GET /v1/env", "GET /v1/settings", "POST /v1/checks/login", "GET /v1/apps", "GET /v1/secrets", "GET /v1/secrets-access", "GET /v1/storage", "POST /v1/storage/{bucket}", "DELETE /v1/storage/{bucket}", "POST /v1/registry/token"}
 	inside := []string{
 		"GET /v1/apps/{app}", "GET /v1/apps/{app}/logs", "GET /v1/apps/{app}/runs", "GET /v1/apps/{app}/releases",
 		"POST /v1/apps/{app}/create", "POST /v1/apps/{app}/scale", "POST /v1/apps/{app}/restart", "POST /v1/apps/{app}/stop", "POST /v1/apps/{app}/start", "DELETE /v1/apps/{app}", "POST /v1/apps/{app}/images/prune",
@@ -348,10 +348,10 @@ func TestWithoutALimitNothingChanges(t *testing.T) {
 func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 	t.Parallel()
 	for name, wants := range map[string][]string{
-		"../../docs/SPEC.md":     {"to named apps", "runs the image by digest", "the identity that Azure pulls images with"},
-		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`", "runs its image by digest", "`pull identity kept from the code`"},
-		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key", "API version `" + appsAPI + "`", "runs its image by digest", "keeps the pull identity from the code"},
-		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`", "runs the image by its digest", "the identity that pulls its image"},
+		"../../docs/SPEC.md":     {"to named apps", "runs the image by digest", "the identity that Azure pulls images with", "pushes and pulls the images of the named apps", "shared images"},
+		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`", "runs its image by digest", "`pull identity kept from the code`", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "pushes and pulls the images of the apps inside", "`leftOut`"},
+		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key", "API version `" + appsAPI + "`", "runs its image by digest", "keeps the pull identity from the code", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "push the images of its own apps", "works for up to an hour more", "begin with `shipellepush-`", "| Basic | 100 | 100 |", "| Standard | 500 | 500 |", "| Premium | 50,000 | 50,000 |"},
+		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`", "runs the image by its digest", "the identity that pulls its image", "pushes and pulls the images of the named apps", "`leftOut`"},
 		"../cli/docs/apps.md":    {"the repository stays and the output says so", "nothing is removed"},
 	} {
 		b, err := os.ReadFile(name)
@@ -375,7 +375,7 @@ func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 		}
 		_, allowed, _ := strings.Cut(string(b), start)
 		allowed, _, _ = strings.Cut(allowed, "Limits are not finished")
-		for _, want := range []string{"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "status and logs", "in the dashboard", "their own setting for agents", "tokens", "scale", "destroy", "domains, volumes, buckets and redis", "deploy, ", "rollback", "exec", "databases, services", "proxy"} {
+		for _, want := range []string{"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "status and logs", "in the dashboard", "their own setting for agents", "tokens", "scale", "destroy", "domains, volumes, buckets and redis", "deploy, ", "rollback", "exec", "databases, services", "proxy", "`shipelle auth docker`"} {
 			if !strings.Contains(strings.ToLower(allowed), want) {
 				t.Errorf("%s does not say %q of what a limited entry may do", name, want)
 			}

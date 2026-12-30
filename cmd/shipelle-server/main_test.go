@@ -117,6 +117,20 @@ func TestALimitThatCannotBeReadStopsTheStart(t *testing.T) {
 	}
 }
 
+func TestSharedImagesThatCannotBeReadStopTheStart(t *testing.T) {
+	for _, raw := range []string{",", "apps/base,", "apps/*", "apps/base:v1", "Apps/base", "apps/base,apps/base", "x/apps/base", strings.Repeat("a/b,", 100) + "a/b"} {
+		set := map[string]string{"SHIPELLE_SERVER_SHARED_IMAGES": raw}
+		for _, name := range server.RequiredSettings() {
+			set[name] = "x"
+		}
+		var stderr strings.Builder
+		code := run(func(k string) string { return set[k] }, &stderr)
+		if out := stderr.String(); code != 2 || strings.Count(out, "\n") != 1 || !strings.Contains(out, "SHIPELLE_SERVER_SHARED_IMAGES") {
+			t.Errorf("%s: exit %d: %s", raw, code, out)
+		}
+	}
+}
+
 func TestARefusedClientIsToldTheServersOwnAddress(t *testing.T) {
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

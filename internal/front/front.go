@@ -355,7 +355,12 @@ func (f *Front) appList(w http.ResponseWriter, r *http.Request, sess Session) {
 	f.render(w, http.StatusOK, "apps.html", page{Title: "Apps", Me: sess.Email, CSRF: sess.CSRF, Notice: listNotice(r), Data: data, Collected: fromMs(snap.GetCollectedUnixMs()), Stale: staleNote(snap), Live: true, Version: snap.GetVersion(), Back: r.URL.RequestURI()})
 }
 
-const RepositoryKept = "destroy, repository kept"
+const (
+	RepositoryKept   = "destroy, repository kept"
+	RepositoryShared = "destroy, shared repository kept"
+)
+
+var keptBecause = map[string]string{"repository": "something else runs an image of it", "shared": "it is a shared image"}
 
 func listNotice(r *http.Request) string {
 	q := r.URL.Query()
@@ -363,8 +368,8 @@ func listNotice(r *http.Request) string {
 		return ""
 	}
 	note := "Deleted " + q.Get("app") + ". The apps list shows it until the next collect."
-	if q.Get("kept") == "repository" {
-		note += " Its registry repository apps/" + q.Get("app") + " is kept, because something else runs an image of it. Someone without a limit removes it with shipelle destroy " + q.Get("app") + "."
+	if why := keptBecause[q.Get("kept")]; why != "" {
+		note += " Its registry repository apps/" + q.Get("app") + " is kept, because " + why + ". Someone without a limit removes it with shipelle destroy " + q.Get("app") + "."
 	}
 	return note
 }
@@ -605,8 +610,11 @@ func (f *Front) appAction(w http.ResponseWriter, r *http.Request, sess Session) 
 	}
 	if action == "destroy" {
 		to := "/?done=destroy&app=" + app
-		if res.GetOutcome() == RepositoryKept {
+		switch res.GetOutcome() {
+		case RepositoryKept:
 			to += "&kept=repository"
+		case RepositoryShared:
+			to += "&kept=shared"
 		}
 		http.Redirect(w, r, to, http.StatusSeeOther)
 		return

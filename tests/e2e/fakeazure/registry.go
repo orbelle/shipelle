@@ -47,6 +47,12 @@ func (g *fakeRegistry) serve(w http.ResponseWriter, r *http.Request) bool {
 			list = append(list, map[string]any{"name": n, "properties": map[string]string{"scopeMapId": t.ScopeMapID}})
 		}
 		writeJSON(w, 200, map[string]any{"value": list})
+	case r.Method == http.MethodGet && len(parts) == 1 && parts[0] == "scopeMaps":
+		list := []map[string]any{}
+		for n, actions := range g.scopeMaps {
+			list = append(list, map[string]any{"name": n, "properties": map[string]any{"actions": actions}})
+		}
+		writeJSON(w, 200, map[string]any{"value": list})
 	case len(parts) == 2 && parts[0] == "scopeMaps":
 		switch r.Method {
 		case http.MethodGet:

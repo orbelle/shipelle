@@ -62,6 +62,7 @@ type Config struct {
 	SandboxLimits          SandboxLimits
 	RedisURL               string
 	RedisPasswordName      string
+	SharedImages           []string
 }
 
 const (
@@ -166,6 +167,9 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if c.SandboxLimits, err = parseSandboxLimits(getenv); err != nil {
+		return Config{}, err
+	}
+	if c.SharedImages, err = parseSharedImages(getenv(SharedImagesSetting), c.Registry); err != nil {
 		return Config{}, err
 	}
 	c.SandboxURL = strings.TrimRight(strings.TrimSpace(getenv("SHIPELLE_SERVER_SANDBOX_URL")), "/")

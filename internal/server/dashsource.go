@@ -184,6 +184,9 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 		var res destroyResult
 		if res, err = s.destroyApp(ctx, caller, app, confirm, nil); res.RepoKept != "" {
 			outcome = front.RepositoryKept
+			if res.KeptWhy == keptShared {
+				outcome = front.RepositoryShared
+			}
 		}
 	default:
 		return "", status.Error(codes.NotFound, "No such action.")

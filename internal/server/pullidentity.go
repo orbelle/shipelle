@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -142,31 +141,45 @@ func (s *Server) keepPullIdentityFrom(ctx context.Context, path string, h pullHo
 	return nil
 }
 
-func (s *Server) openToLimited(ctx context.Context, app string) error {
-	refuse := func(why string) error {
-		return &AuthError{Status: http.StatusForbidden, Reason: "a limited entry may neither push to " + app + " nor open a shell in it: " + why}
-	}
-	var a pullHolder
-	err := s.ARM.Get(ctx, appPath(app), appsAPI, &a)
-	exists := !errors.Is(err, arm.ErrNotFound)
-	if err != nil && exists {
-		return err
-	}
-	if exists && apps.Ownership(app, a.Tags, s.Self) != "" {
-		return refuse("shipelle did not make it, so it stays out of what a limited entry may do")
-	}
-	const remedy = "someone without a limit runs shipelle deploy for it first, or the operator restarts the shipelle server, which tries to change that"
-	if exists && !a.Properties.Configuration.keptFromCode() {
-		return refuse("its code can still use the identity that pulls every image; " + remedy)
+type leftOutApp struct {
+	App    string `json:"app"`
+	Reason string `json:"reason"`
+}
+
+func (s *Server) openToLimited(ctx context.Context, names ...string) (open []string, leftOut []leftOutApp, err error) {
+	running, err := s.pullHolders(ctx, strings.TrimSuffix(appPath(""), "/"))
+	if err != nil {
+		return nil, nil, err
 	}
 	jobs, err := s.pullHolders(ctx, jobsPath)
 	if err != nil {
-		return err
+		return nil, nil, err
+	}
+	for _, app := range names {
+		if why := s.closedToLimited(app, running, jobs); why != "" {
+			leftOut = append(leftOut, leftOutApp{app, "a limited entry may neither push to " + app + " nor open a shell in it: " + why})
+			continue
+		}
+		open = append(open, app)
+	}
+	return open, leftOut, nil
+}
+
+func (s *Server) closedToLimited(app string, running, jobs []pullHolder) string {
+	const remedy = "someone without a limit runs shipelle deploy for it first, or the operator restarts the shipelle server, which tries to change that"
+	for _, a := range running {
+		switch {
+		case a.Name != app:
+		case apps.Ownership(app, a.Tags, s.Self) != "":
+			return "shipelle did not make it, so it stays out of what a limited entry may do"
+		case !a.Properties.Configuration.keptFromCode():
+			return "its code can still use the identity that pulls every image; " + remedy
+		}
 	}
 	for _, j := range jobs {
 		if j.isJobOf(app) && !j.Properties.Configuration.keptFromCode() {
-			return refuse(fmt.Sprintf("its schedule %s can still use the identity that pulls every image; %s", j.Tags[scheduleTag], remedy))
+			return "its schedule " + j.Tags[scheduleTag] + " can still use the identity that pulls every image; " + remedy
 		}
 	}
-	return nil
+	return ""
 }
