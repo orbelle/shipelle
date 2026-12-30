@@ -46,6 +46,7 @@ var routeRules = []routeRule{
 	{pattern: "POST /v1/databases/{db}", leavesApp: "makes a database, no app"},
 	{pattern: "POST /v1/databases/{db}/attach", refuses: []routeCall{{"/v1/databases/orders/attach", `{"app":"theirs"}`}}},
 	{pattern: "POST /v1/databases/{db}/detach", refuses: []routeCall{{"/v1/databases/orders/detach", `{"app":"theirs"}`}}},
+	{pattern: "GET /v1/databases/{db}/backups", leavesApp: reads},
 	{pattern: "GET /v1/databases/{db}/users", leavesApp: reads},
 	{pattern: "POST /v1/databases/{db}/users", refuses: []routeCall{{"/v1/databases/orders/users", `{"who":"theirs","role":"reader"}`}}},
 	{pattern: "PUT /v1/databases/{db}/users/{who}", refuses: []routeCall{{"/v1/databases/orders/users/theirs", `{"role":"reader"}`}}},
@@ -67,6 +68,7 @@ var routeRules = []routeRule{
 	{pattern: "POST /v1/data/{dataset}/detach", refuses: []routeCall{{"/v1/data/users/detach", `{"app":"theirs"}`}}},
 	{pattern: "GET /v1/apps/{app}", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/logs", leavesApp: reads},
+	{pattern: "GET /v1/apps/{app}/releases", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/secrets", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/secrets-export", leavesApp: reads},
 	{pattern: "GET /v1/apps/{app}/secrets-access", leavesApp: reads},
@@ -123,6 +125,7 @@ var routeRules = []routeRule{
 	{pattern: "POST /refresh", leavesApp: "reads the apps again"},
 	{pattern: "GET /apps/{app}", leavesApp: reads},
 	{pattern: "GET /apps/{app}/logs", leavesApp: reads},
+	{pattern: "GET /apps/{app}/load", leavesApp: reads},
 	{pattern: "POST /apps/{app}/secrets-access", leavesApp: vaultOnly},
 	{pattern: "POST /apps/{app}/{action}", refuses: []routeCall{
 		{"/apps/theirs/scale", "min=0&max=1"},

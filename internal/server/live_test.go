@@ -37,11 +37,6 @@ type sse struct {
 	cancel context.CancelFunc
 }
 
-func (e *dashEnv) openEvents(t *testing.T, h http.Header, cookies []*http.Cookie) *sse {
-	t.Helper()
-	return e.openEventsAt(t, "/events", h, cookies)
-}
-
 func (e *dashEnv) openEventsAt(t *testing.T, path string, h http.Header, cookies []*http.Cookie) *sse {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -69,6 +64,18 @@ func (e *dashEnv) openEventsAt(t *testing.T, path string, h http.Header, cookies
 			s.lines <- sc.Text()
 		}
 	}()
+	return s
+}
+
+func (e *dashEnv) openWatched(t *testing.T, h http.Header, cookies []*http.Cookie) *sse {
+	t.Helper()
+	s := e.openEventsAt(t, "/events?since=99", h, cookies)
+	if s.resp.StatusCode != 200 {
+		t.Fatalf("events: %d", s.resp.StatusCode)
+	}
+	if ev, _ := s.next(t, 10*time.Second); ev.name != "change" {
+		t.Fatalf("the first event of a page of another server: %+v", ev)
+	}
 	return s
 }
 
@@ -116,11 +123,10 @@ func (e *dashEnv) setHealth(health string) {
 func TestEventsPushAChange(t *testing.T) {
 	e := newDashboard(t)
 	c, _ := e.session(t)
-	s := e.openEvents(t, nil, []*http.Cookie{c})
+	s := e.openWatched(t, nil, []*http.Cookie{c})
 	if s.resp.StatusCode != 200 || s.resp.Header.Get("Content-Type") != "text/event-stream" || s.resp.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("events: %d %v", s.resp.StatusCode, s.resp.Header)
 	}
-	time.Sleep(50 * time.Millisecond)
 	e.setHealth("Unhealthy")
 	e.collect(t)
 	ev, _ := s.next(t, 5*time.Second)
@@ -163,7 +169,7 @@ func TestEventsResumeFromLastEventID(t *testing.T) {
 	e.collect(t)
 	h := http.Header{}
 	h.Set("Last-Event-ID", "1")
-	s := e.openEvents(t, h, []*http.Cookie{c})
+	s := e.openEventsAt(t, "/events", h, []*http.Cookie{c})
 	ev, _ := s.next(t, 5*time.Second)
 	if ev.name != "change" || ev.id != itoa(int(e.backend.Collector.Version())) {
 		t.Fatalf("resync: %+v, version %d", ev, e.backend.Collector.Version())
@@ -229,13 +235,25 @@ func TestAPageHearsThatTheOnlyAppIsGone(t *testing.T) {
 func TestANewestPageGetsNoChange(t *testing.T) {
 	e := newDashboard(t)
 	c, _ := e.session(t)
-	for _, page := range []string{"/", "/apps/web"} {
-		s := e.openEventsAt(t, "/events?since="+e.draw(t, page, c), nil, []*http.Cookie{c})
-		time.Sleep(50 * time.Millisecond)
-		e.collect(t)
-		if ev, _ := s.next(t, 5*time.Second); ev.name != "collected" {
-			t.Fatalf("%s with the newest version got %+v", page, ev)
+	for _, path := range []string{"/events", "/events?since=" + e.draw(t, "/", c), "/events?since=" + e.draw(t, "/apps/web", c)} {
+		s := e.openEventsAt(t, path, nil, []*http.Cookie{c})
+		heard, collecting := make(chan struct{}), sync.WaitGroup{}
+		collecting.Go(func() {
+			for {
+				select {
+				case <-heard:
+					return
+				case <-time.After(10 * time.Millisecond):
+					e.backend.Collector.Kick("test")
+				}
+			}
+		})
+		stop := sync.OnceFunc(func() { close(heard); collecting.Wait() })
+		t.Cleanup(stop)
+		if ev, _ := s.next(t, 10*time.Second); ev.name != "collected" {
+			t.Fatalf("%s of the newest version got %+v", path, ev)
 		}
+		stop()
 	}
 }
 
@@ -262,15 +280,27 @@ func TestEventsKeepAliveAndOutliveTheWriteTimeout(t *testing.T) {
 	srv.Config.WriteTimeout = 200 * time.Millisecond
 	srv.Start()
 	t.Cleanup(srv.Close)
-	e.srv = srv
 	c, _ := e.session(t)
-	s := e.openEvents(t, nil, []*http.Cookie{c})
-	time.Sleep(500 * time.Millisecond)
+	e.srv = srv
+	s := e.openWatched(t, nil, []*http.Cookie{c})
+	limit, comments := time.After(30*time.Second), 0
+	for start := time.Now(); comments < 3 || time.Since(start) < 500*time.Millisecond; {
+		select {
+		case l, ok := <-s.lines:
+			if !ok {
+				t.Fatalf("the event stream closed after %s", time.Since(start))
+			}
+			if strings.HasPrefix(l, ":") {
+				comments++
+			}
+		case <-limit:
+			t.Fatalf("%d keep-alives in 30s", comments)
+		}
+	}
 	e.setHealth("Unhealthy")
 	e.collect(t)
-	ev, comments := s.next(t, 5*time.Second)
-	if ev.name != "change" || len(comments) < 3 {
-		t.Fatalf("after 500ms past a 200ms write timeout: %+v, %d keep-alives", ev, len(comments))
+	if ev, _ := s.next(t, 5*time.Second); ev.name != "change" {
+		t.Fatalf("after 500ms past a 200ms write timeout: %+v", ev)
 	}
 }
 
@@ -282,10 +312,7 @@ func TestEventsNeedSignIn(t *testing.T) {
 	if r := e.doHeaders(t, "GET", "/events", nil, nil, bearer("wrong-"+testAgentKey)); r.code != http.StatusUnauthorized {
 		t.Fatalf("wrong key events: %d", r.code)
 	}
-	s := e.openEvents(t, bearer(testAgentKey), nil)
-	if s.resp.StatusCode != 200 {
-		t.Fatalf("agent key events: %d", s.resp.StatusCode)
-	}
+	s := e.openWatched(t, bearer(testAgentKey), nil)
 	e.setHealth("Unhealthy")
 	e.collect(t)
 	if ev, _ := s.next(t, 5*time.Second); ev.name != "change" {
@@ -304,8 +331,8 @@ func refreshReq(e *dashEnv, t *testing.T, h http.Header, cookies []*http.Cookie,
 func TestRefreshStartsOneCollect(t *testing.T) {
 	e := newDashboard(t)
 	c, csrf := e.session(t)
-	e.backend.Collector.Gap = 400 * time.Millisecond
-	time.Sleep(500 * time.Millisecond)
+	e.backend.Collector.Gap = time.Hour
+	e.backend.Collector.Now = func() time.Time { return time.Now().Add(2 * time.Hour) }
 	before := len(e.store.Collections())
 	var wg sync.WaitGroup
 	ids := make(chan string, 20)
@@ -335,7 +362,6 @@ func TestRefreshStartsOneCollect(t *testing.T) {
 	for id := range distinct {
 		e.backend.Collector.Wait(ctx, id)
 	}
-	time.Sleep(100 * time.Millisecond)
 	if n := len(e.store.Collections()) - before; n != 1 || len(distinct) != 1 {
 		t.Fatalf("20 refreshes ran %d collects with ids %v, want exactly 1", n, distinct)
 	}

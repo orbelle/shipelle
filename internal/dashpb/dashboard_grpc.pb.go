@@ -13,6 +13,7 @@ const (
 	Dashboard_ListApps_FullMethodName          = "/shipelle.dashboard.v1.Dashboard/ListApps"
 	Dashboard_GetApp_FullMethodName            = "/shipelle.dashboard.v1.Dashboard/GetApp"
 	Dashboard_AppLogs_FullMethodName           = "/shipelle.dashboard.v1.Dashboard/AppLogs"
+	Dashboard_AppLoad_FullMethodName           = "/shipelle.dashboard.v1.Dashboard/AppLoad"
 	Dashboard_Act_FullMethodName               = "/shipelle.dashboard.v1.Dashboard/Act"
 	Dashboard_Refresh_FullMethodName           = "/shipelle.dashboard.v1.Dashboard/Refresh"
 	Dashboard_Watch_FullMethodName             = "/shipelle.dashboard.v1.Dashboard/Watch"
@@ -27,6 +28,7 @@ type DashboardClient interface {
 	ListApps(ctx context.Context, in *ListAppsRequest, opts ...grpc.CallOption) (*Snapshot, error)
 	GetApp(ctx context.Context, in *GetAppRequest, opts ...grpc.CallOption) (*AppDetail, error)
 	AppLogs(ctx context.Context, in *AppLogsRequest, opts ...grpc.CallOption) (*Logs, error)
+	AppLoad(ctx context.Context, in *AppLoadRequest, opts ...grpc.CallOption) (*Load, error)
 	Act(ctx context.Context, in *ActRequest, opts ...grpc.CallOption) (*ActReply, error)
 	Refresh(ctx context.Context, in *RefreshRequest, opts ...grpc.CallOption) (*RefreshReply, error)
 	Watch(ctx context.Context, in *WatchRequest, opts ...grpc.CallOption) (grpc.ServerStreamingClient[Change], error)
@@ -69,6 +71,16 @@ func (c *dashboardClient) AppLogs(ctx context.Context, in *AppLogsRequest, opts 
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Logs)
 	err := c.cc.Invoke(ctx, Dashboard_AppLogs_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *dashboardClient) AppLoad(ctx context.Context, in *AppLoadRequest, opts ...grpc.CallOption) (*Load, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Load)
+	err := c.cc.Invoke(ctx, Dashboard_AppLoad_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -167,6 +179,7 @@ type DashboardServer interface {
 	ListApps(context.Context, *ListAppsRequest) (*Snapshot, error)
 	GetApp(context.Context, *GetAppRequest) (*AppDetail, error)
 	AppLogs(context.Context, *AppLogsRequest) (*Logs, error)
+	AppLoad(context.Context, *AppLoadRequest) (*Load, error)
 	Act(context.Context, *ActRequest) (*ActReply, error)
 	Refresh(context.Context, *RefreshRequest) (*RefreshReply, error)
 	Watch(*WatchRequest, grpc.ServerStreamingServer[Change]) error
@@ -188,6 +201,9 @@ func (UnimplementedDashboardServer) GetApp(context.Context, *GetAppRequest) (*Ap
 }
 func (UnimplementedDashboardServer) AppLogs(context.Context, *AppLogsRequest) (*Logs, error) {
 	return nil, status.Error(codes.Unimplemented, "method AppLogs not implemented")
+}
+func (UnimplementedDashboardServer) AppLoad(context.Context, *AppLoadRequest) (*Load, error) {
+	return nil, status.Error(codes.Unimplemented, "method AppLoad not implemented")
 }
 func (UnimplementedDashboardServer) Act(context.Context, *ActRequest) (*ActReply, error) {
 	return nil, status.Error(codes.Unimplemented, "method Act not implemented")
@@ -278,6 +294,24 @@ func _Dashboard_AppLogs_Handler(srv interface{}, ctx context.Context, dec func(i
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(DashboardServer).AppLogs(ctx, req.(*AppLogsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Dashboard_AppLoad_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AppLoadRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DashboardServer).AppLoad(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Dashboard_AppLoad_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DashboardServer).AppLoad(ctx, req.(*AppLoadRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -433,6 +467,10 @@ var Dashboard_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "AppLogs",
 			Handler:    _Dashboard_AppLogs_Handler,
+		},
+		{
+			MethodName: "AppLoad",
+			Handler:    _Dashboard_AppLoad_Handler,
 		},
 		{
 			MethodName: "Act",

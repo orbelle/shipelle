@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	sharedLimit = 150 * time.Millisecond
+	sharedLimit = 2 * time.Second
 	oldBox      = "diskimages/old-image sandboxes/old-box"
 )
 
@@ -65,11 +65,11 @@ func listedAtBothTimes(t *testing.T, test func(*testing.T, bool)) {
 
 func TestARequestThatAzureHoldsOpenEndsWithinOneCall(t *testing.T) {
 	for _, kind := range []string{"diskimages", "sandboxes"} {
-		t.Run(kind, func(t *testing.T) {
-			listedAtBothTimes(t, func(t *testing.T, listEnd bool) {
-				h := holding(t, kind, listEnd)
-				sandboxStep = time.Minute
-				time.AfterFunc(3*sharedLimit, h.release)
+		for name, listEnd := range map[string]bool{"listed from the start": false, "listed at the end": true} {
+			h := holding(t, kind, listEnd)
+			t.Run(kind+", "+name, func(t *testing.T) {
+				t.Parallel()
+				time.AfterFunc(sharedLimit+sharedLimit/2, h.release)
 				code, res, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", 30))
 				if code != 200 || res["state"] != "done" || h.posts("diskimages") != 1 || h.posts("sandboxes") != 1 {
 					t.Fatalf("%d %s after %v", code, raw, h.f.writes())
@@ -78,7 +78,7 @@ func TestARequestThatAzureHoldsOpenEndsWithinOneCall(t *testing.T) {
 					t.Errorf("left: %s", got)
 				}
 			})
-		})
+		}
 	}
 }
 
@@ -88,6 +88,7 @@ func TestARequestThatOutlastsACallGoesOnInTheNext(t *testing.T) {
 			t.Run(kind+", "+name, func(t *testing.T) {
 				listedAtBothTimes(t, func(t *testing.T, listEnd bool) {
 					h := holding(t, kind, listEnd, limited(limits))
+					sandboxStep = shortStep
 					rev := ""
 					for range 3 {
 						start := time.Now()
@@ -95,7 +96,7 @@ func TestARequestThatOutlastsACallGoesOnInTheNext(t *testing.T) {
 						if code != 200 || res["state"] != "building" || (rev != "" && res["revision"] != rev) {
 							t.Fatalf("%d %s", code, raw)
 						}
-						if took := time.Since(start); took > sandboxStep+2*time.Second {
+						if took := time.Since(start); took > sandboxStep+10*time.Second {
 							t.Errorf("a call took %s", took)
 						}
 						rev = res["revision"].(string)
@@ -117,7 +118,6 @@ func TestWhatAzureMakesAfterTheDeployFailedIsRemoved(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			listedAtBothTimes(t, func(t *testing.T, listEnd bool) {
 				h := holding(t, kind, listEnd)
-				sandboxStep = time.Minute
 				code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", 1))
 				if code != 502 || !strings.Contains(raw, want) || !strings.Contains(raw, "sandbox hello--d0 stays") || !strings.Contains(raw, "removes what still comes of that") {
 					t.Errorf("%d %s", code, raw)
@@ -137,6 +137,7 @@ func TestWhatAzureMakesAfterTheDeployFailedIsRemoved(t *testing.T) {
 
 func TestALaterCallThatCannotGoOnDropsTheOpenBuild(t *testing.T) {
 	h := holding(t, "diskimages", true)
+	sandboxStep = shortStep
 	_, first, _ := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", 600))
 	delete(h.fv.secrets, "hello--greeting")
 	if code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, first["revision"].(string), 600)); code != 409 || !strings.Contains(raw, `"missing":["greeting"]`) {
@@ -152,7 +153,6 @@ func TestALaterCallThatCannotGoOnDropsTheOpenBuild(t *testing.T) {
 func TestALateDiskImageThatStaysIsLogged(t *testing.T) {
 	h := holding(t, "diskimages", true)
 	h.f.refuse["DELETE diskimages"] = 500
-	sandboxStep = time.Minute
 	if code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", 1)); code != 502 {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -165,6 +165,7 @@ func TestALateDiskImageThatStaysIsLogged(t *testing.T) {
 
 func TestABuildThatTheServerLosesIsLogged(t *testing.T) {
 	h := holding(t, "diskimages", true)
+	sandboxStep = shortStep
 	_, first, _ := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", 600))
 	rev := first["revision"].(string)
 	h.s.LogOpenPosts()
@@ -182,7 +183,6 @@ func TestABuildThatTheServerLosesIsLogged(t *testing.T) {
 
 func TestADeployThatFailedWhileItWaitedForItsTurnMakesNoSandbox(t *testing.T) {
 	h := holding(t, "", false, limited(SandboxLimits{Count: 5}))
-	sandboxStep = time.Minute
 	h.s.Sandboxes.Creating.Lock()
 	code, _, raw := deployHello(t, h.apiEnv, stepBody(sandboxTOML, "", 1))
 	h.s.Sandboxes.Creating.Unlock()

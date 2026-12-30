@@ -100,6 +100,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `GET /v1/apps` | `internal/server/read.go` | See every app and sandbox. Outside, a row is [reduced](#what-the-list-shows) |
 | `GET /v1/apps/{app}` | `internal/server/read.go` | Inside. The status shows the image, the identity, the ports and the revisions, which a row outside does not |
 | `GET /v1/apps/{app}/logs` | `internal/server/read.go` | Inside |
+| `GET /v1/apps/{app}/releases` | `internal/server/releases.go` | Inside |
 | `POST /v1/apps/{app}/create` | `internal/server/registry.go` | Inside, also for a name that does not exist yet |
 | `POST /v1/apps/{app}/deploy` | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml) |
 | `POST /v1/apps/{app}/rollback` | `internal/server/rollback.go` | Inside. The failed revision must already be one of the app |
@@ -169,6 +170,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `POST /v1/databases/{db}` | `internal/server/postgres.go` | Refused |
 | `POST /v1/databases/{db}/attach` | `internal/server/postgres.go` | Refused, also for an app inside |
 | `POST /v1/databases/{db}/detach` | `internal/server/postgres.go` | Inside, by the app in the body. It only takes a right away |
+| `GET /v1/databases/{db}/backups` | `internal/server/postgres_backups.go` | See them when an app inside is attached to the database |
 | `GET /v1/databases/{db}/users` | `internal/server/postgres_users.go` | See them when an app inside is attached to the database |
 | `POST /v1/databases/{db}/users` | `internal/server/postgres_users.go` | Refused |
 | `PUT /v1/databases/{db}/users/{who}` | `internal/server/postgres_users.go` | Refused |
@@ -236,6 +238,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 | `GET /{$}` | `internal/front/front.go`, `internal/front/sandboxes.go` | See the list, with the rows outside [reduced](#what-the-list-shows) and without a link |
 | `GET /apps/{app}` | `internal/front/front.go`, `internal/front/sandboxes.go` | Inside. It shows the status, the names of the secrets and their access |
 | `GET /apps/{app}/logs` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside |
+| `GET /apps/{app}/load` | `internal/front/load.go`, `internal/server/dashsource.go` | Inside |
 | `POST /apps/{app}/{action}` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside. The actions are scale, restart, stop, start and destroy. Destroy keeps a repository that others need, as the route does |
 | `POST /apps/{app}/secrets-access` | `internal/front/settings.go`, `internal/server/dashsettings.go` | Inside |
 | `GET /settings` | `internal/front/settings.go`, `internal/server/dashsettings.go` | See it, with the names of the global secrets read-only |
@@ -251,7 +254,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 | `GET /signed-out` | `internal/front/front.go` | Use it |
 | `GET /static/{file}` | `internal/front/front.go` | Use it. So are `/favicon.svg` and `/favicon.ico` |
 
-**The agent key** of the dashboard (`internal/server/agentkey.go`) is one key for the environment and is on no list. Its holder reads the page and the logs of every app. A limit does not reach it. Only an admin can store it, and giving it to a limited person or agent gives them that view.
+**The agent key** of the dashboard (`internal/server/agentkey.go`) is one key for the environment and is on no list. Its holder reads the page, the load and the logs of every app. A limit does not reach it. Only an admin can store it, and giving it to a limited person or agent gives them that view.
 
 ## Every way to the registry
 

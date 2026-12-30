@@ -175,7 +175,7 @@ func TestDashboardFollowsTheLevels(t *testing.T) {
 	}
 	e.server.People = people(t, "dev@example.com=reader")
 	refused("a reader", "dev@example.com has the level reader in env dev, and this needs the level deployer")
-	for _, p := range []string{"/", "/apps/web", "/apps/web/logs", "/settings"} {
+	for _, p := range []string{"/", "/apps/web", "/apps/web/logs", "/apps/web/load", "/settings"} {
 		if r := e.do(t, "GET", p, jar, nil, ""); r.code != 200 {
 			t.Errorf("a reader, GET %s: %d", p, r.code)
 		}

@@ -122,7 +122,10 @@ func (f *fakeSandboxGroup) serve(w http.ResponseWriter, r *http.Request) {
 		case "resume":
 			box["state"], f.state = "Creating", append([]string{}, f.power...)
 		case "executeCommand":
-			time.Sleep(f.slow)
+			select {
+			case <-time.After(f.slow):
+			case <-r.Context().Done():
+			}
 			_, _ = w.Write([]byte(f.ran))
 			return
 		}
@@ -223,9 +226,11 @@ func (f *fakeSandboxGroup) writes() []string {
 
 func fastSandboxes(t *testing.T) {
 	step, every := sandboxStep, sandboxEvery
-	sandboxStep, sandboxEvery = 300*time.Millisecond, 5*time.Millisecond
+	sandboxStep, sandboxEvery = time.Minute, 5*time.Millisecond
 	t.Cleanup(func() { sandboxStep, sandboxEvery = step, every })
 }
+
+const shortStep = 300 * time.Millisecond
 
 func newSandboxDeployAPI(t *testing.T, opts ...func(*Server)) (*apiEnv, *azfake.Server, *fakeSandboxGroup) {
 	fastSandboxes(t)
@@ -309,7 +314,6 @@ func TestAPushedImageRunsAsASandbox(t *testing.T) {
 
 func TestASandboxIsSuspendedOnlyWhenTheFileAsks(t *testing.T) {
 	e, _, f := newSandboxDeployAPI(t)
-	sandboxStep = time.Minute
 	if code, _, raw := deployHello(t, e, deployBody(sandboxTOML+"\n[sandbox]\nsuspend_after = \"30m\"\n", "v1")); code != 200 {
 		t.Fatalf("%d %s", code, raw)
 	}
@@ -364,7 +368,6 @@ func TestASandboxThatDoesNotComeUpIsRemovedAndTheOldOneStays(t *testing.T) {
 			f.add("diskimages", "old-image", "hello", "hello--d0", "")
 			f.add("sandboxes", "old-box", "hello", "hello--d0", "old-image")
 			c.set(f)
-			sandboxStep = time.Minute
 			code, _, raw := deployHello(t, e, stepBody(sandboxTOML, "", 1))
 			if code != 502 || !strings.Contains(raw, c.want) || !strings.Contains(raw, "is removed, and sandbox hello--d0 stays") {
 				t.Errorf("%d %s", code, raw)
@@ -379,17 +382,18 @@ func TestASandboxThatDoesNotComeUpIsRemovedAndTheOldOneStays(t *testing.T) {
 
 func TestALongBuildGoesOnInTheNextCall(t *testing.T) {
 	e, _, f := newSandboxDeployAPI(t)
-	f.image = []string{"Building"}
+	f.image, sandboxStep = []string{"Building"}, shortStep
 	code, first, raw := deployHello(t, e, stepBody(sandboxTOML, "", 600))
 	rev, _ := first["revision"].(string)
-	if code != 200 || first["state"] != "building" || rev == "" || f.left() != "diskimages/diskimages-new1" {
-		t.Fatalf("%d %s, left %s", code, raw, f.left())
+	if code != 200 || first["state"] != "building" || rev == "" {
+		t.Fatalf("%d %s", code, raw)
 	}
+	eventually(t, "the disk image is made", func() bool { return f.left() == "diskimages/diskimages-new1" })
 	f.image, f.state = []string{"Ready"}, []string{"Creating"}
 	if code, res, raw := deployHello(t, e, stepBody(sandboxTOML, rev, 600)); code != 200 || res["state"] != "building" {
 		t.Fatalf("%d %s", code, raw)
 	}
-	f.state = []string{"Running"}
+	f.state, sandboxStep = []string{"Running"}, time.Minute
 	code, res, raw := deployHello(t, e, stepBody(sandboxTOML, rev, 600))
 	if code != 200 || res["state"] != "done" || res["revision"] != rev || len(f.bodies["diskimages"]) != 1 || len(f.bodies["sandboxes"]) != 1 {
 		t.Fatalf("%d %s after %v", code, raw, f.writes())
@@ -403,8 +407,9 @@ func TestADeployThatCannotGoOnLeavesNothing(t *testing.T) {
 	e, _, f := newSandboxDeployAPI(t)
 	f.add("diskimages", "old-image", "hello", "hello--d0", "")
 	f.add("sandboxes", "old-box", "hello", "hello--d0", "old-image")
-	f.image = []string{"Building"}
+	f.image, sandboxStep = []string{"Building"}, shortStep
 	_, first, _ := deployHello(t, e, stepBody(sandboxTOML, "", 600))
+	eventually(t, "the disk image is made", func() bool { return strings.Contains(f.left(), "diskimages/diskimages-new1") })
 	delete(e.fv.secrets, "hello--greeting")
 	if code, _, raw := deployHello(t, e, stepBody(sandboxTOML, first["revision"].(string), 600)); code != 409 || !strings.Contains(raw, `"missing":["greeting"]`) {
 		t.Errorf("%d %s", code, raw)
@@ -440,7 +445,6 @@ func TestADeployCallNeverRemovesASandboxThatCameUp(t *testing.T) {
 			if c.set != nil {
 				c.set(e, az, f)
 			}
-			sandboxStep = time.Minute
 			if code, _, raw := deployHello(t, e, stepBody(c.config, "hello--d0", 1)); code != c.code {
 				t.Errorf("%d %s, want %d", code, raw, c.code)
 			}

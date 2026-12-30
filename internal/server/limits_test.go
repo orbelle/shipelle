@@ -316,7 +316,7 @@ func TestTheDashboardIsClosedToALimitedPerson(t *testing.T) {
 	c, csrf := e.session(t)
 	e.server.People = people(t, "dev@example.com=deployer:web")
 	azure := len(e.az.Requests)
-	calls := []routeCall{{"GET /", ""}, {"GET /apps/web", ""}, {"GET /apps/api", ""}, {"GET /apps/web/logs", ""}, {"GET /settings", ""}, {"GET /events", ""}, {"GET /install", ""}, {"POST /refresh", ""}, {"POST /settings/user", "agents=deny"}, {"POST /settings/company", ""}, {"POST /settings/global-access", "default=operator"}, {"POST /apps/web/secrets-access", "mark=operator"}}
+	calls := []routeCall{{"GET /", ""}, {"GET /apps/web", ""}, {"GET /apps/api", ""}, {"GET /apps/web/logs", ""}, {"GET /apps/web/load", ""}, {"GET /settings", ""}, {"GET /events", ""}, {"GET /install", ""}, {"POST /refresh", ""}, {"POST /settings/user", "agents=deny"}, {"POST /settings/company", ""}, {"POST /settings/global-access", "default=operator"}, {"POST /apps/web/secrets-access", "mark=operator"}}
 	for _, action := range []string{"scale", "restart", "stop", "start", "destroy"} {
 		calls = append(calls, routeCall{"POST /apps/web/" + action, "confirm=web&min=1&max=2"})
 	}
