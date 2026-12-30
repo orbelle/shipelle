@@ -19,9 +19,9 @@ Before you go back to v0.10.0, take each entry that names apps off the list: see
 An earlier release that is put back, with `shipelle releases rollback <version> -a <app>`:
 
 - It runs the image, by its digest, and the `deploy/app.toml` of that release as a new release, at the top of `shipelle releases -a <app>`. The version is the one in that list, such as `v3`. `--timeout` is how long the release may take to become healthy, 10 minutes by default. It needs no setting.
-- It needs the level `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set. Where it is unset, everyone who signs in may run it. An app's deploy token is refused, and so is an entry that names apps.
-- The release that serves goes on until the other is healthy. When that does not happen in time, the first one keeps the traffic and the exit code is 1. A sandbox is replaced as `shipelle deploy` replaces it.
-- The app gets its present secrets, not those of that time. Data in a database, a bucket or a volume stays as it is. The schedules of the old file come with the traffic.
+- It needs the level `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set. Where it is unset, everyone who signs in may run it, but no agent. An app's deploy token and its secrets token are refused, and so is an entry that names apps.
+- The release that serves goes on until the other is healthy. When that does not happen in time, or a newer deploy takes its place meanwhile, the other gets no traffic and the exit code is 1. A sandbox is replaced as `shipelle deploy` replaces it.
+- The app gets its present secrets, not those of that time. When the old file declares a secret that is no longer set, the command is refused and nothing is changed. Data in a database, a bucket or a volume stays as it is. The schedules of the old file come with the traffic. When one cannot be set up, the release serves all the same, and the exit code is 1.
 - It works for a container app and for a sandbox. It is refused for the server's own app, for an app with the tag `Protected=true`, for one that Terraform manages and for one that shipelle did not make. A release from when the app was of the other type is refused too.
 - Only a release that v0.11.0 deployed can be put back. For one that v0.10.0 deployed, the answer is `the server does not keep the configuration of release v<n> of <app>, so it cannot put it back`. The same holds for a file of more than about 18 KB when compressed, and for old releases whose file no longer fits beside the newer ones.
 - The image must still be in the registry. `shipelle images prune` does not keep an image because a release in the list has it.
@@ -29,10 +29,10 @@ An earlier release that is put back, with `shipelle releases rollback <version> 
 
 Part of the traffic first, with `shipelle deploy --canary <percent>`:
 
-- `--canary` is a whole number from 1 to 99. The new release starts without traffic, gets that percentage once it is healthy, and the earlier release keeps the rest. `--canary-for` is how long it must then stay healthy before it gets all traffic, 5 minutes by default. It needs no setting.
-- It needs the same level as `shipelle deploy`: `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set. Where it is unset, everyone who signs in may run it. An app's deploy token may run it for its own app. A secrets token is refused, and so is an entry that names apps.
+- An example is `shipelle deploy --tag <image tag> --canary 10 --canary-for 15m`. `--canary` is a whole number from 1 to 99. The new release starts without traffic, gets that percentage once it is healthy, and the earlier release keeps the rest. `--canary-for` is how long it must then stay healthy before it gets all traffic, 5 minutes by default. It needs no setting.
+- It needs the same level as `shipelle deploy`: `deployer` or `admin` where `SHIPELLE_SERVER_DEPLOYERS` is set. Where it is unset, everyone who signs in may run it, but no agent. An app's deploy token may run it for its own app. A secrets token is refused, and so is an entry that names apps.
 - When the new release becomes unhealthy, or a secret or a scale changes the app meanwhile, the earlier release gets all traffic again and the exit code is 1. Only health counts, not the errors that the release answers with. A newer `shipelle deploy` keeps the traffic that it has, and the command names it.
-- The access, tags and schedules of the app change when the new release gets all traffic.
+- The access, tags and schedules of the app change when the new release gets all traffic. When a schedule cannot be set up, the release serves all the same, and the exit code is 1.
 - The command watches the time, not the server. When it is stopped, the traffic stays shared until the next `shipelle deploy` without `--canary`.
 - It is only for a container app. A sandbox is refused, because it has no traffic to share. The server's own app, an app with the tag `Protected=true`, one that Terraform manages and one that shipelle did not make are refused, as for every deploy. A deploy that changes `port` is refused with `--canary`, and so is `--no-wait`.
 - When no earlier release serves, such as for a new app, the new one gets all traffic at once, and the command says so.
@@ -43,13 +43,14 @@ One thing changes for every container app: when a deploy does not become healthy
 An entry that names apps, in `SHIPELLE_SERVER_DEPLOYERS`:
 
 - **It is not finished. Do not use it to separate teams, and count on nothing beyond what is written here.**
-- Write the apps after the level, behind a colon and joined with `+`: `bob@example.com=deployer:web+orders-api`, or `agent:deploy-bot=deployer:web` for an agent. A name is one whole app name, without patterns, and an entry has at most 100. The app need not exist yet.
+- An entry with the level `reader` or `deployer` can name apps, for a person or an agent. Write them after the level, behind a colon and joined with `+`: `bob@example.com=deployer:web+orders-api`, or `agent:deploy-bot=deployer:web` for an agent. A name is one whole app name, without patterns, and an entry has at most 100. The app need not exist yet.
 - Default: no entry names apps. An install without such an entry behaves as before, also when `SHIPELLE_SERVER_DEPLOYERS` is unset.
-- The server does not start, and ends with code 2, when an `admin` is limited, or when a name is empty, given twice, not an app name or that of the server's own app. Azure then keeps the old revision with the old list, so look at the server's log after a change.
+- The list counts from the next start of the server, which Azure does when the setting changes. An open `shipelle exec` or `shipelle db connect` goes on until Azure stops the old revision of the server.
+- The server does not start, and ends with code 2, when an `admin` is limited, when an entry names more than 100 apps, or when a name is empty, given twice, not an app name or that of the server's own app. Azure then keeps the old revision with the old list, so look at the server's log after a change.
 
 What such a person or agent can do in this version, whatever the level:
 
-- Run `shipelle env`, which shows the limit, `shipelle check login` and `shipelle settings`.
+- Run `shipelle env`, which shows the limit, `shipelle check login` and `shipelle settings`. `shipelle login`, `logout`, `update`, `help` and `version` work as for everyone.
 - See every app and sandbox in `shipelle apps`. Of those that the entry does not name, the list shows only the name, the type, the size, the state and the tags. A sandbox that shipelle did not deploy has its id, group and region in place of a name.
 - Read the status and the logs of the named apps, with `shipelle status` and `shipelle logs`.
 - In the dashboard, a person sees the same list, the page, load and logs of the named apps with the names of their secrets, the settings with the names of the global secrets, and the install page. A `deployer` can also change their own setting for agents, and nothing else.
@@ -57,7 +58,7 @@ What such a person or agent can do in this version, whatever the level:
 Everything else is still refused, also for the named apps:
 
 - Every change, such as `shipelle deploy`, `scale`, `restart`, `stop` and `destroy`, by command and in the dashboard. A limited `deployer` cannot deploy.
-- `shipelle exec`, `shipelle runs`, `shipelle releases`, and secrets, databases, buckets, volumes, services and the registry sign-in by command, also only to read them.
+- `shipelle exec`, `shipelle runs`, `shipelle releases`, `shipelle tokens`, `shipelle test`, and secrets, databases, buckets, volumes, data sets, services and the registry sign-in by command, also only to read them.
 - The app tokens that the person or agent made, also those from before the limit. A pipeline that uses one stops.
 - The refusal is a 403 that names the limit, and the log has a line `denied`.
 
