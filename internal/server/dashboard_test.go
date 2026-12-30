@@ -171,12 +171,15 @@ func (e *dashEnv) collect(t *testing.T) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	time.Sleep(30 * time.Millisecond)
-	id, _ := e.backend.Collector.Refresh("test")
-	e.backend.Collector.Wait(ctx, id)
-	if ctx.Err() != nil {
-		t.Fatal("the collect did not finish")
+	for ctx.Err() == nil {
+		id, started := e.backend.Collector.Refresh("test")
+		e.backend.Collector.Wait(ctx, id)
+		if started && ctx.Err() == nil {
+			return
+		}
+		time.Sleep(time.Millisecond)
 	}
+	t.Fatal("the collect did not finish")
 }
 
 func (e *dashEnv) restart(t *testing.T) {

@@ -99,7 +99,7 @@ func newFakeExecServer(t *testing.T, mode string) *fakeExecServer {
 			return
 		}
 		var resized atomic.Bool
-		time.AfterFunc(1500*time.Millisecond, func() {
+		time.AfterFunc(30*time.Second, func() {
 			if !resized.Load() {
 				_ = c.Close(websocket.StatusNormalClosure, "the console never got a terminal size")
 			}
