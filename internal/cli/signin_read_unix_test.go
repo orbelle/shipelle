@@ -7,7 +7,6 @@ import (
 	"os"
 	"syscall"
 	"testing"
-	"time"
 
 	"github.com/orbelle/shipelle/internal/auth"
 )
@@ -40,9 +39,13 @@ func TestTokenSourceReadsTheSignInsOnce(t *testing.T) {
 			default:
 			}
 			_, _ = f.WriteString(text)
+			err = errors.Join(syscall.Mkfifo(path+".next", 0o600), os.Rename(path+".next", path))
 			f.Close()
+			if err != nil {
+				t.Error(err)
+				break
+			}
 			served++
-			time.Sleep(20 * time.Millisecond)
 		}
 		reads <- served
 	}()

@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	shortRead  = 200 * time.Millisecond
-	shortWrite = 400 * time.Millisecond
-	slowAzure  = 800 * time.Millisecond
+	shortRead  = 2 * time.Second
+	shortWrite = 2 * time.Second
+	slowAzure  = 3 * time.Second
 )
 
 func withTimeouts(t *testing.T, h http.Handler) (*httptest.Server, <-chan struct{}) {
@@ -71,10 +71,11 @@ func TestSlowAzureStillGetsItsAnswer(t *testing.T) {
 			return e, fa.srv
 		}},
 	} {
+		e, azure := c.api(t)
+		delayFirst(azure)
+		e.srv, _ = withTimeouts(t, e.srv.Config.Handler)
 		t.Run(c.name, func(t *testing.T) {
-			e, azure := c.api(t)
-			delayFirst(azure)
-			e.srv, _ = withTimeouts(t, e.srv.Config.Handler)
+			t.Parallel()
 			code, body := e.call(t, "POST", c.path, e.is.sign("k1", claims(nil)), c.body)
 			if code != http.StatusOK || !strings.Contains(body, c.want) {
 				t.Fatalf("%s: %d %s", c.name, code, body)

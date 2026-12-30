@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 func limited(l SandboxLimits) func(*Server) {
@@ -108,8 +109,9 @@ func TestASandboxLargerThanTheLimitIsRefused(t *testing.T) {
 
 func TestALaterCallCannotAskForALargerSandbox(t *testing.T) {
 	e, _, f := newSandboxDeployAPI(t, limited(SandboxLimits{CPU: 8}))
-	f.image = []string{"Building"}
+	f.image, sandboxStep = []string{"Building"}, shortStep
 	_, first, _ := deployHello(t, e, stepBody(sandboxTOML, "", 600))
+	eventually(t, "the disk image is made", func() bool { return f.left() == "diskimages/diskimages-new1" })
 	code, _, raw := deployHello(t, e, stepBody(strings.Replace(sandboxTOML, "cpu = 8", "cpu = 9", 1), first["revision"].(string), 600))
 	if code != 409 || !strings.Contains(raw, SandboxMaxCPUSetting) || f.left() != "" {
 		t.Errorf("%d %s, left %s", code, raw, f.left())
@@ -118,7 +120,7 @@ func TestALaterCallCannotAskForALargerSandbox(t *testing.T) {
 
 func TestOfTwoNewAppsAtOnceOnlyOneGetsTheLastPlace(t *testing.T) {
 	e, _, f := newSandboxDeployAPI(t, limited(SandboxLimits{Count: 1}))
-	f.image = []string{"Building"}
+	f.image, sandboxStep = []string{"Building"}, shortStep
 	tok := e.is.sign("k1", claims(nil))
 	configs := map[string]string{"hello": sandboxTOML, "second": secondTOML}
 	revisions := map[string]string{}
@@ -131,6 +133,7 @@ func TestOfTwoNewAppsAtOnceOnlyOneGetsTheLastPlace(t *testing.T) {
 		}
 		revisions[app] = res.Revision
 	}
+	sandboxStep = time.Minute
 	f.mu.Lock()
 	f.image = []string{"Building", "Building", "Building", "Building", "Ready"}
 	f.mu.Unlock()
