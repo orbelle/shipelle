@@ -265,6 +265,7 @@ curl -fsS -X POST "$fake/debug/device?access_ttl=300" >/dev/null
 
 step "shipelle login: a denied and an expired device code store nothing"
 for decision in denied expired; do
+  : >"$work/login.out"
   login_bin login --json >"$work/login.out" 2>&1 &
   login_pid=$!
   for _ in $(seq 1 50); do grep -q user_code "$work/login.out" && break; sleep 0.2; done
