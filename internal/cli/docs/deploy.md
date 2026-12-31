@@ -298,6 +298,8 @@ shipelle db detach notes -a notes
 - The roles are fly's: `schema_admin` reads and writes all data and changes structure (tables, schemas) in that database, and its variables add `PGOPTIONS=-c role=<db>_schema_admin` so what it creates belongs to the database's schema_admin role and the other roles can use it; `writer` reads and writes data, with no structure changes; `reader` reads only. No role can reach another app's database.
 - `shipelle db detach <db> -a <app>` takes the app's role on the database away and removes the variables, with a new revision. The app's Postgres login stays on the server with no database, since Azure keeps Entra logins.
 
+- When your entry is limited to named apps (see `shipelle help auth`), you see and connect to only the databases that one of these apps is attached to with `shipelle db attach`, and may detach these apps: someone without a limit creates and attaches databases and gives the roles.
+
 ### Who uses a database, as fly mpg users
 
 The account holder decides who may use each database, people and apps, with fly's three roles. A person is named by their sign-in address, found in Entra by it, and signs in to Postgres with their own Entra identity; nobody gets a password, and nobody but the shipelle server holds server admin.

@@ -19,7 +19,7 @@ shipelle attach data-api/orders -a hello
 shipelle detach data-api/orders -a hello
 ```
 
-- `shipelle attach <service>[/<dataset>] -a <app>` records the attachment and rolls a new revision of the app with `<SERVICE>_URL` and `<SERVICE>_AUDIENCE` (`DATA_URL` and `DATA_AUDIENCE` for data-api). A service with data sets needs one named; reader is the only role. `shipelle deploy` keeps the variables, and detaching the last attachment removes them.
+- `shipelle attach <service>[/<dataset>] -a <app>` records the attachment and rolls a new revision of the app with `<SERVICE>_URL` and `<SERVICE>_AUDIENCE` (`DATA_URL` and `DATA_AUDIENCE` for data-api). A service with data sets needs one named; reader is the only role. When your entry is limited to named apps, the app and the service must both be named: someone without a limit attaches the others. `shipelle deploy` keeps the variables, and detaching the last attachment removes them.
 - In the environment the app calls `$<SERVICE>_URL` with its own managed identity token for `$<SERVICE>_AUDIENCE`; no key is handed out. The service asks the shipelle server about its callers, and the shipelle server answers each published service about its own attachments only.
 - `shipelle data attach <dataset> -a <app>` stays as the shorthand for `shipelle attach data-api/<dataset> -a <app>`.
 
@@ -30,7 +30,7 @@ shipelle proxy data-api --as hello
 DATA_URL=http://127.0.0.1:8765 go run .
 ```
 
-- `shipelle proxy <service> --as <app>` listens on 127.0.0.1 (`--port`, 8765 by default) and forwards each request to the service through the shipelle server, with your sign-in. The service sees the call as from `<app>`, so the app's attachments decide what it may read, exactly as when the app runs in the environment. You must be able to deploy `<app>`, and every call is logged with you and the app, by the shipelle server and by the service.
+- `shipelle proxy <service> --as <app>` listens on 127.0.0.1 (`--port`, 8765 by default) and forwards each request to the service through the shipelle server, with your sign-in. The service sees the call as from `<app>`, so the app's attachments decide what it may read, exactly as when the app runs in the environment. You must be able to deploy `<app>`; when your entry is limited to named apps (see `shipelle help auth`), the service must also be named or `<app>` attached to it, and a redirect of the service is not followed. Every call is logged with you and the app, by the shipelle server and by the service.
 - No service secret, key or data store access reaches your machine: the shipelle server adds its own identity to each call, and the service stays internal.
 - The same app code runs locally and in the environment. The app sends its managed identity token only when it runs in the environment (Container Apps sets `IDENTITY_ENDPOINT`), and none locally. The proxy drops any Authorization header the local app sends, so a token your machine's Azure sign-in picked up is never forwarded. `examples/hello` shows the pattern: `GET /data` calls `$DATA_URL/whoami?dataset=orders`.
 - The flow for an agent: `shipelle services list` to find the API, `shipelle attach` to give the app access, `shipelle proxy` to run the app's integration tests on your machine, then `shipelle deploy`.

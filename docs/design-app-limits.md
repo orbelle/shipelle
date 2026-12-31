@@ -1,6 +1,6 @@
 # Design: limiting a person or an agent to named apps
 
-**Only stories 1 to 8 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and a limited deployer runs them: it creates and operates them, by command and in the dashboard, and by command it also deploys them, puts a release or a revision back, and runs commands in them. The rules for `deploy/app.toml` hold for such a deploy. It sees the reduced list, and reads the apps inside as its level allows. While an entry is limited, every deploy keeps the pull identity from the code of the app and runs the image by digest. The registry sign-in writes only the images of the apps inside, and reads the shared images. A limited deployer makes, lists and revokes the tokens of the apps inside, and a token carries the limit of its maker on every call. Databases, services and proxy are refused, also inside, until the later stories. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
+**Only stories 1 to 9 of [the stories](#the-stories-in-order) are built.** An entry can name apps, and a limited deployer runs them: it creates and operates them, by command and in the dashboard, and by command it also deploys them, puts a release or a revision back, and runs commands in them. The rules for `deploy/app.toml` hold for such a deploy. It sees the reduced list, and reads the apps inside as its level allows. While an entry is limited, every deploy keeps the pull identity from the code of the app and runs the image by digest. The registry sign-in writes only the images of the apps inside, and reads the shared images. A limited deployer makes, lists and revokes the tokens of the apps inside, and a token carries the limit of its maker on every call. It uses the databases, services and data sets that an app inside is attached to, attaches a service or a data set when both are inside, and detaches from the apps inside. For a limited caller the server follows no redirect of a service. Limits are not finished. Do not use them to separate teams. An entry written as this document describes stops the server of v0.8.1 from starting. [SPEC.md](SPEC.md) says how shipelle behaves; this document says what is planned beyond that.
 
 It was written from the code of v0.8.1 and of `shipelle certs` and `shipelle redis`, which came after that version. What the code or Azure's documents did not settle is in [Not verified](#not-verified), and what only the owner can settle is in [Decisions for the owner](#decisions-for-the-owner).
 
@@ -176,10 +176,10 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 
 | Route | File | A limited entry may |
 |---|---|---|
-| `GET /v1/databases` | `internal/server/read.go`, `internal/databases/databases.go` | See the databases that an app inside is attached to. The others are left out |
+| `GET /v1/databases` | `internal/server/read.go`, `internal/databases/databases.go` | See the databases that an app inside is attached to with `shipelle db attach`. The others are left out |
 | `POST /v1/databases/{db}` | `internal/server/postgres.go` | Refused |
-| `POST /v1/databases/{db}/attach` | `internal/server/postgres.go` | Refused, also for an app inside |
-| `POST /v1/databases/{db}/detach` | `internal/server/postgres.go` | Inside, by the app in the body. It only takes a right away |
+| `POST /v1/databases/{db}/attach` | `internal/server/postgres.go` | Refused, also for an app inside. It is about the whole environment |
+| `POST /v1/databases/{db}/detach` | `internal/server/postgres.go` | Inside, by the app in the body, and from the database that this app is attached to. For any other the 403 names the database, whether or not it exists |
 | `GET /v1/databases/{db}/backups` | `internal/server/postgres_backups.go` | See them when an app inside is attached to the database |
 | `GET /v1/databases/{db}/users` | `internal/server/postgres_users.go` | See them when an app inside is attached to the database |
 | `POST /v1/databases/{db}/users` | `internal/server/postgres_users.go` | Refused |
@@ -195,13 +195,13 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `GET /v1/services/{service}` | `internal/server/services.go` | The same |
 | `GET /v1/services/{service}/{dataset}` | `internal/server/services.go` | The same |
 | `POST /v1/services/{service}/attach` | `internal/server/services.go` | Attach when the app in the body and the service are both inside |
-| `POST /v1/services/{service}/detach` | `internal/server/services.go` | Inside, by the app in the body |
+| `POST /v1/services/{service}/detach` | `internal/server/services.go` | Inside, by the app in the body. For a service outside that this app is not attached to, the 403 is the one for a service that does not exist |
 | `GET /v1/data` | `internal/server/data.go` | See the data sets, as the register |
 | `GET /v1/data/{dataset}` | `internal/server/data.go` | The same |
 | `POST /v1/data/{dataset}/attach` | `internal/server/data.go` | Attach when the app in the body and the data service are both inside |
-| `POST /v1/data/{dataset}/detach` | `internal/server/data.go` | Inside, by the app in the body |
+| `POST /v1/data/{dataset}/detach` | `internal/server/data.go` | Inside, by the app in the body, as for a service |
 | `GET /v1/data/attachments` | `internal/server/services.go` | Nothing. Only the identity of a published service may call it, and no entry of the list is asked |
-| `/v1/proxy/{service}/{app}/{path...}` | `internal/server/proxy.go` | Call as an app inside, and only a service that is inside too or that the app is attached to. Today the server does not look at the attachment and leaves that to the service |
+| `/v1/proxy/{service}/{app}/{path...}` | `internal/server/proxy.go` | Call as an app inside, and only a service that is inside too or that the app is attached to. Without a limit the server does not look at the attachment and leaves that to the service |
 
 ### The whole environment
 
@@ -324,6 +324,7 @@ Whoever may deploy or exec runs code as the app. So the question is not only wha
 | A domain that an app outside has | The server refuses it, by what Azure reports as in use and by the app that the certificate's tags name (`internal/server/certs.go`) | **Closed** already |
 | A domain that is meant for an app outside, and that no app has | The first app to add it gets it, when its DNS records allow that. A CNAME must name the app itself. An A record names only the environment's address, so it fits every app. So an app inside could take a name whose A and TXT records are made before the app outside adds it, or are left after that app is destroyed | **Stays open** for a domain with an A record. The team adds the domain as soon as the records are there, and removes the records when it gives the domain up. A name directly under the environment's own domain is refused for everyone |
 | Database, by attaching | A deployer attaches any app to any database, with any role (`internal/server/postgres.go`) | **Closed.** Only someone without a limit attaches |
+| Database, by an app that is made again under its name | `shipelle destroy` leaves the Postgres role of the app, with its rights. The role belongs to the identity of the old app, so the new app cannot sign in with it. But the server gives the schedules of an app the rights that the role with the app's name has (`matchScheduleRoles` in `internal/server/schedules.go`), so a schedule of the new app gets those of the old one | **Stays open** for a schedule, until the role loses its rights. [install.md](install.md#a-database-and-an-app-that-is-made-again) tells the operator how. The limit itself goes by what the new app is attached to, which is nothing |
 | Database that two apps share | Both read and write what their roles allow | **Stays open.** Whoever attached both decided that |
 | Database, by a person's own role | A person with a role from before the limit can still sign in to Postgres from inside an app, past `shipelle db connect` | **Stays open** until the role is removed. The operator lists it with `shipelle db users list` and removes it |
 | Names of databases and roles | Any role that can sign in to Postgres can normally read the catalogue of the server | **Stays open.** It gives names and no data |
@@ -414,7 +415,7 @@ Nothing here was tried against Azure. These points come from Azure's documents, 
 | Whether the verification id in the TXT record of a domain is the same for every app. The server takes it from the app (`checkRecords` in `internal/server/certs.go`) | If each app had its own, the record would already keep a domain with an A record from the other apps | Story 10, in a real environment |
 | Whether every published service refuses an app that is not attached | It is up to each service | The operator, for their services |
 | What a sandbox can reach over its network | It depends on the group | Story 10, and the operator |
-| Whether an app that is destroyed and made again gets back the Postgres role of its name. `shipelle destroy` does not remove that role | An app inside could keep a right that was meant to be gone | Story 9 |
+| That an app that is destroyed and made again cannot sign in with the Postgres role of its name. By Azure's documents a role belongs to the id of an identity and not to its name, and in the tests against Postgres, with a stand-in for the Entra sign-in, the new app is refused. Its schedules do get the rights of that role: see [Ways out](#ways-from-an-app-inside-to-one-outside) | An app inside could keep a right that was meant to be gone | Story 10, in a real environment |
 | Whether Azure offers rules between apps of one Container Apps environment. None were found in its documents | They could narrow what stays open in the network | Story 10 |
 
 ## Decisions for the owner

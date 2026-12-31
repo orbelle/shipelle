@@ -23,7 +23,7 @@ shipelle data attach products -a web
 shipelle data detach products -a web
 ```
 
-- `shipelle data attach <dataset> -a <app>` gives the app `reader` (the only role) on that data set and rolls a new revision with `DATA_URL` (the data service's internal URL) and `DATA_AUDIENCE` (the audience to ask a token for). The app must have been deployed once, so it has its managed identity. Attach each data set the app reads; `shipelle deploy` keeps the variables.
+- `shipelle data attach <dataset> -a <app>` gives the app `reader` (the only role) on that data set and rolls a new revision with `DATA_URL` (the data service's internal URL) and `DATA_AUDIENCE` (the audience to ask a token for). The app must have been deployed once, so it has its managed identity. When your entry is limited to named apps (see `shipelle help auth`), the app and the data service must both be named: someone without a limit attaches the others. Attach each data set the app reads; `shipelle deploy` keeps the variables.
 - `shipelle data detach <dataset> -a <app>` takes the data set away; detaching the last one removes the variables.
 - `shipelle data attach <dataset> -a <app>` is the shorthand for `shipelle attach data-api/<dataset> -a <app>` (see `shipelle help services`).
 - The data service refuses a call to a data set the app is not attached to.

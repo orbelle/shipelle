@@ -273,17 +273,17 @@ func (s *Server) dataURL(ctx context.Context) (string, error) {
 	return "https://" + a.Properties.Configuration.Ingress.FQDN, nil
 }
 
-func (s *Server) dataPage(ctx context.Context, base, path string) (string, int, error) {
-	return s.fetchPage(ctx, "the data service "+s.Data.App, base, path)
+func (s *Server) dataPage(ctx context.Context, caller Caller, base, path string) (string, int, error) {
+	return s.fetchPage(ctx, caller, "the data service "+s.Data.App, base, path)
 }
 
-func (s *Server) fetchPage(ctx context.Context, label, base, path string) (string, int, error) {
+func (s *Server) fetchPage(ctx context.Context, caller Caller, label, base, path string) (string, int, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
 	if err != nil {
 		return "", 0, err
 	}
 	req.Header.Set("Accept", "text/markdown")
-	resp, err := s.Data.client().Do(req)
+	resp, err := s.Data.clientFor(caller).Do(req)
 	if err != nil {
 		return "", 0, &dataUnavailable{http.StatusBadGateway, label + " cannot be reached: " + err.Error()}
 	}
@@ -298,12 +298,12 @@ func (s *Server) fetchPage(ctx context.Context, label, base, path string) (strin
 	return string(body), resp.StatusCode, nil
 }
 
-func (s *Server) dataIndex(ctx context.Context) (string, []string, error) {
+func (s *Server) dataIndex(ctx context.Context, caller Caller) (string, []string, error) {
 	base, err := s.dataURL(ctx)
 	if err != nil {
 		return "", nil, err
 	}
-	page, status, err := s.dataPage(ctx, base, "/")
+	page, status, err := s.dataPage(ctx, caller, base, "/")
 	if err != nil {
 		return "", nil, err
 	}
@@ -331,14 +331,14 @@ func knownDataSets(names []string) string {
 }
 
 func (s *Server) dataSets(w http.ResponseWriter, r *http.Request, caller Caller) {
-	base, names, err := s.dataIndex(r.Context())
+	base, names, err := s.dataIndex(r.Context(), caller)
 	if err != nil {
 		s.dataFail(w, "data.list", "", caller, err)
 		return
 	}
 	sets := []DataSet{}
 	for _, n := range names {
-		page, status, err := s.dataPage(r.Context(), base, "/docs/"+n)
+		page, status, err := s.dataPage(r.Context(), caller, base, "/docs/"+n)
 		if err != nil {
 			s.dataFail(w, "data.list", "", caller, err)
 			return
@@ -359,7 +359,7 @@ func (s *Server) dataSet(w http.ResponseWriter, r *http.Request, caller Caller) 
 		fail(w, http.StatusBadRequest, "a data set name is lowercase letters, digits and -, starting with a letter, up to 31 long")
 		return
 	}
-	base, names, err := s.dataIndex(r.Context())
+	base, names, err := s.dataIndex(r.Context(), caller)
 	if err != nil {
 		s.dataFail(w, "data.describe", "", caller, err)
 		return
@@ -368,7 +368,7 @@ func (s *Server) dataSet(w http.ResponseWriter, r *http.Request, caller Caller) 
 		fail(w, http.StatusNotFound, "the data service "+s.Data.App+" serves no data set "+name+": "+knownDataSets(names))
 		return
 	}
-	page, status, err := s.dataPage(r.Context(), base, "/docs/"+name)
+	page, status, err := s.dataPage(r.Context(), caller, base, "/docs/"+name)
 	if err != nil {
 		s.dataFail(w, "data.describe", "", caller, err)
 		return
@@ -398,8 +398,19 @@ func (s *Server) dataTarget(w http.ResponseWriter, r *http.Request, caller Calle
 		fail(w, http.StatusBadRequest, `body must be {"app": "<app>", "role": "reader"}`)
 		return "", body, dbApp{}, false
 	}
+	if !s.requestAppWithinLimit(w, action, body.App, caller) {
+		return "", body, dbApp{}, false
+	}
 	if !dataSetName.MatchString(name) {
 		fail(w, http.StatusBadRequest, "a data set name is lowercase letters, digits and -, starting with a letter, up to 31 long")
+		return "", body, dbApp{}, false
+	}
+	err := s.attachWithinLimit(caller, s.Data.App)
+	if action == "data.detach" {
+		err = s.attachedWithinLimit(r.Context(), caller, s.Data.App, name, body.App)
+	}
+	if err != nil {
+		s.dataFail(w, action, body.App, caller, err)
 		return "", body, dbApp{}, false
 	}
 	if s.Data.Audience == "" {
@@ -442,7 +453,7 @@ func (s *Server) attachData(w http.ResponseWriter, r *http.Request, caller Calle
 		fail(w, http.StatusConflict, "app "+app+" has secrets named "+strings.Join(names, ", ")+", which shipelle data attach sets: shipelle secrets unset them first")
 		return
 	}
-	base, names, err := s.dataIndex(r.Context())
+	base, names, err := s.dataIndex(r.Context(), caller)
 	if err != nil {
 		s.dataFail(w, "data.attach", app, caller, err)
 		return

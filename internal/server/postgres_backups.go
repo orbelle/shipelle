@@ -36,6 +36,9 @@ func (s *Server) listDatabaseBackups(w http.ResponseWriter, r *http.Request, cal
 		return
 	}
 	srv, err := s.findPostgres(r.Context())
+	if err == nil {
+		err = s.databaseWithinLimit(r.Context(), caller, srv.name, db)
+	}
 	if err != nil {
 		s.pgFail(w, action, db, "", caller, err)
 		return
