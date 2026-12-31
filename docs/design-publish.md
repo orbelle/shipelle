@@ -35,7 +35,7 @@ install.md does not mention two things about that application:
 | What can a service tell about its caller? | The environment, the app, whether a schedule or `shipelle proxy` calls, and for a proxy the person. That the token was meant for this service | The principal id of the app, as today. **Not that the token was meant for this service** | As today: the principal id of the app, and that the token was meant for this service |
 | What could a service that is taken over do with the tokens that it gets? | Nothing elsewhere: each is for that service alone, and ends after 10 minutes | **Call every other service as each app that has called it.** With the server's token, which it gets from `shipelle proxy`, it can put any app and any person in the two headers and be believed by every service | Nothing elsewhere: each is for that service alone. But they live longer: Azure caches them for around 24 hours |
 | Which rights are needed? | None new in Azure for the server. A person registers one application for each environment, once | None for the server. A person registers one application, once | The Graph permission `Application.ReadWrite.OwnedBy` for the server, which an Entra administrator grants once. An environment with private apps already has it |
-| What does a published service have to change? | It checks a second issuer and its keys. Its audience and its question about attachments stay | Its audience, and so must every app that calls it | Nothing |
+| What does a published service have to change? | It checks a second issuer and its keys, and asks about attachments with a token of the server instead of Entra's. Its audience stays, and so does the answer | Its audience, and so must every app that calls it | Nothing |
 | What does the environment depend on? | The server, whenever an app needs a new token, and its signing key. Whoever has that key can be any app | Entra | Entra. Each service leaves an object in the tenant, and a policy of the tenant can refuse it |
 | Does it work outside Entra? | Yes, as on fly.io: whoever trusts the issuer can check a token, such as another cloud | No | No |
 
@@ -50,18 +50,19 @@ install.md does not mention two things about that application:
 ### How it works
 
 1. **The server is an issuer.** Its address `https://<domain>` is the issuer. It publishes `/.well-known/openid-configuration` and `/.well-known/jwks`, as `https://oidc.fly.io/<org>` does. Both hold only public keys and need no sign-in.
-2. **An app asks for a token** with `POST /v1/tokens/oidc` and the body `{"aud": "<audience>"}`. The path, the body and the answer, which is the bare token, are those of fly.io. It may name any audience, as there.
+2. **An app asks for a token** with `POST /v1/tokens/oidc` and the body `{"aud": "<audience>"}`. The path, the body and the answer, which is the bare token, are those of fly.io. It may name any audience, as there. The app needs no `X-Shipelle-Client`, as fly.io asks for no such header. Today `internal/server/clientmark.go` answers 403 to every call to `/v1` without that header, except `GET /v1/data/attachments`. This route becomes the second exception, for the same reason: the caller is an app with its own identity, not the CLI. The header gives no right, so nothing is lost. The two pages of the issuer are outside `/v1` and never needed it.
 3. **It proves who it is** with a token of its own managed identity, for the audience `api://<tenant id>/<prefix><server-app>`. That is the one application. The server finds the app by the principal id, as it does for attachments today, and only among the apps and schedules that shipelle made. It takes no other proof: not a token that it signed itself, not an app token, and not a person's sign-in.
 4. **The token** is signed with RS256, is valid for 10 minutes, and has the claims of fly.io where the server knows them.
-5. **Each app is told where to ask.** A deploy gives every container app and its schedules `SHIPELLE_OIDC_URL` and `SHIPELLE_OIDC_AUDIENCE`. On a developer's machine they are not set, and the app sends no token, as today.
-6. **The audience of a service stays** `api://<tenant id>/<prefix><app>`, also when no application of that name exists. In a token that the server signs it is only a text, so nothing that is attached has to change.
+5. **Each app is told where to ask.** A deploy gives every container app and its schedules `SHIPELLE_OIDC_URL`, the address of the server, which is also the issuer, and `SHIPELLE_OIDC_AUDIENCE`, the audience of the proof.
+6. **Each app is told which service takes these tokens.** Beside `<SERVICE>_URL` and `<SERVICE>_AUDIENCE`, an attached app gets `<SERVICE>_ISSUER` (`DATA_ISSUER` for the data service), with the address of the server, when the service has `publish = "oidc"`. For any other service it is not set. `shipelle attach` and each deploy of the calling app look up what the service takes now, and set the variable or take it away, also for the schedules. The app decides for each service: with `<SERVICE>_ISSUER` it asks the server, without it Azure's identity endpoint. On a developer's machine there is no identity endpoint, and the app sends no token, as today.
+7. **The audience of a service stays** `api://<tenant id>/<prefix><app>`, also when no application of that name exists. In a token that the server signs it is only a text, so the address and the audience that an app has stay right.
 
 | Claim | Holds |
 |---|---|
 | `iss`, `aud`, `iat`, `nbf`, `exp`, `jti` | As on fly.io |
 | `sub` | `<environment>:<app>:<part>`. The part is the name of the container app or of the job of a schedule, or `proxy` |
 | `org_name`, `app_name`, `region` | The environment, the app and the Azure region |
-| `app_id` | The principal id of the app, also when a schedule or the proxy calls. An app that is made again gets another. It is what `GET /v1/data/attachments` takes as `principal`, so that question stays the same |
+| `app_id` | The principal id of the app, also when a schedule or the proxy calls. An app that is made again gets another. It is what `GET /v1/data/attachments` takes as `principal`, so the service asks about the same id as today |
 | `person` | Only with `shipelle proxy`: who runs it |
 
 **The one application must not be the one of private apps.** Whether a private app would accept a token for that application is not verified, and the server receives such a token from every app.
@@ -91,14 +92,25 @@ Publishing, attaching and the register are not on fly.io. SPEC.md already says s
 A service says that it takes the tokens of the server with `publish = "oidc"` in its `deploy/app.toml`. The register shows which kind each service takes. Each service moves alone, in this order:
 
 1. **The operator** registers the one application, once for the environment, and updates the server.
-2. **The service** learns to accept both issuers for its one audience: Entra's, and the server's with the server's keys. It takes the keys from the address that it is configured with, never from the token. Its deploy has `publish = "oidc"`. From then on the proxy sends it a token that the server signed, without the two headers.
-3. **Each app that calls it** is deployed once, which gives it the two variables, and then asks the server instead of Azure's identity endpoint. The address and audience of the service stay the same, so nobody attaches again. An app that does not change goes on with Entra's tokens.
-4. **The service** logs which issuer its callers use. When none used Entra's for a time that covers its rarest schedule, it stops accepting it.
-5. **Someone with rights in Entra** deletes the application of the service. From then on only the server's tokens work.
+2. **The service** is deployed with a version that knows both ways, still with `publish = true`:
+   - It accepts both issuers for its one audience: Entra's, and the server's with the server's keys. It takes the keys from the address that it is configured with, never from the token.
+   - It accepts both kinds of call from `shipelle proxy`: Entra's token of the server with the two headers, and a token of the server with `person`.
+   - It asks `GET /v1/data/attachments` with a token that the server signed for the service's own audience, which it gets from `POST /v1/tokens/oidc` like any app. Until now that token came from Entra, for the application that step 6 deletes.
+3. **The service** is deployed again with `publish = "oidc"` and nothing else changed. From then on the proxy sends it a token that the server signed, without the two headers. This is a deploy of its own because a deploy that fails goes back to the revision before it, but the app keeps the new tags. That revision must therefore know both ways already.
+4. **Each app that calls it** gets a version that looks at `<SERVICE>_ISSUER`. The deploy sets the variable, and the app then asks the server instead of Azure's identity endpoint. The address and audience of the service stay the same, so nobody attaches again. An app that is not deployed goes on with Entra's tokens.
+5. **The service** logs which issuer its callers use. When none used Entra's for a time that covers its rarest schedule, a new version stops accepting Entra's tokens and the two headers.
+6. **Someone with rights in Entra** deletes the application of the service, when the service no longer asks Entra for a token, also not for its question about attachments. From then on only the server's tokens work.
 
-Until step 4 the way back is the old version of the service. A calling app that has moved must then go back first, because the old service refuses its new token.
+**The way back**, until step 6, is the same way in the other direction. The old version of the service alone is not enough: with `publish = "oidc"` the proxy would go on sending it tokens that it refuses.
 
-A new service starts with `publish = "oidc"` and never has an application. The data service moves in the same way. It says `publish = "oidc"` too, although a setting of the server names it.
+1. If step 5 is done, the service first gets the version of step 3 again, which accepts both.
+2. The service is deployed with that version and `publish = true`. From then on the proxy sends Entra's token and the two headers again.
+3. Each app that calls it is deployed again. That takes `<SERVICE>_ISSUER` away, and the app asks Azure's identity endpoint again.
+4. When its log shows no caller with a token of the server, the service gets its old version, with `publish = true`. That version asks about attachments with Entra's token again.
+
+After step 6 someone must first register the application again.
+
+A new service starts with `publish = "oidc"` and never has an application. The data service moves in the same way. It says `publish = "oidc"` too, although a setting of the server names it, and like every app with `publish` it then needs `access = "internal"`.
 
 ## What it means for the access limit
 
@@ -109,15 +121,15 @@ The limit is described in [design-app-limits.md](design-app-limits.md).
 | Publishing an app inside | Someone who is limited can do it from start to end. Today it also needs the Entra application |
 | Attaching | Nothing. The app and the service must both be inside |
 | Asking for a token without being attached | **Stays open**, as today. Any app can get a token for any service, and the service must ask what the app is attached to. The server could now refuse the token: see [Decisions for the owner](#decisions-for-the-owner) |
-| The new route `POST /v1/tokens/oidc` | No entry of the list may call it, limited or not. Only the identity of an app may. It needs a row in the table of routes of that design |
+| The new route `POST /v1/tokens/oidc` | No entry of the list may call it, limited or not. Only the identity of an app may, and it sends no `X-Shipelle-Client`. It needs a row in the table of routes of that design |
 | Running code as an app inside | Whoever may deploy or exec can get tokens as that app, as today. The proof itself, which Azure gives, can be copied out and used until it ends, which may be a day, also after a limit is narrowed. Destroying the app ends it at once, because the server no longer finds the app |
 | Trust outside shipelle | When an operator lets another cloud or an Entra application trust the issuer, that gives an app rights which no limit shows. The trust must name the app in `sub`. One that checks only the issuer and the audience lets in every app of the environment |
 
 ## What it means for shipelle proxy
 
 - **The command does not change**, and neither do its checks: the person may deploy the app, and a limited one calls only a service that is inside or that the app is attached to.
-- **For a service with `publish = "oidc"`** the server signs a token for that service, with the app in `sub` and `app_id` and the person in `person`. The service then has one check for all its callers, and need not trust headers.
-- **For any other service** the server sends its own Entra token and the two headers, as today. So the server needs no Entra token for a service that has moved, and the service no application.
+- **For a service with `publish = "oidc"`** the server signs a token for that service, with the app in `sub` and `app_id` and the person in `person`. Once it has moved, the service has one check for all its callers, and need not trust headers.
+- **For any other service** the server sends its own Entra token and the two headers, as today. What decides is `publish` as last deployed, not the version of the service, so a service that goes back must also go back to `publish = true`. So the server needs no Entra token for a service that has moved, and the service no application.
 - **For a limited caller** the server still follows no redirect.
 - **The service still sees the address of the person**, now in the token. It must not log the token.
 
@@ -130,7 +142,7 @@ The limit is described in [design-app-limits.md](design-app-limits.md).
 | Whether a private app accepts a token for the application that private apps share | If it does not, that application could serve for the proof too | The last story of the access limit, which asks the same. This design does not depend on it |
 | Whether an app reaches `https://<domain>` from inside the environment in every layout, also behind the firewall of [install.md](install.md#13-behind-a-firewall) | Without it an app gets no token. A service that asks about attachments already needs the same way | Story 2, in both layouts |
 | How many tokens the server can give before Azure limits its reading. Finding an app means listing the apps and jobs, and Azure limits reads for each identity | Many apps that ask at once could be refused | Story 2: measure it, and keep the list for a short time if needed |
-| Which libraries that services use accept two issuers for one audience | A service may need code of its own for step 2 | Story 5, with an example, and then each team |
+| Which libraries that services use accept two issuers for one audience | A service may need code of its own for step 2 of its move | Story 5, with an example, and then each team |
 | That Entra accepts the server as issuer of a federated credential, and that other clouds do. They need to read the two pages from the internet | It is the use that fly.io describes, but publishing does not need it | Whoever wants it first, by trying it. Not promised until then |
 | For way C: whether `Application.ReadWrite.OwnedBy` is enough to make the service principal as well, which limits of Entra count for a managed identity, and whether an identifier is free again as soon as its application is deleted | Only if the owner chooses C | A trial in a test tenant before C is planned |
 
@@ -149,8 +161,8 @@ The limit is described in [design-app-limits.md](design-app-limits.md).
 Each can be released alone. Until story 6 the documents say that `publish = "oidc"` is new, and that a service which must not fail stays as it is. Each story updates [SPEC.md](SPEC.md), [settings.md](settings.md) and [install.md](install.md) for what it changes.
 
 1. **The server is an issuer.** It makes the signing key, keeps it where no command reads it, replaces it by itself, and publishes the two pages. Nothing uses them yet.
-2. **An app gets a token.** `POST /v1/tokens/oidc`, the proof with the managed identity, the claims, and the two variables for apps and schedules. install.md gets the one application, with its service principal and the version of its tokens. The first three differences and the one about sandboxes go on the list in SPEC.md. Without the application only this route is off, and the server says so at its start.
-3. **A service asks about its callers with a token of the server.** `GET /v1/data/attachments` also takes a token that the server signed, when the app in it is the service itself and the audience is its own.
-4. **A service is published without an application.** `publish = "oidc"`, the kind of token in the register, and `shipelle proxy` with a signed token. The difference about the proxy goes on the list.
-5. **The examples and the help show it.** `examples/data` and `examples/hello` ask the server when the service takes its tokens. A new small example is a service that accepts both issuers. `shipelle help services` says how to move.
-6. **It is proved, and becomes the usual way.** In a real environment one new service, one that moves with its callers, a schedule and `shipelle proxy` are tried, and what is still open under [Not verified](#not-verified) is settled, except for way C. Only then does install.md no longer ask for an application for each new service. This document and its test are then removed, because SPEC.md holds what is true.
+2. **An app gets a token.** `POST /v1/tokens/oidc`, the proof with the managed identity, the claims, and the two variables `SHIPELLE_OIDC_URL` and `SHIPELLE_OIDC_AUDIENCE` for apps and schedules. `internal/server/clientmark.go` lets the route through without `X-Shipelle-Client`, and settings.md and `shipelle help deploy` name it beside the exception of today. install.md gets the one application, with its service principal and the version of its tokens. The first three differences and the one about sandboxes go on the list in SPEC.md. Without the application only this route is off, and the server says so at its start.
+3. **A service asks about its callers with a token of the server.** `GET /v1/data/attachments` also takes a token that the server signed, when the app in it is the service itself and the audience is its own. Entra's token goes on working there.
+4. **A service is published without an application.** `publish = "oidc"`, which is refused while the server gives no tokens, the kind of token in the register, `<SERVICE>_ISSUER` from `shipelle attach` and from each deploy of a calling app, and `shipelle proxy` with a signed token. The difference about the proxy goes on the list.
+5. **The examples and the help show it.** `examples/data` and `examples/hello` ask the server when `DATA_ISSUER` is set, and Azure's identity endpoint when it is not. A new small example is a service that knows both ways and asks about attachments with a token of the server. `shipelle help services` says how to move and how to go back.
+6. **It is proved, and becomes the usual way.** In a real environment one new service, one that moves with its callers and goes back, a schedule and `shipelle proxy` are tried, and what is still open under [Not verified](#not-verified) is settled, except for way C. Only then does install.md no longer ask for an application for each new service. This document and its test are then removed, because SPEC.md holds what is true.

@@ -84,9 +84,19 @@ func TestThePublishDesignRecommendsTheWayOfFly(t *testing.T) {
 	}
 	publishRows(t, differences, 3)
 	needLines(t, publishSection(t, "How the services of today go on, and how each moves"), map[string][]string{
-		"**Nothing has to move.**": {"`publish = true` keeps its meaning"},
-		"2. **The service**":       {"both issuers"},
-		"3. **Each app":            {"stay the same"},
+		"**Nothing has to move.**":                     {"`publish = true` keeps its meaning"},
+		"   - It accepts both issuers":                 {"Entra's", "the server's keys"},
+		"   - It asks `GET /v1/data/attachments`":      {"`POST /v1/tokens/oidc`", "step 6 deletes"},
+		"3. **The service** is deployed again":         {"`publish = \"oidc\"`", "without the two headers"},
+		"4. **Each app":                                {"`<SERVICE>_ISSUER`", "stay the same"},
+		"6. **Someone":                                 {"no longer asks Entra for a token"},
+		"**The way back**":                             {"the proxy would go on"},
+		"2. The service is deployed with that version": {"`publish = true`", "the two headers again"},
+		"3. Each app that calls it is deployed again":  {"takes `<SERVICE>_ISSUER` away"},
+	})
+	needLines(t, section, map[string][]string{
+		"2. **An app asks for a token**":      {"needs no `X-Shipelle-Client`", "`internal/server/clientmark.go`"},
+		"6. **Each app is told which service": {"`<SERVICE>_ISSUER`", "`shipelle attach` and each deploy"},
 	})
 	limit := publishSection(t, "What it means for the access limit")
 	publishRows(t, limit, 2)
@@ -118,6 +128,9 @@ func TestThePublishDesignEndsWithTheDecisionsAndTheStories(t *testing.T) {
 	needLines(t, last, map[string][]string{
 		"Each can be released alone.": {"`publish = \"oidc\"`"},
 		"1. **":                       {"issuer"},
+		"2. **":                       {"`X-Shipelle-Client`"},
+		"4. **":                       {"`<SERVICE>_ISSUER`"},
+		"5. **":                       {"`DATA_ISSUER`"},
 		"6. **":                       {"real environment"},
 	})
 }
