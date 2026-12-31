@@ -623,7 +623,7 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	schedules := []string{}
 	if !staged {
 		scheduleErr = s.applySchedules(r.Context(), scheduleSpec{
-			app: app, location: self.Location, envID: envID, profile: self.Properties.WorkloadProfileName, tags: tags,
+			app: app, principal: principal, location: self.Location, envID: envID, profile: self.Properties.WorkloadProfileName, tags: tags,
 			container: containers[0], volumes: volumes, secrets: set.Config,
 			registry: map[string]string{"server": registry, "identity": identity},
 			identity: identityBlock(identity, named, existing.Identity.UserAssignedIdentities), identitySettings: identitySettings,

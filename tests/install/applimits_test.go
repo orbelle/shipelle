@@ -106,7 +106,7 @@ func TestTheLimitsDesignSaysForEachWayOutWhetherItIsClosed(t *testing.T) {
 		"| A domain that an app outside has |":             {"**Closed**"},
 		"| A domain that is meant for an app outside":      {"A record", "**Stays open**"},
 		"| Database, by attaching |":                       {"**Closed.**"},
-		"| Database, by an app that is made again":         {"cannot sign in", "a schedule of the new app gets", "**Stays open**"},
+		"| Database, by an app that is made again":         {"cannot sign in", "only when it belongs to the present identity of the app", "**Closed.**"},
 		"| An identity of the operator":                    {"**Closed**"},
 		"| The pull identity |":                            {"**Closed**", "`2025-01-01`"},
 		"| Another app's image":                            {"**Closed**"},
@@ -144,7 +144,7 @@ func TestTheLimitsDesignMarksWhatIsOpen(t *testing.T) {
 	needLines(t, limitsSection(t, "Not verified"), map[string][]string{
 		"| Point |": {"Settled by"},
 		"| Whether setting it on a running app starts a new revision": {"By Azure's documents", "in a real environment"},
-		"| That an app that is destroyed and made again":              {"By Azure's documents", "in a real environment"},
+		"| That Azure lets the server list the owners":                {"By Azure's documents", "in a real environment"},
 		"| Whether a later change":                                    {"By Azure's documents", "in a real environment"},
 	})
 	for _, line := range strings.Split(limitsSection(t, "Decisions for the owner"), "\n") {

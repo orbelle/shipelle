@@ -267,34 +267,3 @@ func TestTheServerFollowsNoRedirectForALimitedCaller(t *testing.T) {
 		}
 	}
 }
-
-func TestTheSchedulesOfAnAppMadeAgainGetTheRoleOfItsName(t *testing.T) {
-	t.Parallel()
-	e, _, db := newScheduleAPI(t, attachedJSON)
-	if code, body := e.as(t, "DELETE", "/v1/apps/hello", `{"confirm":"hello"}`); code != 200 || db.roles["orders"]["hello"] != "writer" {
-		t.Fatalf("destroy leaves the role: %d %s %v", code, body, db.roles)
-	}
-	again := func(want int) {
-		t.Helper()
-		e, az, db2 := newScheduleAPI(t, strings.Replace(attachedJSON, `"Database":"orders","DatabaseRole":"writer","DatabaseHost":"`+pgHost+`"`, `"Made":"again"`, 1))
-		db2.roles = db.roles
-		az.Then[nightlyPath] = []string{nightlyJSON}
-		if code, body := e.as(t, "POST", "/v1/apps/hello/deploy", deployBody(helloTOML+nightlyTOML, "v2")); code != 200 {
-			t.Fatalf("deploy: %d %s", code, body)
-		}
-		got := 0
-		for who, role := range db.roles["orders"] {
-			if kindOf(who) == "schedule" && role == "writer" {
-				got++
-			}
-		}
-		if got != want {
-			t.Errorf("schedules with a role: %v, want %d", db.roles, want)
-		}
-	}
-	again(1)
-	if code, body := e.as(t, "DELETE", "/v1/databases/orders/users/hello", ""); code != 200 || len(db.roles["orders"]) != 0 {
-		t.Fatalf("remove: %d %s %v", code, body, db.roles)
-	}
-	again(0)
-}

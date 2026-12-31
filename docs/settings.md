@@ -191,7 +191,7 @@ A deploy by a limited entry, or with an app token that one made, is refused with
 - **Which apps a database has, and what an app is attached to,** the server knows only from Azure, so it reads that first. The 403 names the database or the service that was asked for, not the app that has it, and is the same when there is none of that name.
 - **The register of services and data sets is open to every entry.** It is what teams publish to each other.
 - **No redirect.** For a limited caller the server does not follow a redirect of a service. `shipelle proxy` passes its status on, without the address.
-- **A database outlives its app.** Before you give a name to another team, see [A database and an app that is made again](install.md#a-database-and-an-app-that-is-made-again).
+- **A database outlives its app, and the rights of the app do not.** An app that is made again under the name gets none of them, and neither do its schedules. See [A database and an app that is made again](install.md#a-database-and-an-app-that-is-made-again).
 
 ### App tokens and a limit
 

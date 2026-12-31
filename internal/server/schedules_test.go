@@ -39,6 +39,7 @@ func newScheduleAPI(t *testing.T, app string, jobs ...string) (*apiEnv, *azfake.
 	az.ARM[pgServersPath+"/dev-psql/databases"] = `{"value":[{"name":"postgres"},{"name":"orders"},{"name":"Other"},{"name":"unmade"}]}`
 	db.created["orders"] = true
 	db.roles["orders"] = map[string]string{"hello": "writer"}
+	db.oids["hello"] = helloOID
 	withJobs(az, jobs...)
 	return e, az, db
 }

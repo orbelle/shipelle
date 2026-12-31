@@ -211,7 +211,7 @@ func noPostgres(err error) bool {
 	return errors.As(err, &off) || errors.As(err, &se) && se.Code == "MissingSubscriptionRegistration"
 }
 
-func (s *Server) matchScheduleRoles(ctx context.Context, app string, tags map[string]string, jobs []scheduledJob) error {
+func (s *Server) matchScheduleRoles(ctx context.Context, app, principal string, tags map[string]string, jobs []scheduledJob) error {
 	srv, admin, err := s.postgres(ctx)
 	if noPostgres(err) && tags[databaseTag] == "" {
 		return nil
@@ -220,6 +220,10 @@ func (s *Server) matchScheduleRoles(ctx context.Context, app string, tags map[st
 		return err
 	}
 	_, all, err := databases.List(ctx, s.ARM)
+	if err != nil {
+		return err
+	}
+	own, err := ownsRole(ctx, admin, app, principal)
 	if err != nil {
 		return err
 	}
@@ -234,7 +238,10 @@ func (s *Server) matchScheduleRoles(ctx context.Context, app string, tags map[st
 		if err != nil {
 			return err
 		}
-		role := memberRole(members, app)
+		role := ""
+		if own {
+			role = memberRole(members, app)
+		}
 		if err := s.takeScheduleRoles(ctx, admin, members, app, d.Name, role, jobs); err != nil {
 			return err
 		}
@@ -247,6 +254,7 @@ func (s *Server) matchScheduleRoles(ctx context.Context, app string, tags map[st
 
 type scheduleSpec struct {
 	app       string
+	principal string
 	location  string
 	envID     string
 	profile   string
@@ -329,7 +337,9 @@ func (s *Server) applySchedules(ctx context.Context, spec scheduleSpec, want []a
 	gone := slices.DeleteFunc(slices.Clone(have), func(j scheduledJob) bool {
 		return slices.ContainsFunc(want, func(sc appconfig.Schedule) bool { return sc.Name == j.Tags[scheduleTag] })
 	})
-	if _, err := s.dropJobs(ctx, spec.app, spec.tags, current, gone); err != nil {
+	if err := s.matchScheduleRoles(ctx, spec.app, spec.principal, spec.tags, current); err != nil {
+		problems = append(problems, "the database roles of its schedules are not in line with the app's: "+err.Error())
+	} else if _, err := s.removeJobs(ctx, gone); err != nil {
 		problems = append(problems, err.Error())
 	}
 	if len(problems) > 0 {
@@ -338,11 +348,8 @@ func (s *Server) applySchedules(ctx context.Context, spec scheduleSpec, want []a
 	return nil
 }
 
-func (s *Server) dropJobs(ctx context.Context, app string, tags map[string]string, current, gone []scheduledJob) ([]string, error) {
+func (s *Server) removeJobs(ctx context.Context, gone []scheduledJob) ([]string, error) {
 	removed := []string{}
-	if err := s.matchScheduleRoles(ctx, app, tags, current); err != nil {
-		return removed, fmt.Errorf("the database roles of its schedules are not in line with the app's: %w", err)
-	}
 	var problems []string
 	for _, j := range gone {
 		if err := s.removeJob(ctx, j.Name); err != nil {
@@ -357,12 +364,23 @@ func (s *Server) dropJobs(ctx context.Context, app string, tags map[string]strin
 	return removed, nil
 }
 
-func (s *Server) dropSchedules(ctx context.Context, app string, tags map[string]string) ([]string, error) {
-	jobs, err := s.appJobs(ctx, app)
-	if err != nil || len(jobs) == 0 {
-		return []string{}, err
+func (s *Server) dropDatabaseRoles(ctx context.Context, app, principal string, tags map[string]string, scheduled bool) (bool, error) {
+	if scheduled {
+		if err := s.matchScheduleRoles(ctx, app, "", tags, nil); err != nil {
+			return false, err
+		}
 	}
-	return s.dropJobs(ctx, app, tags, nil, jobs)
+	if principal == "" {
+		return false, nil
+	}
+	_, admin, err := s.postgres(ctx)
+	if noPostgres(err) && tags[databaseTag] == "" {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return admin.Drop(ctx, app, principal)
 }
 
 func (s *Server) followApp(ctx context.Context, app string, tags map[string]string, containers, volumes []map[string]any, secrets []map[string]string) error {

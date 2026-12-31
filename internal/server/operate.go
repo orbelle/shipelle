@@ -280,6 +280,7 @@ type partialDestroyError struct {
 	app      string
 	problems []string
 	certs    []string
+	role     string
 	kept     string
 	keptWhy  string
 }
@@ -288,6 +289,9 @@ func (e *partialDestroyError) Error() string {
 	parts := slices.Clone(e.certs)
 	if len(e.problems) > 0 {
 		parts = append(parts, strings.Join(e.problems, "; and ")+": run shipelle destroy "+e.app+" --confirm "+e.app+" again")
+	}
+	if e.role != "" {
+		parts = append(parts, e.role)
 	}
 	if e.kept != "" {
 		parts = append(parts, "its registry repository "+e.kept+" is kept, because "+e.keptWhy)
@@ -352,7 +356,12 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 			s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "sign-in callback removal", "error", err.Error())
 		}
 	}
-	schedules, jerr := s.dropSchedules(ctx, app, existing.Tags)
+	schedules := []string{}
+	jobs, jerr := s.appJobs(ctx, app)
+	if jerr == nil {
+		schedules, jerr = s.removeJobs(ctx, jobs)
+	}
+	roleDropped, dberr := s.dropDatabaseRoles(ctx, app, existing.Identity.PrincipalID, existing.Tags, len(jobs) > 0)
 	certProblems := s.dropAppCerts(ctx, app, existing)
 	removed, left, serr := s.dropAppSecrets(ctx, app)
 	repo := ""
@@ -376,7 +385,7 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 	if absent && len(boxes) == 0 && len(removed) == 0 && len(left) == 0 && serr == nil && repo == "" && kept == "" && rerr == nil && len(revoked) == 0 && terr == nil && merr == nil && len(vols) == 0 && verr == nil && len(schedules) == 0 && jerr == nil && !redisRevoked && kerr == nil {
 		return destroyResult{}, arm.ErrNotFound
 	}
-	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "repositoryKept", kept, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes, "schedulesRemoved", schedules, "redisRevoked", redisRevoked)
+	s.audit("app.destroy", caller, app, "appWasGone", gone, "secretsRemoved", removed, "repository", repo, "repositoryKept", kept, "tokensRevoked", revoked, "volumesRemoved", vols, "sandboxRemoved", boxes, "schedulesRemoved", schedules, "databaseRoleRemoved", roleDropped, "redisRevoked", redisRevoked)
 	res := destroyResult{Sandbox: boxes, Status: status, Gone: gone, Secrets: removed, Repo: repo, RepoKept: kept, KeptWhy: keptWhy, Tokens: revoked, Volumes: vols, Schedules: schedules, Redis: redisRevoked}
 	var problems []string
 	for _, p := range certProblems {
@@ -414,8 +423,13 @@ func (s *Server) destroyApp(ctx context.Context, caller Caller, app, confirm str
 			problems = append(problems, "its volumes are not all removed ("+verr.Error()+")")
 		}
 	}
-	if len(problems)+len(certProblems) > 0 {
-		return res, &partialDestroyError{app: app, problems: problems, certs: certProblems, kept: kept, keptWhy: keptWhy}
+	roleLeft := ""
+	if dberr != nil {
+		s.Log.Error("app.destroy", "caller", caller.Name, "app", app, "step", "database role removal", "error", dberr.Error())
+		roleLeft = "its Postgres role " + app + " and those of its schedules may be left (" + dberr.Error() + "); no table is removed, a new app named " + app + " gets no right from them, and shipelle db attach replaces the role unless objects depend on it"
+	}
+	if len(problems)+len(certProblems) > 0 || roleLeft != "" {
+		return res, &partialDestroyError{app: app, problems: problems, certs: certProblems, role: roleLeft, kept: kept, keptWhy: keptWhy}
 	}
 	return res, nil
 }
