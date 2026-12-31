@@ -133,7 +133,7 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 	}
 	out.Serving = good.Name
 	if !good.Properties.Active {
-		if err := s.revisionWithinLimits(ctx, app, good.Name, live.pinned(), appSize.smallerThan); err != nil {
+		if err := s.revisionWithinLimits(ctx, app, good.Name, live.routedBeforeLatest(), appSize.smallerThan); err != nil {
 			return out, err
 		}
 		if _, err := s.ARM.Do(ctx, http.MethodPost, appPath(app)+"/revisions/"+good.Name+"/activate", appsAPI, nil, nil); err != nil {

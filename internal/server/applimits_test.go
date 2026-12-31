@@ -222,22 +222,34 @@ func TestAnAppAboveEveryLimitStopsStartsRestartsAndIsDestroyed(t *testing.T) {
 
 func TestARollbackAboveALimitIsRefused(t *testing.T) {
 	t.Parallel()
-	large, small := templateJSON(4, "8Gi", 1, 10), templateJSON(1, "2Gi", 1, 2)
+	larger, large, small := templateJSON(4, "8Gi", 1, 12), templateJSON(4, "8Gi", 1, 10), templateJSON(1, "2Gi", 1, 2)
 	for name, c := range map[string]struct {
-		live, good, active string
-		code               int
+		serving, failed, good, active string
+		code                          int
 	}{
-		"to a larger one":                  {small, large, "inactive", 409},
-		"to a larger one that still runs":  {small, large, "active", 200},
-		"to one within the limits":         {large, small, "inactive", 200},
-		"to a smaller one, still above it": {templateJSON(4, "8Gi", 1, 12), large, "inactive", 200},
+		"to a larger one": {small, small, large, "inactive", 409},
+		"to a larger one, smaller than the failed one":         {small, larger, large, "inactive", 409},
+		"to a larger one that still runs":                      {small, larger, large, "active", 200},
+		"to one within the limits":                             {large, large, small, "inactive", 200},
+		"to a smaller one, still above it":                     {larger, small, large, "inactive", 200},
+		"to a larger one, when the failed one has the traffic": {"", small, large, "inactive", 409},
+		"to a smaller one, when it has the traffic":            {"", larger, large, "inactive", 200},
 	} {
 		good := revR2
 		good[3] = c.active
-		app := strings.Replace(rollbackAppJSON, `"properties":{`, `"properties":{`+c.live+`,`, 1)
-		e, az := rollbackAPI(t, app, revisionsJSON(good, revR3))
+		app := strings.Replace(rollbackAppJSON, `"properties":{`, `"properties":{`+c.failed+`,`, 1)
+		serving := revR1
+		serving[3] = "active"
+		if c.serving == "" {
+			app = strings.Replace(app, `"latestReadyRevisionName":"hello--r1"`, `"latestReadyRevisionName":"hello--r3"`, 1)
+			serving = revR1
+		}
+		e, az := rollbackAPI(t, app, revisionsJSON(serving, good, revR3))
 		e.s.AppLimits = AppLimits{CPU: 2, Memory: 4, Replicas: 3}
 		az.ARM[appsPath+"hello/revisions/hello--r2"] = `{"name":"hello--r2","properties":{` + c.good + `}}`
+		if c.serving != "" {
+			az.ARM[appsPath+"hello/revisions/hello--r1"] = `{"name":"hello--r1","properties":{` + c.serving + `}}`
+		}
 		code, raw := e.call(t, "POST", "/v1/apps/hello/rollback", e.is.sign("k1", claims(nil)), `{"failed":"hello--r3"}`)
 		if code != c.code {
 			t.Errorf("%s: %d %s", name, code, raw)
