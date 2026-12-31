@@ -762,6 +762,132 @@ func TestV0110SaysWhatChangedSinceV0100(t *testing.T) {
 	}
 }
 
+func TestV0120SaysWhatChangedSinceV0110(t *testing.T) {
+	first, rest, ok := strings.Cut(versionSections(t)["v0.12.0"], "\n### Settings\n")
+	if !ok {
+		t.Fatal("v0.12.0 does not say which settings change")
+	}
+	settings, rest, ok := strings.Cut(rest, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatal("v0.12.0 does not say which rights and resources change")
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.11.0\n")
+	if !ok {
+		t.Fatal("v0.12.0 does not say what going back to v0.11.0 loses")
+	}
+	between := func(text, from, to string) string {
+		t.Helper()
+		_, part, ok := strings.Cut("\n"+text, "\n"+from)
+		if !ok {
+			t.Errorf("v0.12.0 has no part %q", from)
+		}
+		part, _, ok = strings.Cut(part, "\n"+to)
+		if !ok {
+			t.Errorf("v0.12.0 has no part %q after %q", to, from)
+		}
+		return part
+	}
+	const (
+		secret   = "A stored secret that is missing or cannot be read, in a deploy:"
+		remedy   = "When a deploy is refused for a secret:"
+		limit    = "An entry that names apps, in `SHIPELLE_SERVER_DEPLOYERS`:"
+		may      = "What such a person or agent can do now and could not in v0.11.0, only for the apps that the entry names:"
+		refused  = "What is still refused, also for the named apps:"
+		everyApp = "What changes for every container app while any entry names apps, whoever deploys it:"
+		beyond   = "What the limit does not reach:"
+		tags     = "The tags in the dashboard:"
+		update   = "What to update for each change:"
+		untried  = "What was not tried on a real Azure:"
+		backTo   = "An entry that names apps:"
+		before   = "Before you go back, while the server still runs v0.12.0, do this in order"
+		pull     = "The identity that Azure pulls images with, which can read every image in the registry:"
+		stored   = "A stored secret:"
+		others   = "The rest:"
+	)
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the start of v0.12.0", first, []string{
+			"A deploy no longer leaves out a stored secret without saying so",
+			"The limit of such an entry is still not finished. **Do not use it to separate teams.**",
+			"The entry gets its new rights as soon as the server runs v0.12.0", "change the level of the entry to `reader` first",
+		}},
+		{"the settings of v0.12.0", settings, []string{
+			"- New: `SHIPELLE_SERVER_SHARED_IMAGES`, optional.", "- Changed: `SHIPELLE_SERVER_DEPLOYERS`.", "- Removed: no setting.\n",
+		}},
+		{"a stored secret", between(settings, secret, remedy), []string{
+			"- v0.11.0 and earlier asked the Key Vault for the list of secrets", "The deploy succeeded and nothing said so.",
+			"is read by its name, also when the Key Vault does not list it yet", "up to 20 seconds. After that the deploy is refused with its name",
+			"A secret that was removed is left out", "- For a container app, ", "- For a sandbox, ",
+			"`shipelle deploy` now names the secrets that the app was given", "- One case is left:",
+			"now wait up to 60 seconds", "exits with code 1",
+		}},
+		{"a deploy that is refused for a secret", between(settings, remedy, limit), []string{
+			"`declares secrets not set in env <env>`: run `shipelle secrets set <app> <name>`",
+			"`secret <name> of <app> is stored in env <env>, but the Key Vault does not give it`: deploy again.", "remove it with `shipelle secrets unset`",
+			"run the same command again before you deploy",
+		}},
+		{"an entry that names apps", between(settings, limit, may), []string{
+			"**The limit is not finished. Do not use it to separate teams, and count on nothing beyond what is written here.**",
+			"An install without such an entry deploys container apps as before",
+		}},
+		{"what a limited entry can do", between(settings, may, refused), []string{
+			"With the level `reader` or `deployer`: read the runs of schedules, the releases", "A `reader` changes nothing and reads no secret value.",
+			"Create, scale, restart, stop, start and destroy the app", "Read, set and remove its secrets", "domains, volumes, buckets and Redis",
+			"Deploy it as a container app or a sandbox, also with `--canary`", "`shipelle releases rollback`", "`shipelle exec`", "`shipelle auth docker`",
+			"A token has the limit of the one who made it", "In the dashboard:",
+		}},
+		{"what a limited entry is refused", between(settings, refused, everyApp), []string{
+			"databases, services, data sets and `shipelle proxy`, also only to read it", "The values of the global secrets", "Every app that the entry does not name",
+			"an image that is neither of `apps/<app>` of that app nor a shared one", "an identity in `identities` that the app does not have yet",
+			"can still use the identity that Azure pulls images with", "The refusal is a 403 that names the limit",
+		}},
+		{"what changes for every container app", between(settings, everyApp, beyond), []string{
+			"The app runs its image by digest.", "can no longer use the identity that Azure pulls images with", "`pull identity kept from the code`",
+		}},
+		{"what the limit does not reach", between(settings, beyond, tags), []string{
+			"The dashboard's agent key", "Each app gets every global secret.", "has no limit, whoever holds it", "for up to an hour",
+		}},
+		{"the tags in the dashboard", between(settings, tags, update), []string{"Only the look is new."}},
+		{"what to update for v0.12.0", between(settings, update, untried), []string{
+			"- A stored secret that is missing or cannot be read: the server alone.", "- An entry that names apps: the server alone.", "- The tags in the dashboard: the server alone.",
+		}},
+		{"what was not tried", between(settings, untried, "Try a deploy first"), []string{
+			"- A stored secret that is missing or cannot be read: tested only against", "- An entry that names apps, with its deploys, `shipelle exec` and app tokens: tested only against",
+			"- The registry sign-in of such an entry, and `SHIPELLE_SERVER_SHARED_IMAGES`: tested only against", "- The identity that is kept from the code: tested only against",
+			"- The newer version of Azure's interface for Container Apps, which every install now uses: tested only against", "- The tags in the dashboard need nothing of Azure.",
+		}},
+		{"the rights and resources of v0.12.0", rights, []string{
+			"No role or resource to add or change.", "`2025-01-01`", "`2024-03-01`", "100 scope maps and 100 tokens",
+		}},
+		{"going back with an entry that names apps", between(back, backTo, before), []string{
+			"v0.11.0 starts with it and keeps the limit.", "the app tokens that they made are refused",
+			"Do not take off only the app names: `bob@example.com=deployer` reaches every app", "Do not unset `SHIPELLE_SERVER_DEPLOYERS`",
+		}},
+		{"what to do before going back to v0.11.0", between(back, before, pull), []string{
+			"1. Change each `deployer` that names apps to `reader`, with the same app names, and unset `SHIPELLE_SERVER_SHARED_IMAGES`.",
+			"2. Delete the registry's tokens whose names begin with `shipellepush-`", "delete the registry's scope maps with names `shipelle-app-<app>-push`",
+			"4. Have someone whose entry names no apps deploy an image that they trust",
+		}},
+		{"the pull identity after going back", between(back, pull, stored), []string{
+			"v0.11.0 does not know that it is kept from the code.", "it is not known whether it stays", "take the code of every app as able to read every image again",
+		}},
+		{"a stored secret after going back", between(back, stored, others), []string{
+			"v0.11.0 leaves out a secret again without saying so", "They do not prove that the app got them.",
+		}},
+		{"the rest of going back to v0.11.0", back, []string{
+			"v0.11.0 ignores `SHIPELLE_SERVER_SHARED_IMAGES`", "`shipelle-limit-`", "no app, sandbox, secret or other data is lost by going back",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+}
+
 func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	for _, path := range []string{"docs/install.md", "docs/SPEC.md"} {
 		doc := readDoc(t, path)
