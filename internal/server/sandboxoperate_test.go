@@ -255,7 +255,7 @@ func TestADeployerStopsAndStartsASandboxInTheDashboard(t *testing.T) {
 		}
 	}
 	has("/", []string{`href="/apps/hello"`}, []string{"/apps/foreign", "/apps/theirs"})
-	has("/apps/hello", []string{"Running", "workers", "cpu 4000m", `action="/apps/hello/stop"`, "cannot show what the program in a sandbox printed"}, []string{`action="/apps/hello/start"`})
+	has("/apps/hello", []string{"Running", `<h1>hello <span class="tag tag-type-sandbox">sandbox</span></h1>`, "workers", "cpu 4000m", `action="/apps/hello/stop"`, "cannot show what the program in a sandbox printed"}, []string{`action="/apps/hello/start"`})
 
 	f.power = []string{"Stopped"}
 	if r := e.do(t, "POST", "/apps/hello/stop", jar, url.Values{"csrf": {csrf}, "confirm": {"hello"}}, publicURL); r.code != http.StatusSeeOther {

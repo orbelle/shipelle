@@ -78,7 +78,7 @@ func accessOf(a App) string {
 
 func tagClass(tag string) string {
 	switch tag {
-	case "access:public", "access:private", "access:internal", "health:healthy", "health:unhealthy", "health:failed":
+	case "type:" + appconfig.TypeContainer, "type:" + appconfig.TypeSandbox, "access:public", "access:private", "access:internal", "health:healthy", "health:unhealthy", "health:failed":
 		return "tag-" + strings.Replace(tag, ":", "-", 1)
 	case "protected:yes":
 		return "tag-protected"

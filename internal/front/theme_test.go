@@ -12,7 +12,7 @@ import (
 
 const darkRoot = `:root[data-theme="dark"]`
 
-var palette = []string{"--bg", "--subtle", "--fg", "--muted", "--rule", "--ok", "--warn", "--bad", "--public", "--private", "--internal", "--protected"}
+var palette = []string{"--bg", "--subtle", "--fg", "--muted", "--rule", "--ok", "--warn", "--bad", "--public", "--private", "--internal", "--protected", "--container", "--sandbox"}
 
 func themeRules(t *testing.T) (light, dark cssRule) {
 	t.Helper()
@@ -81,13 +81,44 @@ func contrast(t *testing.T, a, b string) float64 {
 func TestStylesheetContrast(t *testing.T) {
 	light, dark := themeRules(t)
 	pairs := [][2]string{{"--fg", "--bg"}, {"--fg", "--subtle"}, {"--muted", "--bg"}, {"--muted", "--subtle"}, {"--bad", "--subtle"}}
-	for _, k := range []string{"--ok", "--warn", "--bad", "--public", "--private", "--internal", "--protected"} {
+	for _, k := range []string{"--ok", "--warn", "--bad", "--public", "--private", "--internal", "--protected", "--container", "--sandbox"} {
 		pairs = append(pairs, [2]string{k, "--bg"})
 	}
 	for name, r := range map[string]cssRule{"light": light, "dark": dark} {
 		for _, p := range pairs {
 			if c := contrast(t, r.decls[p[0]], r.decls[p[1]]); c < 4.5 {
 				t.Errorf("%s: %s on %s is %.2f:1, under WCAG AA 4.5:1", name, p[0], p[1], c)
+			}
+		}
+	}
+}
+
+func colourDistance(t *testing.T, a, b string) float64 {
+	t.Helper()
+	x, y := hexColour.FindStringSubmatch(a), hexColour.FindStringSubmatch(b)
+	if x == nil || y == nil {
+		t.Fatalf("colours %q and %q are not both #rrggbb", a, b)
+	}
+	sum := 0.0
+	for i := 0; i < 6; i += 2 {
+		m, _ := strconv.ParseInt(x[1][i:i+2], 16, 32)
+		n, _ := strconv.ParseInt(y[1][i:i+2], 16, 32)
+		sum += float64((m - n) * (m - n))
+	}
+	return math.Sqrt(sum)
+}
+
+func TestTypeColoursDiffer(t *testing.T) {
+	light, dark := themeRules(t)
+	for name, r := range map[string]cssRule{"light": light, "dark": dark} {
+		if d := colourDistance(t, r.decls["--container"], r.decls["--sandbox"]); d < 140 {
+			t.Errorf("%s: --container and --sandbox are only %.0f apart", name, d)
+		}
+		for _, own := range []string{"--container", "--sandbox"} {
+			for _, k := range []string{"--fg", "--muted", "--ok", "--warn", "--bad", "--public", "--private", "--internal", "--protected"} {
+				if d := colourDistance(t, r.decls[own], r.decls[k]); d < 70 {
+					t.Errorf("%s: %s and %s are only %.0f apart", name, own, k, d)
+				}
 			}
 		}
 	}

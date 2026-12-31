@@ -4,7 +4,7 @@
 {{end}}{{end}}
 
 {{define "state"}}<section class="panel">
-  <h1>{{.App}} <span class="tag">sandbox</span></h1>
+  <h1>{{.App}} <span class="tag tag-type-sandbox">sandbox</span></h1>
   {{range .Rows}}<dl class="facts" data-testid="sandbox">
     <dt>State</dt><dd data-testid="running">{{or .State "unknown"}}</dd>
     <dt>Sandbox</dt><dd class="mono">{{.ID}}</dd>

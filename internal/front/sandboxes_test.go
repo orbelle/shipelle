@@ -51,7 +51,7 @@ func TestTheFilterHoldsForBothTypes(t *testing.T) {
 	l := buildAppList(bothTypes(), url.Values{"f": {"mail"}})
 	want := []tagChip{
 		{Text: "active:yes", Href: "/?f=mail+active%3Ayes"},
-		{Text: "type:sandbox", Href: "/?f=mail+type%3Asandbox"},
+		{Text: "type:sandbox", Class: "tag-type-sandbox", Href: "/?f=mail+type%3Asandbox"},
 		{Text: "group:acme", Href: "/?f=mail+group%3Aacme"},
 	}
 	if !reflect.DeepEqual(l.Rows[0].Tags, want) {
