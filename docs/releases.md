@@ -4,6 +4,165 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+## v0.12.0
+
+A deploy no longer leaves out a stored secret without saying so, and an entry of `SHIPELLE_SERVER_DEPLOYERS` that names apps can do much more. The limit of such an entry is still not finished. **Do not use it to separate teams.** The tags in the dashboard also look different.
+
+**Read this before you update if an entry names apps.** The entry gets its new rights as soon as the server runs v0.12.0, without a change of the list. A `deployer:web` that could only read in v0.11.0 can then deploy and destroy `web`, read its secrets and use the databases and services that it is attached to, and the app tokens that this person or agent made for `web` work again. When you do not want that, change the level of the entry to `reader` first, such as `bob@example.com=reader:web`.
+
+Before you go back to v0.11.0, see Going back to v0.11.0 below, when an entry names apps or `SHIPELLE_SERVER_SHARED_IMAGES` is set.
+
+### Settings
+
+- New: `SHIPELLE_SERVER_SHARED_IMAGES`, optional. Comma-separated repositories of the registry that an entry that names apps, and every app token, may read besides their own, such as `apps/base,tools/build`. It takes at most 100 whole names, without the registry, a tag or a pattern. The server does not start, and ends with code 2, with a name that it cannot read. When it is unset, they read only the images of their own apps.
+- Changed: `SHIPELLE_SERVER_DEPLOYERS`. It is written as before, but an entry that names apps can do more: see below.
+- Removed: no setting.
+
+A stored secret that is missing or cannot be read, in a deploy:
+
+- v0.11.0 and earlier asked the Key Vault for the list of secrets and gave the app what was in it. A secret that the list did not have yet, such as one that was set a moment ago, was left out, also when `deploy/app.toml` declares it. So was one that it does not declare, that was in the list and that the Key Vault then said was not there. The deploy succeeded and nothing said so. A deploy that failed because the Key Vault refused to give a secret, such as a disabled one, did not name it.
+- Now a secret that `deploy/app.toml` declares is read by its name, also when the Key Vault does not list it yet. When it is not set, the deploy is refused with its name, as before.
+- A secret that the Key Vault lists but does not give is read again for up to 20 seconds. After that the deploy is refused with its name, and `shipelle deploy` ends with exit code 1.
+- A secret that was removed is left out, also while the Key Vault still lists it. That does not stop the deploy. The server logs it as `secrets.removed`.
+- For a container app, the server also reads by name each secret that the app has now. The release that serves goes on when the deploy is refused. The same holds for `shipelle deploy --canary`, `shipelle releases rollback`, `shipelle secrets deploy`, `shipelle secrets sync`, and the commands for buckets and Redis that give an app its secrets.
+- For a sandbox, the server reads by name only what `deploy/app.toml` declares. The secrets are read again while the disk image is built, so a deploy can also be refused later. What it began is then removed, and the sandbox that ran before stays.
+- `shipelle deploy` now names the secrets that the app was given, its own and the global ones, and never a value: `<app> has the secrets: ...`, or `secrets` with `--json`. Before, the server answered with the declared ones only, whether the app got them or not. When the server was restarted during the deploy of a sandbox, no names are shown.
+- One case is left: a secret that `deploy/app.toml` does not declare, that the Key Vault does not list yet and that a container app does not have now is still left out without an error. Declare each secret that an app cannot do without, and look at the names that the deploy shows.
+- `shipelle secrets set` and `shipelle secrets import`, also with `--stage` or `--global`, now wait up to 60 seconds for each secret until the Key Vault lists it. When it does not, the command says that the secret is stored but that a deploy could still leave it out, makes no new revision and exits with code 1. An import stops at that secret, and the ones after it are not stored. The server's own secrets are not waited for.
+
+When a deploy is refused for a secret:
+
+- `declares secrets not set in env <env>`: run `shipelle secrets set <app> <name>`, or take the name out of `deploy/app.toml`. Then deploy again.
+- `secret <name> of <app> is stored in env <env>, but the Key Vault does not give it`: deploy again. When it stays so, the secret is probably disabled in the Key Vault, or was purged a moment ago. Set it again with `shipelle secrets set`, or remove it with `shipelle secrets unset`, and deploy again. When the message names `global` in place of the app, do it with `--global`: such a secret stops the deploys of all apps.
+- `is stored, but the Key Vault did not list it`, from `shipelle secrets set`: run the same command again before you deploy.
+
+An entry that names apps, in `SHIPELLE_SERVER_DEPLOYERS`:
+
+- **The limit is not finished. Do not use it to separate teams, and count on nothing beyond what is written here.** Some ways past it stay open: see What the limit does not reach below. None of it has been tried on a real Azure.
+- Default: no entry names apps. An install without such an entry deploys container apps as before, by tag.
+
+What such a person or agent can do now and could not in v0.11.0, only for the apps that the entry names:
+
+- With the level `reader` or `deployer`: read the runs of schedules, the releases, the names of the secrets and which are operator only, the volumes, the buckets and the list of app tokens. They also see the names of the global secrets, with a short digest of each value.
+- Also with both levels: see the databases that a named app is attached to with `shipelle db attach`, with their backups and users (`shipelle db list`, `shipelle db backup list`, `shipelle db users list`), and the whole register of services and data sets (`shipelle services`, `shipelle data`), also those of other teams. The users of such a database can be apps that the entry does not name.
+- All that follows needs the level `deployer`. A `reader` changes nothing and reads no secret value.
+- Create, scale, restart, stop, start and destroy the app, and remove its old images with `shipelle images prune`.
+- Read, set and remove its secrets, mark them operator only, and change its domains, volumes, buckets and Redis.
+- Deploy it as a container app or a sandbox, also with `--canary` and also one that does not exist yet, and put an earlier release back with `shipelle releases rollback`.
+- Run commands in it with `shipelle exec`.
+- Open `shipelle db connect` to a database that it is attached to. This is for a person, not an agent, and only for one who has a role of their own there. Someone whose entry names no apps gives that role with `shipelle db users add`.
+- Attach it to a service or a data set, when the entry names both the app and the service. For a data set, the service is the data service.
+- Detach it from a database, a service or a data set that it is attached to, also when the entry does not name the service.
+- Run `shipelle proxy` as the app, to a service that the entry names too or that the app is attached to.
+- Sign Docker in with `shipelle auth docker`. The sign-in pushes and pulls the images of the named apps, or of one with `--app`, pulls the shared images, and reaches nothing else.
+- Make, list and revoke its app tokens, also those that someone else made. A token has the limit of the one who made it, also a limit that you add or narrow later. In v0.11.0 every token of such a person was refused.
+- In the dashboard: scale, restart, stop, start and delete the named apps, and mark their secrets operator only.
+
+What is still refused, also for the named apps:
+
+- `shipelle db create` and `shipelle db attach`, and to add, change or remove a user of a database.
+- Every database that no named app is attached to with `shipelle db attach`. A role that `shipelle db users add` gave to a named app does not count as attached.
+- To attach a named app to a service or a data set of a service that the entry does not name. Someone whose entry names no apps does that once, and the app keeps it.
+- `shipelle proxy` as an app that the entry does not name, or to a service that is neither named nor attached to the app.
+- A redirect of a service. The server does not follow it for such a person or agent, so a service that answers with one cannot be described or attached by them, and `shipelle proxy` passes on the status without the address.
+- The values of the global secrets and every change of them, `shipelle test`, `shipelle domains sync` and `shipelle release`.
+- Every app that the entry does not name, with its buckets, domains and databases. Of such an app they see only its row in the list, as in v0.11.0.
+- A deploy, or a release that is put back, with an image that is neither of `apps/<app>` of that app nor a shared one, or with an identity in `identities` that the app does not have yet. Someone whose entry names no apps deploys it with that identity once, and the app keeps it. The same holds for an app token that a limited person made.
+- `shipelle exec` in a container app, and its part of `shipelle auth docker`, while the code of the app or of one of its schedules can still use the identity that Azure pulls images with. The answer says what to do: someone whose entry names no apps deploys the app, or you restart the server. An app that shipelle did not make stays refused.
+- `shipelle images prune` in a shared repository.
+- The refusal is a 403 that names the limit, and the log has a line `denied`. For a database or a service it is the same when there is none of that name.
+
+When such a person destroys an app and something else runs an image of its repository, or the repository is shared, the repository stays and the answer says so. Someone whose entry names no apps removes it with `shipelle destroy` for the same name. When the server cannot read which images are in use, the destroy is refused and nothing is removed.
+
+What changes for every container app while any entry names apps, whoever deploys it:
+
+- The app runs its image by digest. An image that is pushed again under the same tag does not reach it before the next deploy. A deploy is refused when the registry does not give the digest.
+- The code of the app and of its schedules can no longer use the identity that Azure pulls images with. An app whose code uses it on purpose stops working: give it an identity of its own with `identities`. The other identities of the app stay as they are.
+- At its start the server also sets this for the named apps that already run and that shipelle made, and for their schedules. Look in its log for `pull identity kept from the code`, and for errors `pull identity`. An app keeps this after the last such entry is gone.
+
+What the limit does not reach:
+
+- The dashboard's agent key is on no list. Whoever holds it reads the page, the load and the logs of every app.
+- Each app gets every global secret. Whoever may deploy an app or run commands in it can read their values there.
+- The apps reach each other over the network of the environment, and an app keeps the databases, services and identities that it was given.
+- A database is shared by all its users. Whoever deploys an app that is attached to one, or runs commands in it, reaches the data there with the role of the app, also what other apps wrote.
+- An app that is destroyed leaves its Postgres role and the rights of it. When an app is made again under the same name, it cannot sign in with the old role, but its schedules get the old rights. Someone who is limited to that name can so reach the old data. Before you give the name of an app that had a database to someone else, take these rights away with `shipelle db users remove <database> <app>`. [A database and an app that is made again](install.md#a-database-and-an-app-that-is-made-again) in install.md tells all steps, also for when the new app is to have a database.
+- An app token that someone whose entry names no apps made has no limit, whoever holds it. Do not give one to a person or agent whose entry names apps.
+- A Docker sign-in from before the limit, or from before it was narrowed, works with its old rights for up to an hour. [install.md](install.md#the-registry-sign-in-and-a-limit) says how to end it at once.
+
+The tags in the dashboard:
+
+- The type of an app, container or sandbox, has a colour of its own, and tags have no border any more, except the ones that you filter by. Only the look is new.
+
+What to update for each change:
+
+- A stored secret that is missing or cannot be read: the server alone. Only the names that a deploy shows need the CLI. The CLI also gives a long `shipelle secrets import` more time; an older one stops after 5 minutes in all.
+- An entry that names apps: the server alone. Only the CLI of v0.12.0 shows the shared images and the apps that `shipelle auth docker` left out, and that a destroy kept the repository.
+- The tags in the dashboard: the server alone.
+
+A CLI of v0.7.0 or later works with the server of v0.12.0 for everything else. Update the server first.
+
+What was not tried on a real Azure:
+
+- A stored secret that is missing or cannot be read: tested only against a stand-in for the Key Vault, for a container app and for a sandbox. How long a real Key Vault takes to list a secret was not measured.
+- An entry that names apps, with its deploys, `shipelle exec` and app tokens: tested only against a stand-in for Azure, by command and in the dashboard.
+- The databases, services, data sets and `shipelle proxy` of such an entry: tested only against stand-ins for Azure, for Postgres and its Entra sign-in, and for the services.
+- An app that is made again under its name: that it cannot sign in with the old Postgres role was tested against a Postgres with a stand-in for the Entra sign-in. That Azure compares the id of the identity comes from Azure's documents.
+- The registry sign-in of such an entry, and `SHIPELLE_SERVER_SHARED_IMAGES`: tested only against a stand-in for the registry, and not with a real `docker push`.
+- The identity that is kept from the code: tested only against a stand-in for Azure. That Azure then really refuses it to the code comes from Azure's documents, and so does that the change restarts no app. Whether a replica that already runs loses it at once is not known.
+- The newer version of Azure's interface for Container Apps, which every install now uses: tested only against a stand-in for Azure.
+- The tags in the dashboard need nothing of Azure.
+
+Try a deploy first with an app that nobody depends on.
+
+### Rights and resources
+
+No role or resource to add or change. The roles that the server needs for v0.11.0 cover all of it. Two things to look at:
+
+- The server now changes Container Apps and their jobs with the version `2025-01-01` of Azure's interface `Microsoft.App`. It still reads the list and the status of apps with `2024-03-01`. When a policy or a proxy of yours allows only some versions, allow both before you update.
+- While an entry names apps, `shipelle auth docker` makes more scope maps in the registry, one for each different set of apps. A registry of the tier Basic holds 100 scope maps and 100 tokens. [install.md](install.md#the-registry-sign-in-and-a-limit) says how many the server uses.
+
+### Going back to v0.11.0
+
+An entry that names apps:
+
+- v0.11.0 starts with it and keeps the limit. The person or agent can then only read the list and the status and logs of the named apps, and the app tokens that they made are refused. Everything about databases, services, data sets and `shipelle proxy` is refused to them again, also only to read it. So keep the entry on the list, with its app names.
+- Do not take off only the app names: `bob@example.com=deployer` reaches every app, and the app tokens that this person made work for their apps without a limit.
+- Do not unset `SHIPELLE_SERVER_DEPLOYERS`: everyone who signs in may then do nearly everything.
+- What they made stays: apps, secrets, domains, buckets and volumes. An app that they attached to a service or a data set stays attached and goes on reading it, and one that they detached stays detached. To take an attachment away, someone whose entry names no apps runs `shipelle detach` or `shipelle data detach`, on either version.
+- The code that they deployed stays too, and goes on running.
+
+Before you go back, while the server still runs v0.12.0, do this in order when an entry names apps or `SHIPELLE_SERVER_SHARED_IMAGES` is set:
+
+1. Change each `deployer` that names apps to `reader`, with the same app names, and unset `SHIPELLE_SERVER_SHARED_IMAGES`. Wait until the server runs with both. Nobody with such an entry can then deploy or sign Docker in.
+2. Delete the registry's tokens whose names begin with `shipellepush-`, as [install.md](install.md#the-registry-sign-in-and-a-limit) says. A Docker sign-in otherwise works for up to an hour more, and v0.11.0 runs images by tag again, so a push could reach an app. Everyone then runs `shipelle auth docker` again.
+3. If `SHIPELLE_SERVER_SHARED_IMAGES` was set, delete the registry's scope maps with names `shipelle-app-<app>-push`. v0.11.0 uses one that is there without looking at its rights, so app tokens would go on reading the shared images. The server makes a missing one again, for the app's own images only.
+4. Have someone whose entry names no apps deploy an image that they trust to each app that a limited person deployed. The next point says why.
+
+The identity that Azure pulls images with, which can read every image in the registry:
+
+- v0.11.0 does not know that it is kept from the code. An app that v0.11.0 creates, and a schedule that it sets up, get no such protection.
+- For an app that has the protection, it is not known whether it stays when v0.11.0 changes the app, such as with a deploy, a scale or a changed secret. By Azure's documents a change leaves what it does not name, but v0.11.0 makes it with the older version of Azure's interface.
+- So take the code of every app as able to read every image again. That is why no code that you do not trust should be left in an app.
+
+A stored secret:
+
+- v0.11.0 leaves out a secret again without saying so, when the Key Vault does not list it yet or does not find it. `shipelle secrets set` there does not wait for the list.
+- Wait a few minutes between setting a secret and a deploy there, and then look at the app, such as with `shipelle status <app>` and `shipelle logs <app>`.
+- A CLI of v0.12.0 still prints `<app> has the secrets: ...` with a server of v0.11.0, but the names are then only the ones that `deploy/app.toml` declares. They do not prove that the app got them.
+
+The rest:
+
+- v0.11.0 ignores `SHIPELLE_SERVER_SHARED_IMAGES`, and starts with it set.
+- The schedules of an app that is made again under its name get the old rights on databases there too. The steps in install.md, under A database and an app that is made again, work the same with v0.11.0, whose own install.md does not have them.
+- An app that runs by digest keeps running. The next deploy there runs its image by tag.
+- Scope maps with names that begin with `shipelle-limit-` stay in the registry. v0.11.0 neither uses nor removes them, and they count towards what the tier holds. The server of v0.12.0 removes the ones it does not need after an update again.
+- A repository that a destroy kept stays. `shipelle destroy` for the same name removes it there too, also while something else runs an image of it.
+- The tags in the dashboard look as before.
+- After an update to v0.12.0 again, change the entries back to `deployer`, set `SHIPELLE_SERVER_SHARED_IMAGES` again, and look in the server's log for `pull identity`.
+
+Nothing else changes, and no app, sandbox, secret or other data is lost by going back.
+
 ## v0.11.0
 
 There are three new features: an earlier release of an app is put back, a deploy gives a new release part of the traffic first, and an entry of `SHIPELLE_SERVER_DEPLOYERS` can name apps. The last one is not finished. **Do not use it to separate teams.** An install that uses none of them has nothing to set, assign or change.
