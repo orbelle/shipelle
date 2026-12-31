@@ -490,6 +490,14 @@ func (c Client) Rollback(ctx context.Context, app, failed string) (RollbackResul
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusConflict {
+		var refused struct {
+			Error string `json:"error"`
+			Code  string `json:"code"`
+		}
+		_ = json.NewDecoder(io.LimitReader(resp.Body, 4096)).Decode(&refused)
+		if refused.Code == "over_limit" {
+			return out, fmt.Errorf("shipelle server: %s", refused.Error)
+		}
 		return out, ErrNothingHealthy
 	}
 	if resp.StatusCode != http.StatusOK {
@@ -845,6 +853,15 @@ type Env struct {
 	Registry      string `json:"registry,omitempty"`
 
 	Apps []string `json:"apps,omitempty"`
+
+	AppLimits *AppLimits `json:"appLimits,omitempty"`
+}
+
+type AppLimits struct {
+	Count    int     `json:"count,omitempty"`
+	CPU      float64 `json:"cpu,omitempty"`
+	Memory   string  `json:"memory,omitempty"`
+	Replicas int     `json:"replicas,omitempty"`
 }
 
 func (c Client) read(ctx context.Context, p string, out any) error {

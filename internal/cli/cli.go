@@ -7,10 +7,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/orbelle/shipelle/internal/auth"
+	"github.com/orbelle/shipelle/internal/client"
 )
 
 var Version = "dev"
@@ -52,7 +54,7 @@ func commands() []command {
 	return []command{
 		{name: "login", topic: "auth", summary: "Sign in through Clerk (device sign-in; --json for agents)", run: login},
 		{name: "logout", topic: "auth", summary: "Forget the stored sign-in", run: logout},
-		{name: "env", topic: "auth", subs: envSubs, summary: "Show the environment's scope and who is signed in; env add, list, use and remove keep the environments this machine knows", run: envCmd},
+		{name: "env", topic: "auth", subs: envSubs, summary: "Show the environment's scope, who is signed in and the limits on container apps; env add, list, use and remove keep the environments this machine knows", run: envCmd},
 		{name: "apps", topic: "apps", subs: []string{"create"}, summary: "List the apps in an environment; apps create <app> sets one up for its first push", run: listApps},
 		{name: "images", topic: "apps", subs: []string{"prune"}, summary: "Remove old images of an app from the registry, except the newest, those in use and those you name (images prune)", run: imagesCmd},
 		{name: "auth", topic: "auth", subs: []string{"docker"}, summary: "Log Docker in to the registry with a short-lived push token (auth docker)", run: authCmd},
@@ -162,10 +164,30 @@ func showEnv(d deps, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	fmt.Fprintf(stdout, "account         %s\nenv             %s\nsubscription    %s\nresource group  %s\nlocation        %s\n", v.Account, v.Env, v.Subscription, v.ResourceGroup, v.Location)
+	if l := v.AppLimits; l != nil {
+		fmt.Fprintf(stdout, "app limits      %s\n", appLimits(*l))
+	}
 	if len(v.Apps) > 0 {
 		fmt.Fprintf(stdout, "limited to      %s\n", strings.Join(v.Apps, ", "))
 	}
 	return 0
+}
+
+func appLimits(l client.AppLimits) string {
+	var out []string
+	if l.Count > 0 {
+		out = append(out, fmt.Sprintf("container apps %d", l.Count))
+	}
+	if l.CPU > 0 {
+		out = append(out, "cpu "+strconv.FormatFloat(l.CPU, 'f', -1, 64))
+	}
+	if l.Memory != "" {
+		out = append(out, "memory "+l.Memory)
+	}
+	if l.Replicas > 0 {
+		out = append(out, fmt.Sprintf("replicas of one app %d", l.Replicas))
+	}
+	return "at most " + strings.Join(out, ", ")
 }
 
 func printVersion(w io.Writer) {

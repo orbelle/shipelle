@@ -68,7 +68,7 @@ func appPath(app string) string {
 }
 
 func (s *Server) armFail(w http.ResponseWriter, action, app string, caller Caller, err error) {
-	if s.failProtected(w, action, app, caller, err) {
+	if s.failProtected(w, action, app, caller, err) || s.failOverLimit(w, action, app, caller, err) {
 		return
 	}
 	if errors.Is(err, arm.ErrNotFound) {
@@ -127,6 +127,9 @@ func (s *Server) scaleApp(ctx context.Context, caller Caller, app string, min, m
 		verb, refuse = "scale to zero", s.refuseIfProtected
 	}
 	if err := refuse(ctx, verb, app); err != nil {
+		return arm.Outcome{}, err
+	}
+	if err := s.scaleWithinLimits(ctx, app, min, max); err != nil {
 		return arm.Outcome{}, err
 	}
 	o, err := s.applyScale(ctx, "scale", app, min, max)

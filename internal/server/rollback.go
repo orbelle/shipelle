@@ -133,6 +133,9 @@ func (s *Server) rollbackApp(ctx context.Context, app, failed string) (rollbackR
 	}
 	out.Serving = good.Name
 	if !good.Properties.Active {
+		if err := s.revisionWithinLimits(ctx, app, good.Name); err != nil {
+			return out, err
+		}
 		if _, err := s.ARM.Do(ctx, http.MethodPost, appPath(app)+"/revisions/"+good.Name+"/activate", appsAPI, nil, nil); err != nil {
 			return out, err
 		}

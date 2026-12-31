@@ -275,6 +275,8 @@ Environment variables. [settings.md](settings.md) has every one, with defaults.
 | `SHIPELLE_SERVER_SHARED_IMAGES` | Comma-separated repositories, such as `apps/base,tools/build` | Images that limited entries and app tokens may read besides their own. See [The registry sign-in and a limit](#the-registry-sign-in-and-a-limit) |
 | `SHIPELLE_SERVER_SANDBOX_GROUPS` | Comma-separated `<region>/<sandbox group>` | Sandboxes shown beside the apps. Apps with `type = "sandbox"` run in the first group |
 | `SHIPELLE_SERVER_SANDBOX_MAX_COUNT`, `SHIPELLE_SERVER_SANDBOX_MAX_CPU`, `SHIPELLE_SERVER_SANDBOX_MAX_MEMORY` | A number, cores such as `4`, and a size such as `8Gi` | Optional limits on the sandboxes that shipelle deploys. See [Limits](settings.md#limits-on-sandboxes) |
+| `SHIPELLE_SERVER_APP_MAX_COUNT`, `SHIPELLE_SERVER_APP_MAX_REPLICAS` | A number each | Optional limits on the number of container apps that shipelle makes, and on the replicas of one. See [Limits on container apps](settings.md#limits-on-container-apps) |
+| `SHIPELLE_SERVER_APP_MAX_CPU`, `SHIPELLE_SERVER_APP_MAX_MEMORY` | Cores such as `2`, and a size such as `4Gi` | Optional limits on the size of one replica of a container app. `shipelle env` shows all four |
 | `SHIPELLE_SERVER_SMOKE_JOB`, `SHIPELLE_SERVER_ISOLATION_JOB` | Job names | `shipelle test` |
 | `SHIPELLE_WILDCARD_CERTIFICATE_ID` | Resource id of the certificate on the environment | `<app>.<domain>` |
 | `SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX` | A short prefix of your choice | Apps published as services to other apps. Each also needs a single-tenant Entra application with the identifier `api://<tenant id>/<prefix><app>` |

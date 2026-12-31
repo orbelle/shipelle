@@ -60,6 +60,7 @@ type Config struct {
 	SandboxGroups          []sandboxes.Group
 	SandboxURL             string
 	SandboxLimits          SandboxLimits
+	AppLimits              AppLimits
 	RedisURL               string
 	RedisPasswordName      string
 	SharedImages           []string
@@ -167,6 +168,9 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		return Config{}, err
 	}
 	if c.SandboxLimits, err = parseSandboxLimits(getenv); err != nil {
+		return Config{}, err
+	}
+	if c.AppLimits, err = parseAppLimits(getenv); err != nil {
 		return Config{}, err
 	}
 	if c.SharedImages, err = parseSharedImages(getenv(SharedImagesSetting), c.Registry); err != nil {

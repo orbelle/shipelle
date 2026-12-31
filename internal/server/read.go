@@ -212,5 +212,9 @@ func (s *Server) envInfo(w http.ResponseWriter, r *http.Request, caller Caller) 
 		return
 	}
 	s.Log.Info("env.show", "caller", caller.Name, "oid", caller.OID, "env", s.Env)
-	writeJSON(w, http.StatusOK, withLimit(map[string]any{"env": s.Env, "account": caller.Name, "subscription": s.ARM.Scope.Subscription, "resourceGroup": s.ARM.Scope.ResourceGroup, "location": rg.Location, "registry": s.Registry.Server}, caller))
+	answer := withLimit(map[string]any{"env": s.Env, "account": caller.Name, "subscription": s.ARM.Scope.Subscription, "resourceGroup": s.ARM.Scope.ResourceGroup, "location": rg.Location, "registry": s.Registry.Server}, caller)
+	if limits := s.AppLimits.shown(); len(limits) > 0 {
+		answer["appLimits"] = limits
+	}
+	writeJSON(w, http.StatusOK, answer)
 }
