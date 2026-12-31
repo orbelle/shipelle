@@ -102,7 +102,11 @@ func configuredSize(cfg appconfig.Config) appSize {
 	return z
 }
 
-func (s *Server) sizeAt(ctx context.Context, path string) (appSize, error) {
+func (s *Server) sizeOf(ctx context.Context, app, revision string) (appSize, error) {
+	path := appPath(app)
+	if revision != "" {
+		path += "/revisions/" + revision
+	}
 	var a struct {
 		Properties struct {
 			Template struct {
@@ -135,6 +139,13 @@ func (s *Server) sizeAt(ctx context.Context, path string) (appSize, error) {
 	return z, nil
 }
 
+func (a deployedApp) routedBeforeLatest() string {
+	if name := a.routed(); name != a.Properties.LatestRevisionName {
+		return name
+	}
+	return ""
+}
+
 func (l AppLimits) above(z appSize) []string {
 	var over []string
 	if l.CPU > 0 && z.cpu > l.CPU {
@@ -155,7 +166,7 @@ func (s *Server) tooLarge(what string, over []string, uses string) error {
 
 func usesNow(now appSize) string { return "The app has " + now.String() + " now" }
 
-func (s *Server) deployWithinLimits(ctx context.Context, app string, cfg appconfig.Config, exists, promoted bool) error {
+func (s *Server) deployWithinLimits(ctx context.Context, app string, cfg appconfig.Config, exists bool, serving string) error {
 	next := configuredSize(cfg)
 	over := s.AppLimits.above(next)
 	if len(over) == 0 {
@@ -163,12 +174,9 @@ func (s *Server) deployWithinLimits(ctx context.Context, app string, cfg appconf
 	}
 	uses := "The app is new and uses nothing yet"
 	if exists {
-		now, err := s.sizeAt(ctx, appPath(app))
-		if err != nil {
+		now, err := s.sizeOf(ctx, app, serving)
+		if err != nil || next.smallerThan(now) {
 			return err
-		}
-		if next.smallerThan(now) || promoted && next.noLargerThan(now) {
-			return nil
 		}
 		uses = usesNow(now)
 	}
@@ -180,7 +188,11 @@ func (s *Server) scaleWithinLimits(ctx context.Context, app string, min, max int
 	if len(over) == 0 {
 		return nil
 	}
-	now, err := s.sizeAt(ctx, appPath(app))
+	var live deployedApp
+	if err := s.ARM.Get(ctx, appPath(app), appsAPI, &live); err != nil {
+		return err
+	}
+	now, err := s.sizeOf(ctx, app, live.routedBeforeLatest())
 	if err != nil {
 		return err
 	}
@@ -192,11 +204,11 @@ func (s *Server) scaleWithinLimits(ctx context.Context, app string, min, max int
 	return s.tooLarge("app "+app, over, usesNow(now))
 }
 
-func (s *Server) revisionWithinLimits(ctx context.Context, app, revision string) error {
-	if len(s.AppLimits.shown()) == 0 {
+func (s *Server) revisionWithinLimits(ctx context.Context, app, revision, serving string, allowed func(next, now appSize) bool) error {
+	if s.AppLimits == (AppLimits{Count: s.AppLimits.Count}) {
 		return nil
 	}
-	next, err := s.sizeAt(ctx, appPath(app)+"/revisions/"+revision)
+	next, err := s.sizeOf(ctx, app, revision)
 	if err != nil {
 		return err
 	}
@@ -204,11 +216,11 @@ func (s *Server) revisionWithinLimits(ctx context.Context, app, revision string)
 	if len(over) == 0 {
 		return nil
 	}
-	now, err := s.sizeAt(ctx, appPath(app))
-	if err != nil || next.smallerThan(now) {
+	now, err := s.sizeOf(ctx, app, serving)
+	if err != nil || allowed(next, now) {
 		return err
 	}
-	return s.tooLarge("app "+app+" with its last healthy revision "+revision, over, usesNow(now))
+	return s.tooLarge("app "+app+" with its revision "+revision, over, usesNow(now))
 }
 
 type appPlaces struct {

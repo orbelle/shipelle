@@ -366,8 +366,11 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 			s.armFail(w, "app.deploy", app, caller, err)
 			return
 		}
+		err = s.revisionWithinLimits(r.Context(), app, dr.revision, existing.routedBeforeLatest(), appSize.noLargerThan)
+	} else {
+		err = s.deployWithinLimits(r.Context(), app, cfg, exists, existing.routedBeforeLatest())
 	}
-	if err := s.deployWithinLimits(r.Context(), app, cfg, exists, promoted); err != nil {
+	if err != nil {
 		s.armFail(w, "app.deploy", app, caller, err)
 		return
 	}

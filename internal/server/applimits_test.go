@@ -266,21 +266,86 @@ func TestAReleaseAboveALimitIsNotPutBack(t *testing.T) {
 	}
 }
 
-func TestASmallerCanaryAboveTheLimitGetsAllTraffic(t *testing.T) {
+func stagedRevision(az *azfake.Server, earlier, made string, has, next int) {
+	template := func(max int) string { return `"properties":{` + templateJSON(0.25, "0.5Gi", 0, max) }
+	az.ARM[appsPath+"hello"] = strings.Replace(liveCanary(made, `{"revisionName":"`+earlier+`","weight":100}`), `"properties":{`, template(next)+`,`, 1)
+	az.ARM[appsPath+"hello/revisions/"+earlier] = `{"name":"` + earlier + `",` + template(has) + `}}`
+	az.ARM[appsPath+"hello/revisions/"+made] = `{"name":"` + made + `",` + template(next) + `}}`
+}
+
+func TestAStagedRevisionAboveALimitThatWasSetLaterGetsNoTraffic(t *testing.T) {
 	t.Parallel()
-	e, az, earlier, made := startCanary(t)
-	e.s.AppLimits = AppLimits{Replicas: 1}
-	live := func(max int) {
-		az.ARM[appsPath+"hello"] = strings.Replace(liveCanary(made, `{"revisionName":"`+earlier+`","weight":100}`), `"properties":{`, `"properties":{`+templateJSON(0.25, "0.5Gi", 0, max)+`,`, 1)
+	smaller := strings.Replace(helloTOML, "max = 2", "max = 1", 1)
+	if smaller == helloTOML {
+		t.Fatal("the smaller deploy/app.toml is the same")
 	}
-	live(1)
-	before := len(az.Writes())
-	if code, _, raw := callCanary(t, e, helloTOML, made, 0); code != 409 || !strings.Contains(raw, AppMaxReplicasSetting) || len(az.Writes()) != before {
-		t.Errorf("larger than the revision that was made: %d %s", code, raw)
+	for name, c := range map[string]struct {
+		config           string
+		share, has, next int
+		code             int
+	}{
+		"larger":                            {helloTOML, 0, 1, 2, 409},
+		"larger, with a smaller app.toml":   {smaller, 0, 1, 2, 409},
+		"larger, for a share":               {helloTOML, 10, 1, 2, 409},
+		"smaller, still above":              {helloTOML, 0, 3, 2, 200},
+		"smaller, still above, for a share": {helloTOML, 10, 3, 2, 200},
+		"as large as the one with traffic":  {helloTOML, 0, 2, 2, 200},
+		"within, with a larger app.toml":    {helloTOML, 0, 1, 1, 200},
+		"within, from one that is above it": {smaller, 0, 5, 1, 200},
+	} {
+		e, az, earlier, made := startCanary(t)
+		e.s.AppLimits = AppLimits{Replicas: 1}
+		stagedRevision(az, earlier, made, c.has, c.next)
+		before := len(az.Writes())
+		code, _, raw := callCanary(t, e, c.config, made, c.share)
+		if code != c.code {
+			t.Errorf("%s: %d %s", name, code, raw)
+		}
+		if c.code == 409 && (!strings.Contains(raw, "a maximum of 2 replicas is above "+AppMaxReplicasSetting+"=1") || !strings.Contains(raw, "a maximum of 1 replicas now") || !strings.Contains(raw, raises) || len(az.Writes()) != before) {
+			t.Errorf("%s: %s, changed %v", name, raw, az.Writes()[before:])
+		}
 	}
-	live(2)
-	if code, _, raw := callCanary(t, e, helloTOML, made, 0); code != 200 {
-		t.Errorf("%d %s", code, raw)
+}
+
+func TestAReleaseThatWasStagedAboveALimitIsNotPutBack(t *testing.T) {
+	t.Parallel()
+	for has, want := range map[int]int{1: 409, 5: 200} {
+		var clock time.Time
+		e, az := newReleasesAPI(t, &clock)
+		revs := deployTwo(t, e, az, &clock)
+		clock = clock.Add(24 * time.Hour)
+		code, res, raw := putBack(t, e, 1, "")
+		made, _ := res["revision"].(string)
+		if code != 200 || made == "" {
+			t.Fatalf("%d %s", code, raw)
+		}
+		stagedRevision(az, revs[1], made, has, 2)
+		e.s.AppLimits = AppLimits{Replicas: 1}
+		before := len(az.Writes())
+		code, _, raw = putBack(t, e, 1, made)
+		if code != want || want == 409 && (!strings.Contains(raw, AppMaxReplicasSetting+"=1") || len(az.Writes()) != before) {
+			t.Errorf("from a maximum of %d: %d %s", has, code, raw)
+		}
+	}
+}
+
+func TestSmallerIsMeasuredByTheRevisionWithTheTraffic(t *testing.T) {
+	t.Parallel()
+	for has, want := range map[int]int{1: 409, 9: 200} {
+		e, az, earlier, made := startCanary(t)
+		e.s.AppLimits = AppLimits{Replicas: 1}
+		stagedRevision(az, earlier, made, has, 7)
+		before := len(az.Writes())
+		code, raw := e.call(t, "POST", "/v1/apps/hello/scale", e.is.sign("k1", claims(nil)), `{"min":0,"max":3}`)
+		if code != want || want == 409 && len(az.Writes()) != before {
+			t.Errorf("scale from a maximum of %d: %d %s", has, code, raw)
+		}
+		stagedRevision(az, earlier, made, has, 7)
+		before = len(az.Writes())
+		code, _, raw = deployHello(t, e, deployBody(helloTOML, "v1"))
+		if has == 1 && (code != 409 || len(az.Writes()) != before) || has == 9 && code == 409 {
+			t.Errorf("deploy from a maximum of %d: %d %s", has, code, raw)
+		}
 	}
 }
 
