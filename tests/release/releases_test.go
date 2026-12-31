@@ -830,16 +830,20 @@ func TestV0120SaysWhatChangedSinceV0110(t *testing.T) {
 		}},
 		{"an entry that names apps", between(settings, limit, may), []string{
 			"**The limit is not finished. Do not use it to separate teams, and count on nothing beyond what is written here.**",
-			"An install without such an entry deploys container apps as before",
+			"An install without such an entry deploys container apps as before", "Some ways past it stay open", "None of it has been tried on a real Azure.",
 		}},
 		{"what a limited entry can do", between(settings, may, refused), []string{
 			"With the level `reader` or `deployer`: read the runs of schedules, the releases", "A `reader` changes nothing and reads no secret value.",
 			"Create, scale, restart, stop, start and destroy the app", "Read, set and remove its secrets", "domains, volumes, buckets and Redis",
 			"Deploy it as a container app or a sandbox, also with `--canary`", "`shipelle releases rollback`", "`shipelle exec`", "`shipelle auth docker`",
 			"A token has the limit of the one who made it", "In the dashboard:",
+			"see the databases that a named app is attached to with `shipelle db attach`, with their backups and users", "the whole register of services and data sets",
+			"Open `shipelle db connect` to a database that it is attached to.", "when the entry names both the app and the service", "Detach it from a database, a service or a data set",
+			"Run `shipelle proxy` as the app, to a service that the entry names too or that the app is attached to.",
 		}},
 		{"what a limited entry is refused", between(settings, refused, everyApp), []string{
-			"databases, services, data sets and `shipelle proxy`, also only to read it", "The values of the global secrets", "Every app that the entry does not name",
+			"`shipelle db create` and `shipelle db attach`, and to add, change or remove a user of a database", "Every database that no named app is attached to",
+			"of a service that the entry does not name", "`shipelle proxy` as an app that the entry does not name", "A redirect of a service.", "The values of the global secrets", "Every app that the entry does not name",
 			"an image that is neither of `apps/<app>` of that app nor a shared one", "an identity in `identities` that the app does not have yet",
 			"can still use the identity that Azure pulls images with", "The refusal is a 403 that names the limit",
 		}},
@@ -848,6 +852,7 @@ func TestV0120SaysWhatChangedSinceV0110(t *testing.T) {
 		}},
 		{"what the limit does not reach", between(settings, beyond, tags), []string{
 			"The dashboard's agent key", "Each app gets every global secret.", "has no limit, whoever holds it", "for up to an hour",
+			"A database is shared by all its users.", "its schedules get the old rights", "(install.md#a-database-and-an-app-that-is-made-again)",
 		}},
 		{"the tags in the dashboard", between(settings, tags, update), []string{"Only the look is new."}},
 		{"what to update for v0.12.0", between(settings, update, untried), []string{
@@ -855,6 +860,7 @@ func TestV0120SaysWhatChangedSinceV0110(t *testing.T) {
 		}},
 		{"what was not tried", between(settings, untried, "Try a deploy first"), []string{
 			"- A stored secret that is missing or cannot be read: tested only against", "- An entry that names apps, with its deploys, `shipelle exec` and app tokens: tested only against",
+			"- The databases, services, data sets and `shipelle proxy` of such an entry: tested only against", "- An app that is made again under its name:",
 			"- The registry sign-in of such an entry, and `SHIPELLE_SERVER_SHARED_IMAGES`: tested only against", "- The identity that is kept from the code: tested only against",
 			"- The newer version of Azure's interface for Container Apps, which every install now uses: tested only against", "- The tags in the dashboard need nothing of Azure.",
 		}},
@@ -863,6 +869,7 @@ func TestV0120SaysWhatChangedSinceV0110(t *testing.T) {
 		}},
 		{"going back with an entry that names apps", between(back, backTo, before), []string{
 			"v0.11.0 starts with it and keeps the limit.", "the app tokens that they made are refused",
+			"Everything about databases, services, data sets and `shipelle proxy` is refused to them again", "stays attached and goes on reading it",
 			"Do not take off only the app names: `bob@example.com=deployer` reaches every app", "Do not unset `SHIPELLE_SERVER_DEPLOYERS`",
 		}},
 		{"what to do before going back to v0.11.0", between(back, before, pull), []string{
@@ -877,7 +884,7 @@ func TestV0120SaysWhatChangedSinceV0110(t *testing.T) {
 			"v0.11.0 leaves out a secret again without saying so", "They do not prove that the app got them.",
 		}},
 		{"the rest of going back to v0.11.0", back, []string{
-			"v0.11.0 ignores `SHIPELLE_SERVER_SHARED_IMAGES`", "`shipelle-limit-`", "no app, sandbox, secret or other data is lost by going back",
+			"v0.11.0 ignores `SHIPELLE_SERVER_SHARED_IMAGES`", "`shipelle-limit-`", "The schedules of an app that is made again under its name get the old rights", "no app, sandbox, secret or other data is lost by going back",
 		}},
 	} {
 		for _, want := range part.wants {
