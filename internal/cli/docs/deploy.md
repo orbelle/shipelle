@@ -300,14 +300,21 @@ shipelle db create notes
 shipelle db list
 shipelle db attach notes -a notes
 shipelle db detach notes -a notes
+shipelle db delete notes
 ```
 
 - `shipelle db create <db>` creates the database if it is not there yet; running it again changes nothing. A name is lowercase letters, digits and underscores, 2 to 40 long.
 - `shipelle db attach <db> -a <app>` gives the app's own managed identity a role on that database only, `writer` unless `--role schema_admin|writer|reader` says otherwise, and rolls a new revision with `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGSSLMODE=require` and `DATABASE_URL`. There is no password: the app signs in with its managed identity's Entra token (scope `https://ossrdbms-aad.database.windows.net/.default`) as the password. The app must have been deployed once, so it has its identity, and is attached to one database at a time. `shipelle deploy` keeps the variables.
 - The roles are fly's: `schema_admin` reads and writes all data and changes structure (tables, schemas) in that database, and its variables add `PGOPTIONS=-c role=<db>_schema_admin` so what it creates belongs to the database's schema_admin role and the other roles can use it; `writer` reads and writes data, with no structure changes; `reader` reads only. No role can reach another app's database.
 - `shipelle db detach <db> -a <app>` takes the app's role on the database away and removes the variables, with a new revision. The app's Postgres login stays on the server with no database, until `shipelle destroy` removes it with the app.
+- `shipelle db delete <db>` deletes the database with all its data, as `fly mpg databases delete`.
+  - It needs the level admin where the operator named the people of the environment, and the database's name typed at a prompt, or `--confirm <db>`.
+  - **shipelle cannot bring the database back.** Azure can only restore the whole server to an earlier time, while its backups last: `shipelle db backup list <db>` shows these times. Look at them before you delete, because the command answers only for a database that is there.
+  - While an app or a schedule is attached to it, or has a role on it, the command is refused, names each one and changes nothing. Nothing forces it: run `shipelle db detach <db> -a <app>`, or `shipelle db users remove <db> <app>`, first.
+  - The prompt says who else still has a role on the database and who has open connections to it. They lose the role, and the connections are ended. Their Postgres logins stay.
+  - It is refused for a database that shipelle did not create, for the cache of the dashboard and for the databases of Postgres itself.
 
-- When your entry is limited to named apps (see `shipelle help auth`), you see and connect to only the databases that one of these apps is attached to with `shipelle db attach`, and may detach these apps: someone without a limit creates and attaches databases and gives the roles.
+- When your entry is limited to named apps (see `shipelle help auth`), you see and connect to only the databases that one of these apps is attached to with `shipelle db attach`, and may detach these apps: someone without a limit creates and attaches databases and gives the roles, and an admin deletes them.
 
 ### Who uses a database, as fly mpg users
 

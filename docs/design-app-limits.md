@@ -178,6 +178,8 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 |---|---|---|
 | `GET /v1/databases` | `internal/server/read.go`, `internal/databases/databases.go` | See the databases that an app inside is attached to with `shipelle db attach`. The others are left out |
 | `POST /v1/databases/{db}` | `internal/server/postgres.go` | Refused |
+| `GET /v1/databases/{db}/deletion` | `internal/server/postgres_delete.go` | Refused. It needs an admin, who has no limit |
+| `DELETE /v1/databases/{db}` | `internal/server/postgres_delete.go` | Refused. It needs an admin, who has no limit |
 | `POST /v1/databases/{db}/attach` | `internal/server/postgres.go` | Refused, also for an app inside. It is about the whole environment |
 | `POST /v1/databases/{db}/detach` | `internal/server/postgres.go` | Inside, by the app in the body, and from the database that this app is attached to. For any other the 403 names the database, whether or not it exists |
 | `GET /v1/databases/{db}/backups` | `internal/server/postgres_backups.go` | See them when an app inside is attached to the database |

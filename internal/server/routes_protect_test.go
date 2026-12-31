@@ -44,6 +44,8 @@ var routeRules = []routeRule{
 	{pattern: "GET /v1/apps", leavesApp: reads},
 	{pattern: "GET /v1/databases", leavesApp: reads},
 	{pattern: "POST /v1/databases/{db}", leavesApp: "makes a database, no app"},
+	{pattern: "GET /v1/databases/{db}/deletion", leavesApp: reads},
+	{pattern: "DELETE /v1/databases/{db}", leavesApp: "deletes a database that no app is attached to"},
 	{pattern: "POST /v1/databases/{db}/attach", refuses: []routeCall{{"/v1/databases/orders/attach", `{"app":"theirs"}`}}},
 	{pattern: "POST /v1/databases/{db}/detach", refuses: []routeCall{{"/v1/databases/orders/detach", `{"app":"theirs"}`}}},
 	{pattern: "GET /v1/databases/{db}/backups", leavesApp: reads},

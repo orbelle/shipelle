@@ -37,6 +37,7 @@ var (
 	ErrRole         = errors.New("role must be schema_admin, writer or reader")
 	ErrNoDatabase   = errors.New("database not found")
 	ErrRoleStays    = errors.New("shipelle does not remove the Postgres role")
+	ErrNotMade      = errors.New("shipelle did not create the database, so it does not delete it")
 )
 
 func CheckDatabase(db string) error {
@@ -68,6 +69,16 @@ type Principal struct {
 type Member struct {
 	Name string `json:"name"`
 	Role string `json:"role"`
+}
+
+type Connection struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+type Use struct {
+	Members     []Member
+	Connections []Connection
 }
 
 type Admin struct {
@@ -448,4 +459,95 @@ func (a Admin) members(ctx context.Context, c *pgx.Conn, db string) ([]Member, e
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+func madeHere(ctx context.Context, c *pgx.Conn, db string) error {
+	var holder string
+	var own bool
+	err := c.QueryRow(ctx, "SELECT pg_get_userbyid(datdba)::text, pg_get_userbyid(datdba) = CURRENT_USER FROM pg_database WHERE datname = $1", db).Scan(&holder, &own)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return fmt.Errorf("%w: %s", ErrNoDatabase, db)
+	case err != nil:
+		return err
+	case !own:
+		return fmt.Errorf("%w: %s belongs to %s in Postgres, and one that shipelle created belongs to the shipelle server", ErrNotMade, db, holder)
+	}
+	for _, r := range Roles {
+		ok, err := roleExists(ctx, c, Group(db, r))
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return fmt.Errorf("%w: %s has no Postgres role %s, which shipelle db create makes. If that command stopped half way, run it again first", ErrNotMade, db, Group(db, r))
+		}
+	}
+	return nil
+}
+
+func (a Admin) use(ctx context.Context, c *pgx.Conn, db string) (Use, error) {
+	if err := madeHere(ctx, c, db); err != nil {
+		return Use{}, err
+	}
+	members, err := a.members(ctx, c, db)
+	if err != nil {
+		return Use{}, err
+	}
+	rows, err := c.Query(ctx, "SELECT usename::text, count(*)::int FROM pg_stat_activity WHERE datname = $1 AND usename IS NOT NULL GROUP BY 1 ORDER BY 1", db)
+	if err != nil {
+		return Use{}, err
+	}
+	open, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Connection])
+	return Use{Members: members, Connections: open}, err
+}
+
+func (a Admin) Use(ctx context.Context, db string) (Use, error) {
+	if err := CheckDatabase(db); err != nil {
+		return Use{}, err
+	}
+	c, err := a.Connect(ctx, Maintenance)
+	if err != nil {
+		return Use{}, err
+	}
+	defer c.Close(context.Background())
+	return a.use(ctx, c, db)
+}
+
+func (a Admin) Delete(ctx context.Context, db string, allow func(Use) error) (Use, string, error) {
+	if err := CheckDatabase(db); err != nil {
+		return Use{}, "", err
+	}
+	c, err := a.Connect(ctx, Maintenance)
+	if err != nil {
+		return Use{}, "", err
+	}
+	defer c.Close(context.Background())
+	u, err := a.use(ctx, c, db)
+	if err != nil {
+		return Use{}, "", err
+	}
+	if err := allow(u); err != nil {
+		return u, "", err
+	}
+	if err := run(ctx, c, "DROP DATABASE "+ident(db)+" WITH (FORCE)"); err != nil {
+		return u, "", err
+	}
+	var left []string
+	for _, r := range Roles {
+		g := Group(db, r)
+		err := run(ctx, c, "DROP ROLE "+ident(g))
+		if err == nil {
+			continue
+		}
+		left = append(left, g+" ("+err.Error()+")")
+		for _, m := range u.Members {
+			if m.Role != r {
+				continue
+			}
+			if err := run(ctx, c, "REVOKE "+ident(g)+" FROM "+ident(m.Name)); err != nil {
+				left = append(left, m.Name+" in "+g+" ("+err.Error()+")")
+			}
+		}
+	}
+	return u, strings.Join(left, ", "), nil
 }

@@ -642,3 +642,94 @@ func TestAnAttachLeavesARoleThatShipelleDidNotMake(t *testing.T) {
 		t.Errorf("drop of an administrator: %v %v", dropped, err)
 	}
 }
+
+func TestDeleteTakesTheDatabaseAndItsRoles(t *testing.T) {
+	ctx, a := needPostgres(t)
+	dev, other := person("delete.dev@example.com"), app("delete-app")
+	for _, db := range []string{"deleted", "beside"} {
+		if _, err := a.Create(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Grant(ctx, db, dev, SchemaAdmin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := a.Grant(ctx, "deleted", other, Reader); err != nil {
+		t.Fatal(err)
+	}
+	first := as(t, ctx, dev, "deleted", map[string]string{"options": "-c role=deleted_schema_admin"})
+	mustExec(t, ctx, first, "schema_admin", "CREATE TABLE kept AS SELECT 7 AS x")
+	as(t, ctx, dev, "deleted", nil)
+	u, err := a.Use(ctx, "deleted")
+	if want := "{[{delete-app reader} {delete.dev@example.com schema_admin}] [{delete.dev@example.com 2}]}"; err != nil || fmt.Sprint(u) != want {
+		t.Fatalf("use: %v %v, want %s", u, err, want)
+	}
+	stop := errors.New("in use")
+	if _, _, err := a.Delete(ctx, "deleted", func(Use) error { return stop }); !errors.Is(err, stop) {
+		t.Fatalf("refused: %v", err)
+	}
+	mustExec(t, ctx, first, "schema_admin", "SELECT x FROM kept")
+	got, left, err := a.Delete(ctx, "deleted", func(Use) error { return nil })
+	if err != nil || left != "" || fmt.Sprint(got) != fmt.Sprint(u) {
+		t.Fatalf("delete: %v %q %v", got, left, err)
+	}
+	if _, err := first.Exec(ctx, "SELECT 1"); err == nil {
+		t.Error("an open connection goes on")
+	}
+	for role, stays := range map[string]bool{"deleted_schema_admin": false, "deleted_writer": false, "deleted_reader": false, dev.Name: true, other.Name: true, "beside_reader": true} {
+		if hasRole(t, ctx, a, role) != stays {
+			t.Errorf("role %s: want it there %v", role, stays)
+		}
+	}
+	as(t, ctx, dev, "beside", nil)
+	if _, err := a.Use(ctx, "deleted"); !errors.Is(err, ErrNoDatabase) {
+		t.Errorf("use after delete: %v", err)
+	}
+	if made, err := a.Create(ctx, "deleted"); err != nil || !made {
+		t.Fatalf("create again: %v %v", made, err)
+	}
+	refusedSignIn(t, ctx, dev, "deleted", "42501")
+}
+
+func TestDeleteLeavesADatabaseThatShipelleDidNotCreate(t *testing.T) {
+	ctx, a := needPostgres(t)
+	superuser(t, ctx, "postgres", "CREATE DATABASE by_hand", "CREATE DATABASE adopted", "CREATE DATABASE no_roles OWNER "+adminRole)
+	for _, r := range Roles {
+		superuser(t, ctx, "postgres", "CREATE ROLE "+Group("adopted", r))
+	}
+	for _, db := range []string{"by_hand", "adopted", "no_roles"} {
+		_, useErr := a.Use(ctx, db)
+		_, _, err := a.Delete(ctx, db, func(Use) error { return nil })
+		if !errors.Is(useErr, ErrNotMade) || !errors.Is(err, ErrNotMade) {
+			t.Errorf("%s: %v, %v", db, useErr, err)
+		}
+		superuser(t, ctx, db, "SELECT 1")
+	}
+	for _, db := range []string{"postgres", "template1", "azure_sys"} {
+		if _, _, err := a.Delete(ctx, db, func(Use) error { return nil }); !errors.Is(err, ErrDatabaseName) {
+			t.Errorf("%s: %v", db, err)
+		}
+	}
+}
+
+func TestDeleteSaysWhichRolesPostgresKeeps(t *testing.T) {
+	ctx, a := needPostgres(t)
+	if _, err := a.Create(ctx, "sticky"); err != nil {
+		t.Fatal(err)
+	}
+	dev := person("sticky.dev@example.com")
+	if err := a.Grant(ctx, "sticky", dev, Reader); err != nil {
+		t.Fatal(err)
+	}
+	superuser(t, ctx, "postgres", "CREATE TABLE held (x int)", "GRANT SELECT ON held TO sticky_reader")
+	_, left, err := a.Delete(ctx, "sticky", func(Use) error { return nil })
+	if err != nil || !strings.Contains(left, "sticky_reader") || strings.Contains(left, "sticky_writer") {
+		t.Fatalf("delete: %q %v", left, err)
+	}
+	if _, err := a.Create(ctx, "sticky"); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := a.Members(ctx, "sticky"); err != nil || len(m) != 0 {
+		t.Errorf("the new database has the old users: %v %v", m, err)
+	}
+}
