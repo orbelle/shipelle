@@ -28,7 +28,10 @@ type fakeDB struct {
 	calls      []string
 	attached   map[string]string
 	roles      map[string]map[string]string
+	oids       map[string]string
 	err        error
+	dropErr    error
+	down       error
 	people     *fakePeople
 }
 
@@ -43,6 +46,9 @@ func (f *fakeDB) Create(_ context.Context, db string) (bool, error) {
 }
 
 func (f *fakeDB) Grant(_ context.Context, db string, p pgadmin.Principal, role string) error {
+	if f.down != nil {
+		return f.down
+	}
 	f.calls = append(f.calls, "attach "+db+" "+p.Name+" "+p.ObjectID+" "+p.Type+" "+role)
 	if f.err != nil {
 		return f.err
@@ -50,6 +56,13 @@ func (f *fakeDB) Grant(_ context.Context, db string, p pgadmin.Principal, role s
 	if !f.created[db] {
 		return pgadmin.ErrNoDatabase
 	}
+	if old := f.oids[p.Name]; p.Type == pgadmin.Service && old != "" && old != p.ObjectID {
+		if f.dropErr != nil {
+			return f.dropErr
+		}
+		f.forget(p.Name)
+	}
+	f.oids[p.Name] = p.ObjectID
 	f.attached[p.Name] = db
 	if f.roles[db] == nil {
 		f.roles[db] = map[string]string{}
@@ -59,6 +72,9 @@ func (f *fakeDB) Grant(_ context.Context, db string, p pgadmin.Principal, role s
 }
 
 func (f *fakeDB) Revoke(_ context.Context, db, principal string) (bool, error) {
+	if f.down != nil {
+		return false, f.down
+	}
 	f.calls = append(f.calls, "detach "+db+" "+principal)
 	held := f.attached[principal] == db || f.roles[db][principal] != ""
 	delete(f.attached, principal)
@@ -66,7 +82,40 @@ func (f *fakeDB) Revoke(_ context.Context, db, principal string) (bool, error) {
 	return held, f.err
 }
 
+func (f *fakeDB) Owner(_ context.Context, role string) (string, error) {
+	return f.oids[role], f.down
+}
+
+func (f *fakeDB) forget(role string) {
+	delete(f.oids, role)
+	delete(f.attached, role)
+	for _, members := range f.roles {
+		delete(members, role)
+	}
+}
+
+func (f *fakeDB) Drop(_ context.Context, role, objectID string) (bool, error) {
+	if f.down != nil {
+		return false, f.down
+	}
+	f.calls = append(f.calls, "drop "+role+" "+objectID)
+	if f.err != nil {
+		return false, f.err
+	}
+	if f.oids[role] == "" || f.oids[role] != objectID {
+		return false, nil
+	}
+	if f.dropErr != nil {
+		return false, f.dropErr
+	}
+	f.forget(role)
+	return true, nil
+}
+
 func (f *fakeDB) Members(_ context.Context, db string) ([]pgadmin.Member, error) {
+	if f.down != nil {
+		return nil, f.down
+	}
 	if !f.created[db] {
 		return nil, pgadmin.ErrNoDatabase
 	}
@@ -84,7 +133,7 @@ func tokenWithOID(oid string) string {
 }
 
 func newDBAPI(t *testing.T, opts ...func(*Server)) (*apiEnv, *azfake.Server, *fakeDB) {
-	fdb := &fakeDB{created: map[string]bool{}, attached: map[string]string{}, roles: map[string]map[string]string{}, people: newFakePeople(t)}
+	fdb := &fakeDB{created: map[string]bool{}, attached: map[string]string{}, roles: map[string]map[string]string{}, oids: map[string]string{}, people: newFakePeople(t)}
 	withPG := func(s *Server) {
 		s.Entra.Graph = Graph{URL: fdb.people.srv.URL, Tokens: staticTokens("graph-tok"), HTTP: fdb.people.srv.Client()}
 		s.Postgres = Postgres{PeopleDomain: testDomain, Tokens: staticTokens(tokenWithOID(agentOID)), Open: func(host, user string, _ auth.TokenSource) DBAdmin {

@@ -34,6 +34,8 @@ type DBAdmin interface {
 	Grant(ctx context.Context, db string, p pgadmin.Principal, role string) error
 	Revoke(ctx context.Context, db, principal string) (bool, error)
 	Members(ctx context.Context, db string) ([]pgadmin.Member, error)
+	Owner(ctx context.Context, role string) (string, error)
+	Drop(ctx context.Context, role, objectID string) (bool, error)
 }
 
 type Postgres struct {
@@ -158,6 +160,9 @@ func (s *Server) pgFail(w http.ResponseWriter, action, db, app string, caller Ca
 	case errors.As(err, &u):
 		s.Log.Warn(action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "database", db, "app", app, "reason", u.msg)
 		fail(w, http.StatusConflict, u.msg)
+	case errors.Is(err, pgadmin.ErrRoleStays):
+		s.Log.Warn(action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "database", db, "app", app, "reason", err.Error())
+		fail(w, http.StatusConflict, err.Error())
 	case errors.Is(err, pgadmin.ErrNoDatabase):
 		fail(w, http.StatusNotFound, "database "+db+" not found in env "+s.Env+": shipelle db create "+db+" first")
 	case errors.Is(err, pgadmin.ErrDatabaseName), errors.Is(err, pgadmin.ErrRole):

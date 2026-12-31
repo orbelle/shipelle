@@ -297,16 +297,21 @@ App names after the level limit an entry to these apps, such as `bob@example.com
 
 ### A database and an app that is made again
 
-`shipelle destroy` leaves the Postgres role of the app, and the rights that it had on databases. When an app is made again under the same name:
+A Postgres role belongs to the identity of an app, not to its name. An app that is made again under the same name has another identity, so it starts without the database rights of the old one:
 
-- **The app does not get the old role back.** The role belongs to the identity of the old app, and Azure compares the id of the identity, not the name. `shipelle db attach` for the new app gives the old role its rights again and reports success, and the app still cannot sign in.
-- **Its schedules do get the old rights.** Shipelle gives each schedule the rights that the role with the name of the app has.
+- **`shipelle destroy` removes the Postgres role of the app**, with its rights on every database, and takes the rights of its schedules. Databases and tables stay.
+- **A schedule gets only the rights of its own app.** The server compares the id of the identity that the role belongs to with that of the app. A role that an old app left gives a schedule of the new app nothing.
+- **`shipelle db attach` replaces a role that an old app left.** The new app and its schedules get the rights of that attachment and no others.
 
-So do this, as someone without a limit, when an app that had a database is destroyed, and before its name goes to someone else:
+You have to do something only when a message says so:
 
-1. Run `shipelle db users list <database>` for each database, and `shipelle db users remove <database> <app>` where the app is in the list. That also takes the rights of its schedules.
-2. When the new app is to have a database, first remove the old role. Sign in to the database `postgres` of the server as its Microsoft Entra administrator and run `DROP ROLE "<app>";`. When Postgres says that objects depend on the role, give them to another role first, with `REASSIGN OWNED BY`, in each database that it names.
-3. Run `shipelle db attach <database> -a <app>`. It makes a new role, for the identity of the new app.
+| Message | What to do |
+|---|---|
+| `shipelle destroy` says that the Postgres role may be left, because Postgres cannot be reached | Nothing. The app is destroyed, a new app of the name gets no right from the role, and the next `shipelle db attach` replaces it. To take its rights sooner, run `shipelle db users remove <database> <app>` |
+| `shipelle destroy` or `shipelle db attach` says that objects depend on the role | The role owns tables, or someone gave it rights by hand. Shipelle removes no table. Sign in as the Microsoft Entra administrator of the server. Run `REASSIGN OWNED BY "<app>" TO <role>;` in each database that the message names, and take the rights that are left with `REVOKE`. Then run `DROP ROLE "<app>";` in the database `postgres`, and `shipelle db attach` again |
+| `shipelle db attach` says that it does not remove the role, because it is not the role of an app, is an administrator, or is in a group that shipelle did not give it | Something else may use the role. Find out what, and when nobody needs it, run `DROP ROLE "<app>";` in the database `postgres` as that administrator. Otherwise give the app another name |
+
+A server of v0.12.0 or earlier does none of this, and gives the schedules of the new app the rights of the old role. There, run `shipelle db users remove <database> <app>` for each database that lists the app before its name goes to someone else, and `DROP ROLE "<app>";` before the new app is attached.
 
 ### The registry sign-in and a limit
 
@@ -431,7 +436,7 @@ To go back, release the tag of the version before, or, when your code updates th
 | A deploy fails and names a secret that the Key Vault does not give | The secret is disabled in the vault, or was purged a moment ago. Set it again or unset it, and deploy again |
 | The server refuses its own secrets with 403 | The person is not an admin, or there is none. See [First sign-in](#9-first-sign-in) |
 | A person, an agent or an app token is refused with 403 that says they are limited to apps | Their entry in `SHIPELLE_SERVER_DEPLOYERS`, or that of the one who made the token, names apps after the level. See [People](#people) |
-| An app that was destroyed and made again cannot sign in to its database after `shipelle db attach` | The Postgres role with its name belongs to the identity of the old app. See [A database and an app that is made again](#a-database-and-an-app-that-is-made-again) |
+| `shipelle db attach` for an app that was made again says that shipelle does not remove the Postgres role | An old role has the name of the app, and objects depend on it or something else may use it. See [A database and an app that is made again](#a-database-and-an-app-that-is-made-again) |
 | A deploy or `shipelle releases rollback` is refused with 403 that names `image` or `identities` | The caller, or the one who made the app token, is limited to apps. The image must be of the repository `apps/<app>` of this app or one of `SHIPELLE_SERVER_SHARED_IMAGES`, in `SHIPELLE_SERVER_REGISTRY`. Someone without a limit deploys the app with a new identity once |
 | `shipelle auth docker` leaves out an app, or `shipelle auth docker` or `shipelle exec` is refused because the code of an app can still use the identity that pulls every image | Someone without a limit deploys that app once, or you restart the server and look in its log for `pull identity`. An app that shipelle did not make stays out |
 | A person is refused with 403 that names a level or the people of the environment | `SHIPELLE_SERVER_DEPLOYERS` does not give them that level. See [People](#people) |

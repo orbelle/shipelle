@@ -76,6 +76,7 @@ func prepare() error {
 	}
 	defer c.Close(ctx)
 	for _, s := range []string{
+		"SET allow_system_table_mods = on",
 		"CREATE ROLE " + adminRole + " LOGIN CREATEDB CREATEROLE PASSWORD '" + adminPassword + "'",
 		"CREATE TABLE principals (name text PRIMARY KEY, oid text NOT NULL, kind text NOT NULL)",
 		"GRANT SELECT ON principals TO " + adminRole,
@@ -86,9 +87,14 @@ func prepare() error {
 				RAISE EXCEPTION 'unknown principal type %', kind;
 			END IF;
 			EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L', name, 'pw-' || oid);
-			INSERT INTO principals VALUES (name, oid, kind);
+			EXECUTE format('GRANT %I TO %I WITH ADMIN OPTION', name, session_user);
+			INSERT INTO principals AS had VALUES (name, oid, kind) ON CONFLICT ON CONSTRAINT principals_pkey DO UPDATE SET oid = excluded.oid, kind = excluded.kind;
 			RETURN 'Created role for ' || name;
 		END $f$`,
+		`CREATE FUNCTION pg_catalog.pgaadauth_list_principals(isadminvalue boolean) RETURNS TABLE(rolename name, principaltype text, objectid text, tenantid text, ismfa integer, isadmin integer)
+		LANGUAGE sql SECURITY DEFINER AS $f$
+			SELECT r.rolname, p.kind, p.oid, 'tenant', 0, r.rolcreaterole::int FROM public.principals p JOIN pg_roles r ON r.rolname = p.name WHERE r.rolcreaterole OR NOT isadminvalue
+		$f$`,
 	} {
 		if _, err := c.Exec(ctx, s); err != nil {
 			return fmt.Errorf("%s: %w", s, err)
@@ -475,49 +481,164 @@ func TestUsersRolesOnOwnDatabaseOnly(t *testing.T) {
 	}
 }
 
-func TestAnAppMadeAgainDoesNotGetItsRoleBack(t *testing.T) {
-	ctx, a := needPostgres(t)
-	if _, err := a.Create(ctx, "again"); err != nil {
-		t.Fatal(err)
+func again(old Principal) Principal {
+	return Principal{Name: old.Name, ObjectID: "new-" + old.ObjectID, Type: Service}
+}
+
+func refusedSignIn(t *testing.T, ctx context.Context, p Principal, db, state string) {
+	t.Helper()
+	c, err := connect(ctx, p.Name, password(p), db, nil)
+	if err == nil {
+		c.Close(ctx)
+		t.Fatalf("%s signs in to %s with the identity %s", p.Name, db, p.ObjectID)
 	}
-	old := app("again-app")
-	if err := a.Grant(ctx, "again", old, Writer); err != nil {
-		t.Fatal(err)
+	if sqlState(err) != state {
+		t.Fatalf("%s to %s: %v", p.Name, db, err)
 	}
-	again := Principal{Name: old.Name, ObjectID: "oid-of-the-new-identity", Type: Service}
-	refused := func(when string) {
-		t.Helper()
-		c, err := connect(ctx, again.Name, password(again), "again", nil)
-		if err == nil {
-			c.Close(ctx)
-			t.Fatalf("%s: the app made again signs in with the old role", when)
-		}
-		if sqlState(err) != "28P01" {
-			t.Fatalf("%s: %v", when, err)
-		}
-	}
-	refused("before an attach")
-	if m, err := a.Members(ctx, "again"); err != nil || fmt.Sprint(m) != "[{again-app writer}]" {
-		t.Fatalf("the old role stays a member: %v %v", m, err)
-	}
-	if err := a.Grant(ctx, "again", again, Writer); err != nil {
-		t.Fatal(err)
-	}
-	refused("after an attach")
-	c, err := connect(ctx, "postgres", "super-test-only", "postgres", nil)
+}
+
+func superuser(t *testing.T, ctx context.Context, db string, stmts ...string) {
+	t.Helper()
+	c, err := connect(ctx, "postgres", "super-test-only", db, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer c.Close(ctx)
-	mustExec(t, ctx, c, "the administrator", `DROP ROLE "again-app"`)
-	if _, err := c.Exec(ctx, "DELETE FROM principals WHERE name = 'again-app'"); err != nil {
+	for _, s := range stmts {
+		mustExec(t, ctx, c, "the administrator", s)
+	}
+}
+
+func hasRole(t *testing.T, ctx context.Context, a Admin, role string) bool {
+	t.Helper()
+	c, err := a.Connect(ctx, Maintenance)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if m, err := a.Members(ctx, "again"); err != nil || len(m) != 0 {
-		t.Fatalf("members after the role is dropped: %v %v", m, err)
-	}
-	if err := a.Grant(ctx, "again", again, Writer); err != nil {
+	defer c.Close(ctx)
+	ok, err := roleExists(ctx, c, role)
+	if err != nil {
 		t.Fatal(err)
 	}
-	as(t, ctx, again, "again", nil)
+	return ok
+}
+
+func TestAnAttachReplacesTheRoleOfTheOldApp(t *testing.T) {
+	ctx, a := needPostgres(t)
+	old := app("again-app")
+	for _, db := range []string{"again", "again_other"} {
+		if _, err := a.Create(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Grant(ctx, db, old, SchemaAdmin); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c := as(t, ctx, old, "again", map[string]string{"options": "-c role=again_schema_admin"})
+	mustExec(t, ctx, c, "the old app", "CREATE TABLE kept AS SELECT 7 AS x")
+	c.Close(ctx)
+	made := again(old)
+	refusedSignIn(t, ctx, made, "again", "28P01")
+	if oid, err := a.Owner(ctx, old.Name); err != nil || oid != old.ObjectID {
+		t.Fatalf("whose the role is: %q %v", oid, err)
+	}
+	if oid, err := a.Owner(ctx, "nobody-app"); err != nil || oid != "" {
+		t.Fatalf("whose a role is that is not there: %q %v", oid, err)
+	}
+	if err := a.Grant(ctx, "again", made, Reader); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, ctx, as(t, ctx, made, "again", nil), "the new app", "SELECT x FROM kept")
+	refusedSignIn(t, ctx, made, "again_other", "42501")
+	refusedSignIn(t, ctx, old, "again", "28P01")
+	if m, err := a.Members(ctx, "again"); err != nil || len(m) != 1 || m[0] != (Member{Name: made.Name, Role: Reader}) {
+		t.Fatalf("members: %+v %v", m, err)
+	}
+	if m, err := a.Members(ctx, "again_other"); err != nil || len(m) != 0 {
+		t.Fatalf("the new role has the old rights: %+v %v", m, err)
+	}
+}
+
+func TestAnAttachKeepsTheTablesOfTheOldRole(t *testing.T) {
+	ctx, a := needPostgres(t)
+	if _, err := a.Create(ctx, "owned"); err != nil {
+		t.Fatal(err)
+	}
+	old := app("owner-app")
+	if err := a.Grant(ctx, "owned", old, SchemaAdmin); err != nil {
+		t.Fatal(err)
+	}
+	c := as(t, ctx, old, "owned", nil)
+	mustExec(t, ctx, c, "the old app", "CREATE TABLE mine AS SELECT 7 AS x")
+	c.Close(ctx)
+	made := again(old)
+	stays := func(what string, err error) {
+		t.Helper()
+		if !errors.Is(err, ErrRoleStays) {
+			t.Fatalf("%s: %v", what, err)
+		}
+		for _, want := range []string{"in database owned", "removes no data", `REASSIGN OWNED BY "owner-app"`, `DROP ROLE "owner-app"`} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s does not say %q: %v", what, want, err)
+			}
+		}
+		superuser(t, ctx, "owned", "SELECT x FROM mine")
+		if m, err := a.Members(ctx, "owned"); err != nil || len(m) != 0 {
+			t.Fatalf("%s leaves the rights: %+v %v", what, m, err)
+		}
+	}
+	dropped, err := a.Drop(ctx, old.Name, old.ObjectID)
+	if dropped {
+		t.Fatal("the owner of a table is dropped")
+	}
+	stays("destroy", err)
+	stays("attach", a.Grant(ctx, "owned", made, Writer))
+	superuser(t, ctx, "owned", `REASSIGN OWNED BY "owner-app" TO owned_schema_admin`)
+	if err := a.Grant(ctx, "owned", made, SchemaAdmin); err != nil {
+		t.Fatalf("after the operator's step: %v", err)
+	}
+	mustExec(t, ctx, as(t, ctx, made, "owned", map[string]string{"options": "-c role=owned_schema_admin"}), "the new app", "SELECT x FROM mine")
+}
+
+func TestDropTakesOnlyTheRoleOfTheIdentity(t *testing.T) {
+	ctx, a := needPostgres(t)
+	if _, err := a.Create(ctx, "dropped"); err != nil {
+		t.Fatal(err)
+	}
+	p := app("drop-app")
+	if err := a.Grant(ctx, "dropped", p, Writer); err != nil {
+		t.Fatal(err)
+	}
+	for _, oid := range []string{"", again(p).ObjectID} {
+		if dropped, err := a.Drop(ctx, p.Name, oid); dropped || err != nil || !hasRole(t, ctx, a, p.Name) {
+			t.Fatalf("with the identity %q: %v %v", oid, dropped, err)
+		}
+	}
+	if dropped, err := a.Drop(ctx, p.Name, strings.ToUpper(p.ObjectID)); !dropped || err != nil || hasRole(t, ctx, a, p.Name) {
+		t.Fatalf("drop: %v %v", dropped, err)
+	}
+	if dropped, err := a.Drop(ctx, p.Name, p.ObjectID); dropped || err != nil {
+		t.Fatalf("drop again: %v %v", dropped, err)
+	}
+}
+
+func TestAnAttachLeavesARoleThatShipelleDidNotMake(t *testing.T) {
+	ctx, a := needPostgres(t)
+	if _, err := a.Create(ctx, "foreign_db"); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ setup, want string }{
+		"by-hand":    {`CREATE ROLE "by-hand" LOGIN`, "not the role of an app"},
+		"an-admin":   {`SELECT pgaadauth_create_principal_with_oid('an-admin', 'oid-x', 'service', true, false); ALTER ROLE "an-admin" CREATEROLE`, "an administrator"},
+		"has-others": {`SELECT pgaadauth_create_principal_with_oid('has-others', 'oid-y', 'service', false, false); GRANT pg_monitor TO "has-others"`, "a member of pg_monitor"},
+	} {
+		superuser(t, ctx, Maintenance, strings.Split(c.setup, "; ")...)
+		err := a.Grant(ctx, "foreign_db", app(name), Writer)
+		if !errors.Is(err, ErrRoleStays) || !strings.Contains(err.Error(), c.want) || !hasRole(t, ctx, a, name) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if dropped, err := a.Drop(ctx, "an-admin", "oid-x"); dropped || !errors.Is(err, ErrRoleStays) || !hasRole(t, ctx, a, "an-admin") {
+		t.Errorf("drop of an administrator: %v %v", dropped, err)
+	}
 }

@@ -8,8 +8,10 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 const (
@@ -20,6 +22,10 @@ const (
 	Maintenance = "postgres"
 	Person      = "user"
 	Service     = "service"
+
+	connectTimeout = 10 * time.Second
+	dependentsLeft = "2BP01"
+	principals     = "pg_catalog.pgaadauth_list_principals(false) AS p(name, kind, oid, tenant, mfa, admin)"
 )
 
 var Roles = []string{SchemaAdmin, Writer, Reader}
@@ -30,6 +36,7 @@ var (
 	ErrDatabaseName = errors.New("database name must be lowercase letters, digits and underscores, starting with a letter, 2-40 long, and not postgres, template0, template1 or azure_*")
 	ErrRole         = errors.New("role must be schema_admin, writer or reader")
 	ErrNoDatabase   = errors.New("database not found")
+	ErrRoleStays    = errors.New("shipelle does not remove the Postgres role")
 )
 
 func CheckDatabase(db string) error {
@@ -80,6 +87,7 @@ func Entra(host, user string, token func(context.Context) (string, error)) Admin
 		cfg.Host, cfg.Port, cfg.Database, cfg.User, cfg.Password = host, Port, database, user, password
 		cfg.TLSConfig = &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
 		cfg.Fallbacks = nil
+		cfg.ConnectTimeout = connectTimeout
 		return pgx.ConnectConfig(ctx, cfg)
 	}}
 }
@@ -223,6 +231,21 @@ func (a Admin) Grant(ctx context.Context, db string, p Principal, role string) e
 	if err != nil {
 		return err
 	}
+	if ok && p.Type == Service && p.ObjectID != "" {
+		old, err := ownerOf(ctx, c, p.Name)
+		if err != nil {
+			return err
+		}
+		if !strings.EqualFold(old.oid, p.ObjectID) {
+			if err := replaceable(ctx, c, p.Name, old); err != nil {
+				return err
+			}
+			if err := dropRole(ctx, c, p.Name); err != nil {
+				return err
+			}
+			ok = false
+		}
+	}
 	switch {
 	case ok:
 	case p.ObjectID == "":
@@ -239,6 +262,117 @@ func (a Admin) Grant(ctx context.Context, db string, p Principal, role string) e
 		}
 	}
 	return run(ctx, c, stmts...)
+}
+
+type owner struct {
+	kind, oid string
+	admin     bool
+}
+
+func ownerOf(ctx context.Context, c *pgx.Conn, role string) (owner, error) {
+	var o owner
+	err := c.QueryRow(ctx, "SELECT p.kind, p.oid, p.admin::int = 1 FROM "+principals+" WHERE p.name = $1", role).Scan(&o.kind, &o.oid, &o.admin)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return owner{}, nil
+	}
+	return o, err
+}
+
+func (a Admin) Owner(ctx context.Context, role string) (string, error) {
+	c, err := a.Connect(ctx, Maintenance)
+	if err != nil {
+		return "", err
+	}
+	defer c.Close(context.Background())
+	o, err := ownerOf(ctx, c, role)
+	return o.oid, err
+}
+
+func groupsOf(ctx context.Context, c *pgx.Conn, role string) ([]string, error) {
+	rows, err := c.Query(ctx, `SELECT DISTINCT g.rolname::text FROM pg_auth_members a
+		JOIN pg_roles g ON g.oid = a.roleid
+		JOIN pg_roles m ON m.oid = a.member
+		WHERE m.rolname = $1 ORDER BY 1`, role)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+func isGroup(name string) bool {
+	for _, r := range Roles {
+		if db, ok := strings.CutSuffix(name, "_"+r); ok && CheckDatabase(db) == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func replaceable(ctx context.Context, c *pgx.Conn, role string, o owner) error {
+	why := ""
+	switch {
+	case o.kind != Service:
+		why = "it is not the role of an app"
+	case o.admin:
+		why = "it is an administrator of the server"
+	default:
+		groups, err := groupsOf(ctx, c, role)
+		if err != nil {
+			return err
+		}
+		for _, g := range groups {
+			if !isGroup(g) {
+				why = "it is a member of " + g + ", which shipelle did not give it"
+			}
+		}
+	}
+	if why == "" {
+		return nil
+	}
+	return fmt.Errorf("%w %s, which belongs to another identity than the app: %s. When nobody needs it, an Entra administrator of the server runs DROP ROLE %s; in the database postgres", ErrRoleStays, role, why, ident(role))
+}
+
+func dropRole(ctx context.Context, c *pgx.Conn, role string) error {
+	groups, err := groupsOf(ctx, c, role)
+	if err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if !isGroup(g) {
+			continue
+		}
+		if err := run(ctx, c, "REVOKE "+ident(g)+" FROM "+ident(role)); err != nil {
+			return err
+		}
+	}
+	err = run(ctx, c, "DROP ROLE "+ident(role))
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == dependentsLeft {
+		return fmt.Errorf("%w %s, because objects depend on it (%s), and it removes no data. An Entra administrator of the server gives them to another role with REASSIGN OWNED BY %s TO <role>; in each database named, takes the rights that are left with REVOKE, and then runs DROP ROLE %s; in the database postgres", ErrRoleStays, role, strings.ReplaceAll(pe.Detail, "\n", ", "), ident(role), ident(role))
+	}
+	if err != nil {
+		return fmt.Errorf("%w %s, because Postgres refused it (%w). An Entra administrator of the server runs DROP ROLE %s; in the database postgres", ErrRoleStays, role, err, ident(role))
+	}
+	return nil
+}
+
+func (a Admin) Drop(ctx context.Context, role, objectID string) (bool, error) {
+	c, err := a.Connect(ctx, Maintenance)
+	if err != nil {
+		return false, err
+	}
+	defer c.Close(context.Background())
+	o, err := ownerOf(ctx, c, role)
+	if err != nil || o.oid == "" || !strings.EqualFold(o.oid, objectID) {
+		return false, err
+	}
+	if o.admin {
+		return false, fmt.Errorf("%w %s, because it is an administrator of the server", ErrRoleStays, role)
+	}
+	if err := dropRole(ctx, c, role); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (a Admin) Revoke(ctx context.Context, db, principal string) (bool, error) {

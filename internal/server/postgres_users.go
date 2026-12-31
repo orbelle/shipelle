@@ -121,6 +121,14 @@ func memberRole(members []pgadmin.Member, who string) string {
 	return ""
 }
 
+func ownsRole(ctx context.Context, admin DBAdmin, app, principalID string) (bool, error) {
+	if principalID == "" {
+		return false, nil
+	}
+	owner, err := admin.Owner(ctx, app)
+	return strings.EqualFold(owner, principalID), err
+}
+
 func (s *Server) dbAdmin(w http.ResponseWriter, r *http.Request, caller Caller, action, db, who string) (DBAdmin, []pgadmin.Member, bool) {
 	if err := pgadmin.CheckDatabase(db); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
@@ -223,6 +231,16 @@ func (s *Server) grantUser(w http.ResponseWriter, r *http.Request, caller Caller
 		return
 	}
 	current := memberRole(members, who)
+	if current != "" && p.Type == pgadmin.Service && p.ObjectID != "" {
+		own, err := ownsRole(r.Context(), admin, who, p.ObjectID)
+		if err != nil {
+			s.pgFail(w, action, db, who, caller, err)
+			return
+		}
+		if !own {
+			current = ""
+		}
+	}
 	switch {
 	case add && current != "":
 		fail(w, http.StatusConflict, who+" already has role "+current+" on database "+db+": shipelle db users set-role "+db+" "+who+" <role>")
