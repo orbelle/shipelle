@@ -474,3 +474,50 @@ func TestUsersRolesOnOwnDatabaseOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAppMadeAgainDoesNotGetItsRoleBack(t *testing.T) {
+	ctx, a := needPostgres(t)
+	if _, err := a.Create(ctx, "again"); err != nil {
+		t.Fatal(err)
+	}
+	old := app("again-app")
+	if err := a.Grant(ctx, "again", old, Writer); err != nil {
+		t.Fatal(err)
+	}
+	again := Principal{Name: old.Name, ObjectID: "oid-of-the-new-identity", Type: Service}
+	refused := func(when string) {
+		t.Helper()
+		c, err := connect(ctx, again.Name, password(again), "again", nil)
+		if err == nil {
+			c.Close(ctx)
+			t.Fatalf("%s: the app made again signs in with the old role", when)
+		}
+		if sqlState(err) != "28P01" {
+			t.Fatalf("%s: %v", when, err)
+		}
+	}
+	refused("before an attach")
+	if m, err := a.Members(ctx, "again"); err != nil || fmt.Sprint(m) != "[{again-app writer}]" {
+		t.Fatalf("the old role stays a member: %v %v", m, err)
+	}
+	if err := a.Grant(ctx, "again", again, Writer); err != nil {
+		t.Fatal(err)
+	}
+	refused("after an attach")
+	c, err := connect(ctx, "postgres", "super-test-only", "postgres", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close(ctx)
+	mustExec(t, ctx, c, "the administrator", `DROP ROLE "again-app"`)
+	if _, err := c.Exec(ctx, "DELETE FROM principals WHERE name = 'again-app'"); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := a.Members(ctx, "again"); err != nil || len(m) != 0 {
+		t.Fatalf("members after the role is dropped: %v %v", m, err)
+	}
+	if err := a.Grant(ctx, "again", again, Writer); err != nil {
+		t.Fatal(err)
+	}
+	as(t, ctx, again, "again", nil)
+}

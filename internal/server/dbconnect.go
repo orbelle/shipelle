@@ -94,6 +94,9 @@ func (s *Server) connectDatabase(w http.ResponseWriter, r *http.Request, caller 
 		return
 	}
 	srv, admin, err := s.postgres(r.Context())
+	if err == nil {
+		err = s.databaseWithinLimit(r.Context(), caller, srv.name, db)
+	}
 	if err != nil {
 		s.pgFail(w, "db.connect", db, "", caller, err)
 		return

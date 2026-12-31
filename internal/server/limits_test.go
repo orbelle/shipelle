@@ -140,8 +140,13 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 		s.Registry = Registry{Server: testRegistry}
 		s.Data = NewDataService(Config{}, http.DefaultClient)
 	})
+	withBackups(az, "null")
+	az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[{"name":"web","tags":{"Database":"hello","DatabaseHost":"` + pgHost + `"}}]}`
 	e.giveAgents("deploy-bot")
-	open := []string{"GET /v1/me", "GET /v1/env", "GET /v1/settings", "POST /v1/checks/login", "GET /v1/apps", "GET /v1/secrets", "GET /v1/secrets-access", "GET /v1/storage", "POST /v1/storage/{bucket}", "DELETE /v1/storage/{bucket}", "POST /v1/registry/token"}
+	open := []string{"GET /v1/me", "GET /v1/env", "GET /v1/settings", "POST /v1/checks/login", "GET /v1/apps", "GET /v1/secrets", "GET /v1/secrets-access", "GET /v1/storage", "POST /v1/storage/{bucket}", "DELETE /v1/storage/{bucket}", "POST /v1/registry/token",
+		"GET /v1/databases", "POST /v1/databases/{db}/detach", "GET /v1/databases/{db}/backups", "GET /v1/databases/{db}/users", "GET /v1/databases/{db}/connect",
+		"GET /v1/services", "GET /v1/services/{service}", "GET /v1/services/{service}/{dataset}", "POST /v1/services/{service}/attach", "POST /v1/services/{service}/detach",
+		"GET /v1/data", "GET /v1/data/{dataset}", "POST /v1/data/{dataset}/attach", "POST /v1/data/{dataset}/detach"}
 	inside := []string{
 		"GET /v1/apps/{app}", "GET /v1/apps/{app}/logs", "GET /v1/apps/{app}/runs", "GET /v1/apps/{app}/releases",
 		"POST /v1/apps/{app}/create", "POST /v1/apps/{app}/scale", "POST /v1/apps/{app}/restart", "POST /v1/apps/{app}/stop", "POST /v1/apps/{app}/start", "DELETE /v1/apps/{app}", "POST /v1/apps/{app}/images/prune",
@@ -149,6 +154,7 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 		"POST /v1/apps/{app}/certs/{domain}", "DELETE /v1/apps/{app}/certs/{domain}", "GET /v1/apps/{app}/volumes", "POST /v1/apps/{app}/volumes", "DELETE /v1/apps/{app}/volumes/{volume}", "POST /v1/apps/{app}/redis", "DELETE /v1/apps/{app}/redis",
 		"POST /v1/apps/{app}/deploy", "POST /v1/apps/{app}/canary", "POST /v1/apps/{app}/rollback", "POST /v1/apps/{app}/releases/{version}/rollback", "GET /v1/apps/{app}/exec", "POST /v1/apps/{app}/exec",
 		"POST /v1/apps/{app}/tokens", "GET /v1/apps/{app}/tokens", "DELETE /v1/apps/{app}/tokens/{id}",
+		"/v1/proxy/{service}/{app}/{path...}",
 	}
 	subjects := routeSubjects(t)
 	callers := map[string]string{"bob@example.com": e.is.person("bob@example.com"), "cat@example.com": e.is.person("cat@example.com"), "agent:deploy-bot": agentCredential("deploy-bot")}
@@ -160,7 +166,7 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 		for _, app := range []string{"hello", "notes", "ghost", "shipelle"} {
 			path := r.pattern[strings.Index(r.pattern, "/"):]
 			path = routeWildcard.ReplaceAllString(strings.ReplaceAll(path, "{app}", app), "hello")
-			want := "this is not open to a limited entry yet"
+			want := "this is not open to a limited entry"
 			switch {
 			case subjects[r.pattern] == "aboutEnv":
 				want = "this is about the whole environment"
@@ -327,11 +333,14 @@ func TestWithoutALimitNothingChanges(t *testing.T) {
 func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 	t.Parallel()
 	for name, wants := range map[string][]string{
-		"../../docs/SPEC.md":     {"to named apps", "runs the image by digest", "the identity that Azure pulls images with", "pushes and pulls the images of the named apps", "shared images", "may only name identities that the app already has", "`shipelle exec` in a container app is refused while", "makes, lists and revokes the app tokens of the named apps", "A token that someone without a limit made is not held by a limit"},
-		"../../docs/settings.md": {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`", "runs its image by digest", "`pull identity kept from the code`", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "pushes and pulls the images of the apps inside", "`leftOut`", "### What a limited entry may deploy", "- **`image`** must be", "- **`identities`** may only name what the app already has", "### App tokens and a limit", "**A token carries the limit of the one who made it.**", "**A token that someone without a limit made is not held by a limit, whoever holds it.**"},
-		"../../docs/install.md":  {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key", "API version `" + appsAPI + "`", "runs its image by digest", "keeps the pull identity from the code", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "push the images of its own apps", "works for up to an hour more", "may deploy only images of the app's own repository", "403 that names `image` or `identities`", "makes, lists and revokes app tokens for its own apps", "A token that someone without a limit made is not held by a limit", "begin with `shipellepush-`", "| Basic | 100 | 100 |", "| Standard | 500 | 500 |", "| Premium | 50,000 | 50,000 |"},
-		"../cli/docs/auth.md":    {"`bob@example.com=deployer:web+orders-api`", "runs the image by its digest", "the identity that pulls its image", "pushes and pulls the images of the named apps", "`leftOut`", "may only name `identities` that the app already has", "makes, lists and revokes the tokens of the named apps", "A token that someone without a limit made is not held by a limit, and neither is whoever holds it"},
-		"../cli/docs/apps.md":    {"the repository stays and the output says so", "nothing is removed"},
+		"../../docs/SPEC.md":      {"to named apps", "runs the image by digest", "the identity that Azure pulls images with", "pushes and pulls the images of the named apps", "shared images", "may only name identities that the app already has", "`shipelle exec` in a container app is refused while", "makes, lists and revokes the app tokens of the named apps", "A token that someone without a limit made is not held by a limit", "sees the databases that a named app is attached to", "gives or takes no role", "only when the app and the service are both named", "only as a named app", "follows no redirect", "a database or a service that does not exist"},
+		"../../docs/settings.md":  {"`bob@example.com=deployer:web+orders-api`", "`agent:deploy-bot=deployer:web`", "at most 100", "`GET /v1/me`", "runs its image by digest", "`pull identity kept from the code`", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "pushes and pulls the images of the apps inside", "`leftOut`", "### What a limited entry may deploy", "- **`image`** must be", "- **`identities`** may only name what the app already has", "### App tokens and a limit", "**A token carries the limit of the one who made it.**", "**A token that someone without a limit made is not held by a limit, whoever holds it.**", "| Uses databases | Those that an app inside is attached to", "when the app and the service are both inside", "as an app inside to a service that is inside or that the app is attached to", "### Databases, services and proxy of a limited entry", "is the same when there is none of that name", "**No redirect.**", "`shipelle db create`, `shipelle db attach`"},
+		"../../docs/install.md":   {"`bob@example.com=deployer:web+orders-api`", "A limit does not reach the dashboard's agent key", "API version `" + appsAPI + "`", "runs its image by digest", "keeps the pull identity from the code", "| `SHIPELLE_SERVER_SHARED_IMAGES` |", "push the images of its own apps", "works for up to an hour more", "may deploy only images of the app's own repository", "403 that names `image` or `identities`", "makes, lists and revokes app tokens for its own apps", "A token that someone without a limit made is not held by a limit", "begin with `shipellepush-`", "| Basic | 100 | 100 |", "| Standard | 500 | 500 |", "| Premium | 50,000 | 50,000 |", "sees the databases that its own apps are attached to", "Someone without a limit creates and attaches databases", "### A database and an app that is made again", "**The app does not get the old role back.**", "**Its schedules do get the old rights.**", "`shipelle db users remove <database> <app>`", "`DROP ROLE \"<app>\";`"},
+		"../cli/docs/auth.md":     {"`bob@example.com=deployer:web+orders-api`", "runs the image by its digest", "the identity that pulls its image", "pushes and pulls the images of the named apps", "`leftOut`", "may only name `identities` that the app already has", "makes, lists and revokes the tokens of the named apps", "A token that someone without a limit made is not held by a limit, and neither is whoever holds it", "sees the databases that a named app is attached to", "creates or attaches none and gives no role", "when the app and the service are both named", "a service that is named or that the app is attached to"},
+		"../cli/docs/services.md": {"someone without a limit attaches the others", "a redirect of the service is not followed"},
+		"../cli/docs/data.md":     {"someone without a limit attaches the others"},
+		"../cli/docs/apps.md":     {"the repository stays and the output says so", "nothing is removed"},
+		"../cli/docs/deploy.md":   {"attached to with `shipelle db attach`", "someone without a limit creates"},
 	} {
 		b, err := os.ReadFile(name)
 		if err != nil {
@@ -341,9 +350,11 @@ func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 		if strings.HasSuffix(name, "settings.md") {
 			start = "### Limiting an entry to named apps\n\n**Limits are not finished."
 		}
-		if strings.HasSuffix(name, "apps.md") {
-			if !strings.Contains(string(b), wants[0]) || !strings.Contains(string(b), wants[1]) {
-				t.Errorf("%s does not say what a destroy by a limited entry keeps", name)
+		if strings.HasPrefix(name, "../cli/docs/") && !strings.HasSuffix(name, "auth.md") {
+			for _, want := range wants {
+				if !strings.Contains(string(b), want) {
+					t.Errorf("%s lacks %q", name, want)
+				}
 			}
 			continue
 		}
@@ -354,7 +365,7 @@ func TestDocsSayHowAnEntryIsLimited(t *testing.T) {
 		}
 		_, allowed, _ := strings.Cut(string(b), start)
 		allowed, _, _ = strings.Cut(allowed, "Limits are not finished")
-		for _, want := range []string{"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "status and logs", "in the dashboard", "their own setting for agents", "tokens", "scale", "destroy", "domains, volumes, buckets and redis", "canary`", "release", "`shipelle exec`", "databases, services", "proxy", "`shipelle auth docker`"} {
+		for _, want := range []string{"`shipelle env`", "`shipelle check login`", "`shipelle settings`", "status and logs", "in the dashboard", "their own setting for agents", "tokens", "scale", "destroy", "domains, volumes, buckets and redis", "canary`", "release", "`shipelle exec`", "databases", "services", "data set", "proxy", "`shipelle auth docker`"} {
 			if !strings.Contains(strings.ToLower(allowed), want) {
 				t.Errorf("%s does not say %q of what a limited entry may do", name, want)
 			}

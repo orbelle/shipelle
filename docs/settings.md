@@ -139,7 +139,7 @@ The server writes other entries to the same vault for itself: `shipelletoken--<i
 
 ### Limiting an entry to named apps
 
-**Limits are not finished. Do not use them to separate teams.** A limited entry may run, deploy and open the apps that it names, and make app tokens for them, but databases, services and proxy do not follow the limit yet, so they are refused.
+**Limits are not finished. Do not use them to separate teams.** A limited entry may run, deploy and open the apps that it names, make app tokens for them, and use the databases and services that they are attached to. None of this was tried in a real environment yet.
 
 App names after the level, behind a colon and joined with `+`, limit a person or an agent to these apps: `bob@example.com=deployer:web+orders-api`, `cat@example.com=reader:web` or `agent:deploy-bot=deployer:web`. An entry without a colon after its level has no limit.
 
@@ -153,8 +153,10 @@ App names after the level, behind a colon and joined with `+`, limit a person or
 | Runs commands, as a deployer | `shipelle exec` in the apps inside the limit. It is refused in a container app while the code of the app, or of one of its schedules, can still use the identity that Azure pulls images with. The answer says what to do: someone without a limit deploys the app, or you restart the server. A sandbox takes commands without this condition |
 | Signs Docker in, as a deployer | `shipelle auth docker` gives one sign-in that pushes and pulls the images of the apps inside, pulls the shared images, and reaches nothing else. With `--app` it is for one app. See [The registry sign-in of a limited entry](#the-registry-sign-in-of-a-limited-entry) |
 | Makes app tokens, as a deployer | `shipelle tokens create`, `list` and `revoke` for the apps inside the limit, also to revoke a token that someone else made. A limited reader only lists them. See [App tokens and a limit](#app-tokens-and-a-limit) |
+| Uses databases | Those that an app inside is attached to with `shipelle db attach`: `shipelle db list`, `shipelle db backup list` and `shipelle db users list`, and as a deployer `shipelle db connect`, for a person with a role of their own, and `shipelle db detach` from an app inside. The users of such a database can be apps outside. See [Databases, services and proxy of a limited entry](#databases-services-and-proxy-of-a-limited-entry) |
+| Uses services and data sets | `shipelle services` and `shipelle data` show the whole register. A deployer attaches one when the app and the service are both inside, detaches one from an app inside, and runs `shipelle proxy` as an app inside to a service that is inside or that the app is attached to |
 | Sees in the dashboard | The same list, where an app outside has no link. The page, the load and the logs of the apps inside, with the names of their secrets. The settings, with the names of the global secrets. The install page. A deployer scales, restarts, stops, starts and deletes the apps inside there, and changes the access of their secrets and their own setting for agents |
-| Is refused | Everything else, also for the apps inside: databases, services, the data service and proxy. The values of the global secrets and every change of them, and everything of the whole environment |
+| Is refused | Everything else, also for the apps inside: `shipelle db create`, `shipelle db attach`, and to add, change or remove a user of a database. The values of the global secrets and every change of them, and everything of the whole environment |
 
 - A refusal is a 403 that names the limit and what the call was about, whether or not that app exists. The server reads nothing of the app before it refuses, and logs `denied`.
 - Whose a bucket or a domain is, the server knows only from Azure, so it reads that first. It changes nothing, and the 403 names the bucket or the domain and not the app that has it. A bucket that does not exist gets the same answer when it is to be destroyed, and so does a domain that the app does not have when it is to be removed.
@@ -182,6 +184,14 @@ A deploy by a limited entry, or with an app token that one made, is refused with
 - **The answer** names the repositories that can be pushed in `repositories`, joined by a comma and a space, and those that can only be read in `readOnly`.
 - **The scope map** is named after its rights, so two entries with the same apps share one, and a changed limit or list of shared images gets another. At every `shipelle auth docker`, whoever runs it, the server removes the ones that no token uses and no entry needs.
 - **A changed limit counts at the next sign-in.** One that was made before works for up to an hour more, with its old rights. [install.md](install.md#the-registry-sign-in-and-a-limit) says how to end it at once, and how many tokens and scope maps a registry holds.
+
+### Databases, services and proxy of a limited entry
+
+- **Someone without a limit makes the connection to what is outside.** They run `shipelle db attach`, and `shipelle attach` or `shipelle data attach` for a service outside, once, and the app keeps it. A role that `shipelle db users add` gave to an app is no attachment, so it does not open the database to a limited entry.
+- **Which apps a database has, and what an app is attached to,** the server knows only from Azure, so it reads that first. The 403 names the database or the service that was asked for, not the app that has it, and is the same when there is none of that name.
+- **The register of services and data sets is open to every entry.** It is what teams publish to each other.
+- **No redirect.** For a limited caller the server does not follow a redirect of a service. `shipelle proxy` passes its status on, without the address.
+- **A database outlives its app.** Before you give a name to another team, see [A database and an app that is made again](install.md#a-database-and-an-app-that-is-made-again).
 
 ### App tokens and a limit
 

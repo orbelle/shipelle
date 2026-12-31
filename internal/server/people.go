@@ -172,6 +172,21 @@ var limitedRoutes = map[string]bool{
 	"GET /v1/storage":                                 true,
 	"POST /v1/storage/{bucket}":                       true,
 	"DELETE /v1/storage/{bucket}":                     true,
+	"GET /v1/databases":                               true,
+	"POST /v1/databases/{db}/detach":                  true,
+	"GET /v1/databases/{db}/backups":                  true,
+	"GET /v1/databases/{db}/users":                    true,
+	"GET /v1/databases/{db}/connect":                  true,
+	"GET /v1/services":                                true,
+	"GET /v1/services/{service}":                      true,
+	"GET /v1/services/{service}/{dataset}":            true,
+	"POST /v1/services/{service}/attach":              true,
+	"POST /v1/services/{service}/detach":              true,
+	"GET /v1/data":                                    true,
+	"GET /v1/data/{dataset}":                          true,
+	"POST /v1/data/{dataset}/attach":                  true,
+	"POST /v1/data/{dataset}/detach":                  true,
+	"/v1/proxy/{service}/{app}/{path...}":             true,
 	"POST /v1/apps/{app}/redis":                       true,
 	"DELETE /v1/apps/{app}/redis":                     true,
 	"POST /v1/registry/token":                         true,
@@ -202,7 +217,7 @@ func (s *Server) withinLimit(who string, t target) error {
 	if apps == nil || t.about == aboutNoApp {
 		return nil
 	}
-	why := "this is not open to a limited entry yet"
+	why := "this is not open to a limited entry"
 	switch {
 	case t.about == aboutPathApp && !slices.Contains(apps, t.app):
 		why = "this is about " + t.app

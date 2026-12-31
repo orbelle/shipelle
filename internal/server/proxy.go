@@ -27,6 +27,10 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, caller Caller) {
 		fail(w, http.StatusForbidden, "a proxied call is made by a person: shipelle login")
 		return
 	}
+	if err := s.attachedWithinLimit(r.Context(), caller, name, "", app); err != nil {
+		s.dataFail(w, "proxy", app, caller, err)
+		return
+	}
 	svc, err := s.service(r.Context(), name)
 	if err != nil {
 		s.dataFail(w, "proxy", app, caller, err)
@@ -86,7 +90,7 @@ func (s *Server) proxy(w http.ResponseWriter, r *http.Request, caller Caller) {
 	req.Header.Set("Authorization", "Bearer "+tok)
 	req.Header.Set(HeaderAsApp, a.Identity.PrincipalID)
 	req.Header.Set(HeaderPerson, caller.Name)
-	resp, err := s.Data.client().Do(req)
+	resp, err := s.Data.clientFor(caller).Do(req)
 	if err != nil {
 		s.Log.Warn("proxy", append(log, "status", http.StatusBadGateway, "reason", "unreachable")...)
 		fail(w, http.StatusBadGateway, svc.label()+" cannot be reached: "+err.Error())

@@ -126,7 +126,10 @@ func (s *Server) dbAdmin(w http.ResponseWriter, r *http.Request, caller Caller, 
 		fail(w, http.StatusBadRequest, err.Error())
 		return nil, nil, false
 	}
-	_, admin, err := s.postgres(r.Context())
+	srv, admin, err := s.postgres(r.Context())
+	if err == nil {
+		err = s.databaseWithinLimit(r.Context(), caller, srv.name, db)
+	}
 	if err != nil {
 		s.pgFail(w, action, db, who, caller, err)
 		return nil, nil, false
