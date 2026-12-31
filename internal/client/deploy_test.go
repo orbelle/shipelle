@@ -51,6 +51,9 @@ func TestClientRollback(t *testing.T) {
 	if got[0].method != "POST" || got[0].path != "/v1/apps/hello/rollback" || got[0].body != `{"failed":"hello--d1"}` {
 		t.Fatalf("request %+v", got[0])
 	}
+	if _, err := server(t, 409, `{"error":"cpu 4 is above the limit","code":"over_limit"}`, &got).Rollback(context.Background(), "hello", "hello--d1"); err == nil || errors.Is(err, ErrNothingHealthy) || !strings.Contains(err.Error(), "cpu 4 is above the limit") {
+		t.Fatalf("a refusal by a limit: %v", err)
+	}
 	if _, err := server(t, 409, `{"error":"nothing healthy"}`, &got).Rollback(context.Background(), "hello", "hello--d1"); !errors.Is(err, ErrNothingHealthy) {
 		t.Fatalf("409: %v", err)
 	}

@@ -125,3 +125,27 @@ func TestEnvAccountIsTheServersCaller(t *testing.T) {
 		t.Fatalf("code %d, output %q, stderr %q", code, out, errOut)
 	}
 }
+
+func TestEnvShowsTheAppLimits(t *testing.T) {
+	f := newFakeReadServer(t)
+	f.env = strings.TrimSuffix(f.env, "}") + `,"appLimits":{"count":20,"cpu":2.5,"memory":"4Gi","replicas":5}}`
+	if code, out, errOut := runEnv(f.deps()); code != 0 || !strings.HasSuffix(out, "\napp limits      at most container apps 20, cpu 2.5, memory 4Gi, replicas of one app 5\n") {
+		t.Errorf("code %d, output %q, stderr %q", code, out, errOut)
+	}
+	code, out, _ := runEnv(f.deps(), "--json")
+	var v struct{ AppLimits map[string]any }
+	if code != 0 || json.Unmarshal([]byte(out), &v) != nil || len(v.AppLimits) != 4 || v.AppLimits["memory"] != "4Gi" {
+		t.Errorf("code %d, output %q", code, out)
+	}
+	f.env = strings.Replace(f.env, `"count":20,"cpu":2.5,"memory":"4Gi",`, "", 1)
+	if _, out, _ := runEnv(f.deps()); !strings.HasSuffix(out, "\napp limits      at most replicas of one app 5\n") {
+		t.Errorf("one alone: %q", out)
+	}
+}
+
+func TestHelpDescribesTheAppLimits(t *testing.T) {
+	var out, errOut bytes.Buffer
+	if code := runWith(deps{}, []string{"help", "deploy"}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "Limits on container apps") || !strings.Contains(out.String(), "`shipelle env` shows the limits that are set") {
+		t.Errorf("code %d, stderr %q", code, errOut.String())
+	}
+}

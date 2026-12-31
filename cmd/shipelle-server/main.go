@@ -90,6 +90,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 		AppIdentities: cfg.AppIdentityMap(),
 		Sandboxes:     server.NewSandboxes(cfg, server.FromCredential(cred, sandboxes.TokenScope), hc),
 		SandboxLimits: cfg.SandboxLimits,
+		AppLimits:     cfg.AppLimits,
 		Log:           log,
 		Login:         server.LoginCheck{HTTP: hc},
 		SignIn:        server.SignIn{Issuer: cfg.ClerkIssuer, ClientID: cfg.ClerkCLIClientID},

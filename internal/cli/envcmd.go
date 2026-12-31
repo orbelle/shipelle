@@ -12,7 +12,7 @@ import (
 )
 
 var envUsage = map[string]string{
-	"":       "shipelle env [--env NAME] [--json]   the environment's scope and who is signed in",
+	"":       "shipelle env [--env NAME] [--json]   the environment's scope, who is signed in and the limits on container apps",
 	"add":    "shipelle env add <server URL> [--json]   asks the server its name and records it; the first one added becomes the default",
 	"list":   "shipelle env list [--json]   the environments this machine knows, their servers, the default and your sign-ins",
 	"use":    "shipelle env use <name> [--json]   makes it the default",

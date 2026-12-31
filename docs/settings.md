@@ -56,6 +56,10 @@ The server takes no secret value from an environment variable or a file. A secre
 | `SHIPELLE_SERVER_SANDBOX_MAX_COUNT` | The highest number of sandboxes in the first group of `SHIPELLE_SERVER_SANDBOX_GROUPS`, as a whole number of at least 1. The deploy of one more is refused: see [Limits](#limits-on-sandboxes). The server does not start with another value. | No limit on the number. |
 | `SHIPELLE_SERVER_SANDBOX_MAX_CPU` | The most cpu of one sandbox, in cores as in `deploy/app.toml`, such as `4`. The deploy of a larger one is refused. The server does not start with a value that is not a number above 0. | No limit but Azure's. |
 | `SHIPELLE_SERVER_SANDBOX_MAX_MEMORY` | The most memory of one sandbox, in Gi as in `deploy/app.toml`, such as `8Gi`. The deploy of a larger one is refused. The server does not start with a value that is not a size above 0 in Gi. | No limit but Azure's. |
+| `SHIPELLE_SERVER_APP_MAX_COUNT` | The highest number of container apps that shipelle makes in the env, as a whole number of at least 1. The deploy of one more new app is refused: see [Limits on container apps](#limits-on-container-apps). The server does not start with another value. | No limit on the number. |
+| `SHIPELLE_SERVER_APP_MAX_CPU` | The most cpu of one replica of a container app, in cores as in `deploy/app.toml`, such as `2`. A larger one is refused. The server does not start with a value that is not a number above 0. | No limit but Azure's. |
+| `SHIPELLE_SERVER_APP_MAX_MEMORY` | The most memory of one replica of a container app, in Gi as in `deploy/app.toml`, such as `4Gi`. A larger one is refused. The server does not start with a value that is not a size above 0 in Gi. | No limit but Azure's. |
+| `SHIPELLE_SERVER_APP_MAX_REPLICAS` | The highest maximum of replicas of one container app, as a whole number of at least 1. A higher one is refused. The server does not start with another value. | No limit but Azure's. |
 | `SHIPELLE_SERVER_SANDBOX_URL` | Endpoint of the sandbox data plane, for every group. | `https://management.<region>.azuredevcompute.io`, with the region of each group. |
 | `SHIPELLE_SERVER_DATA_APP` | Name of the data service app. | The `shipelle data` commands say that no data service is configured. |
 | `SHIPELLE_SERVER_DATA_AUDIENCE` | Entra audience of the data service. | `api://<tenant>/<SHIPELLE_SERVER_SERVICE_AUDIENCE_PREFIX><SHIPELLE_SERVER_DATA_APP>`. |
@@ -243,6 +247,18 @@ With `SHIPELLE_SERVER_SANDBOX_GROUPS` set, `shipelle apps` and the Apps page lis
 - **Two deploys at once.** The server counts before it builds the disk image, and again just before it makes the sandbox. When another app took the last place meanwhile, the deploy is refused then, and its disk image is removed.
 - **A group that cannot be read.** With a limit on the number, no sandbox is made while the server cannot count.
 - **What they do not limit.** They hold only for what shipelle deploys, and not for a sandbox that is made in Azure directly. They remove and stop nothing that is there, also when you lower them. They are not a limit on money: shipelle reads no price and no budget.
+
+### Limits on container apps
+
+`SHIPELLE_SERVER_APP_MAX_COUNT`, `SHIPELLE_SERVER_APP_MAX_CPU`, `SHIPELLE_SERVER_APP_MAX_MEMORY` and `SHIPELLE_SERVER_APP_MAX_REPLICAS` limit how many container apps shipelle makes and how large each may be. Each works without the others, and `shipelle env` shows those that are set. A deploy, `shipelle scale`, a scale in the dashboard, a rollback or a release that is put back that would go above one is refused with 409 before anything changes. The answer names the setting and its value, how much is used, and that the operator can raise it.
+
+- **What counts.** The container apps with the tag `ManagedBy=shipelle`, also those that are stopped or protected. The server itself, apps that shipelle did not make, sandboxes and the jobs of schedules are not counted.
+- **Two deploys at once.** The server counts an app from the moment that it starts to make it, so two new apps do not both take the last place. While it cannot count, it makes no new app.
+- **Size.** The limits are compared with `cpu`, `memory` and `[scale]` in `deploy/app.toml`, or with the default where they are not given: 0.5 cores, 2Gi for each core, and as `max` the larger of `min` and 1.
+- **An app that is above a limit that was set later** keeps running. Stop, start, restart, destroy, and a change of its secrets or what it is attached to, still work. So does a deploy or scale that makes it smaller, also when it is then still above the limit: its cpu, memory and maximum of replicas may not grow, and one of them, or the minimum of replicas, must be less. A deploy at the same size is refused.
+- **A canary or a release that is put back** is measured when its revision is made, and again when that revision gets traffic, by the size that the revision has in Azure. If a limit was set in between, a revision above it gets no traffic unless it is no larger than the one that has the traffic. Larger and smaller always mean compared with the revision that has the traffic.
+- **A rollback after a deploy that failed** goes back to a revision above a limit while that revision still runs, because nothing is added. When Azure has already stopped it, the rollback is refused unless it makes the app smaller.
+- **What they do not limit.** For a short time during a deploy, and for the whole of a canary, an app has the replicas of two revisions, and each has the maximum of its own. An app that is made or changed in Azure directly is not refused. They are not a limit on money: shipelle reads no price and no budget.
 
 ### The agent key
 

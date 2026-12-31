@@ -366,6 +366,21 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 			s.armFail(w, "app.deploy", app, caller, err)
 			return
 		}
+		err = s.revisionWithinLimits(r.Context(), app, dr.revision, existing.routedBeforeLatest(), appSize.noLargerThan)
+	} else {
+		err = s.deployWithinLimits(r.Context(), app, cfg, exists, existing.routedBeforeLatest())
+	}
+	if err != nil {
+		s.armFail(w, "app.deploy", app, caller, err)
+		return
+	}
+	if !exists {
+		free, err := s.placeForNewApp(r.Context(), app)
+		if err != nil {
+			s.armFail(w, "app.deploy", app, caller, err)
+			return
+		}
+		defer free()
 	}
 	if in := existing.Properties.Configuration.Ingress; dr.canary && staged && in != nil && in.TargetPort != 0 && in.TargetPort != cfg.Port {
 		fail(w, http.StatusConflict, fmt.Sprintf("app %s serves on port %d and %s names port %d: an app has one port for all its traffic, so this deploy takes no canary; nothing is changed", app, in.TargetPort, appconfig.File, cfg.Port))

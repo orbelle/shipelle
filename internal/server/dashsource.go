@@ -192,6 +192,7 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 		return "", status.Error(codes.NotFound, "No such action.")
 	}
 	var refused *protectedError
+	var over *appLimitError
 	var unconfirmed *confirmError
 	var partial *partialDestroyError
 	switch {
@@ -202,6 +203,9 @@ func (d DashActions) Act(ctx context.Context, c *dashpb.Caller, app, action stri
 	case errors.As(err, &refused):
 		s.Log.Warn("app."+action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "reason", refused.msg, "via", "dashboard")
 		return "", status.Error(codes.FailedPrecondition, refused.msg)
+	case errors.As(err, &over):
+		s.Log.Warn("app."+action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "app", app, "reason", over.msg, "via", "dashboard")
+		return "", status.Error(codes.FailedPrecondition, over.msg)
 	case errors.Is(err, arm.ErrNotFound):
 		return "", status.Error(codes.NotFound, action+" of "+app+" failed: app not found in env "+s.Env)
 	case err != nil:

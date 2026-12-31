@@ -4,6 +4,7 @@
 
 An environment is one shipelle server, known by the name the server gives itself. The CLI has none built in.
 
+- `shipelle env` shows the environment, who is signed in and, when the operator has set them, the limits on container apps (`app limits`, and `appLimits` with `--json`): see `shipelle help deploy`.
 - `shipelle env add <url>` asks the server for its name and records both. The first environment added becomes the default. Adding needs no sign-in.
 - `shipelle env list` lists the environments, `shipelle env use <name>` changes the default, and `shipelle env remove <name>` signs out of one and forgets it. Removing the default leaves no default until `shipelle env use` sets one. An environment whose server is gone can be removed by its URL.
 - `--env <name>` picks the environment of one command. `SHIPELLE_ENV` does the same for every command in a shell, and the flag wins. An unknown name fails and lists the known ones.

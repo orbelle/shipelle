@@ -150,6 +150,15 @@ name = "grpc"
 
 Another app dials `<app>:<port>`, here `search:9090`, as plaintext h2c (a gRPC client with insecure credentials; callers authenticate in the app, as on flycast). `shipelle status <app>` shows each port and the address to dial; `shipelle config` shows them before a deploy. At most 5 extra ports; a port equal to `port` or given twice is refused. A deploy without `[[ports]]` removes them. `examples/grpc` is a stdlib-only gRPC server and client that proves the call between two shipelle apps.
 
+## Limits on container apps
+
+The operator of an environment can limit the cpu and memory of one replica, the most replicas of one app, and the number of container apps. `shipelle env` shows the limits that are set. Without a limit nothing is refused for it.
+
+- A deploy, `shipelle scale`, a rollback or `shipelle releases rollback` that would go above a limit is refused, and nothing is changed. The message names the setting and its value, says how much is used now, and that the operator can raise it.
+- What the file leaves out is measured by its default: 0.5 cores, 2Gi for each core, and as `max` in `[scale]` the larger of `min` and 1.
+- An app that is already above a limit keeps running. It can be stopped, started, restarted, destroyed and made smaller, also when it is then still above the limit. Another deploy of it at the same size is refused.
+- The number holds the container apps that shipelle made, also stopped ones. Sandboxes and the jobs of schedules are not in it.
+
 ## Scale by requests, as fly concurrency
 
 `concurrency` in `[scale]` says how many requests one replica takes at once, as the concurrency setting of fly.io does:

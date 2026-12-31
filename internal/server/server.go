@@ -59,6 +59,8 @@ type Server struct {
 	AppIdentities map[string]string
 	Sandboxes     *sandboxes.Reader
 	SandboxLimits SandboxLimits
+	AppLimits     AppLimits
+	places        *appPlaces
 	posts         *openPosts
 	waits         *waits
 	signIns       *sync.RWMutex
@@ -94,6 +96,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.signIns == nil {
 		s.signIns = &sync.RWMutex{}
+	}
+	if s.places == nil {
+		s.places = &appPlaces{making: map[string]int{}}
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

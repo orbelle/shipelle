@@ -55,6 +55,10 @@ func (s *Server) shareTraffic(w http.ResponseWriter, r *http.Request, caller Cal
 		fail(w, http.StatusConflict, "no earlier revision of "+app+" has the traffic, so there is none to share with "+revision)
 		return
 	}
+	if err := s.revisionWithinLimits(r.Context(), app, revision, earlier, appSize.noLargerThan); err != nil {
+		s.armFail(w, "app.canary", app, caller, err)
+		return
+	}
 	traffic := []any{map[string]any{"revisionName": earlier, "weight": 100 - share}, map[string]any{"revisionName": revision, "weight": share}}
 	patch := map[string]any{"properties": map[string]any{"configuration": map[string]any{"ingress": map[string]any{"traffic": traffic}}}}
 	o, err := s.ARM.Update(r.Context(), http.MethodPatch, appPath(app), appsAPI, patch, nil, s.waiting().opEvery, s.waiting().opTries)
