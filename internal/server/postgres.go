@@ -151,7 +151,10 @@ func (s *Server) findPostgres(ctx context.Context) (pgServer, error) {
 
 func (s *Server) pgFail(w http.ResponseWriter, action, db, app string, caller Caller, err error) {
 	var u *pgUnavailable
+	var limited *AuthError
 	switch {
+	case errors.As(err, &limited):
+		s.armFail(w, action, app, caller, err)
 	case errors.As(err, &u):
 		s.Log.Warn(action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "database", db, "app", app, "reason", u.msg)
 		fail(w, http.StatusConflict, u.msg)
@@ -289,6 +292,9 @@ func (s *Server) dbTarget(w http.ResponseWriter, r *http.Request, caller Caller,
 		fail(w, http.StatusBadRequest, "body must be {\"app\": \"<app>\", \"role\": \"schema_admin|writer|reader\"}")
 		return "", body, dbApp{}, false
 	}
+	if !s.requestAppWithinLimit(w, action, body.App, caller) {
+		return "", body, dbApp{}, false
+	}
 	if err := pgadmin.CheckDatabase(db); err != nil {
 		fail(w, http.StatusBadRequest, err.Error())
 		return "", body, dbApp{}, false
@@ -402,11 +408,14 @@ func (s *Server) detachDatabase(w http.ResponseWriter, r *http.Request, caller C
 		return
 	}
 	app := body.App
-	if cur := a.Tags[databaseTag]; cur != "" && cur != db {
+	if cur := a.Tags[databaseTag]; caller.Apps == nil && cur != "" && cur != db {
 		fail(w, http.StatusConflict, "app "+app+" is attached to database "+cur+", not "+db)
 		return
 	}
-	_, admin, err := s.postgres(r.Context())
+	srv, admin, err := s.postgres(r.Context())
+	if err == nil && caller.Apps != nil && !attachedTo(a.Tags, srv.name, db) {
+		err = s.databaseRefusal(caller, db, app+" is not attached to")
+	}
 	if err != nil {
 		s.pgFail(w, "db.detach", db, app, caller, err)
 		return

@@ -187,6 +187,10 @@ func (s *Server) databases(w http.ResponseWriter, r *http.Request, caller Caller
 		s.readFail(w, "databases.list", "", caller, err)
 		return
 	}
+	if dbs, err = s.databasesWithinLimit(r.Context(), caller, dbs); err != nil {
+		s.readFail(w, "databases.list", "", caller, err)
+		return
+	}
 	if dbs == nil {
 		dbs = []databases.Database{}
 	}

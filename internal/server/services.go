@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -202,8 +203,8 @@ func (s *Server) service(ctx context.Context, name string) (Service, error) {
 	return Service{}, &dataUnavailable{http.StatusNotFound, "no published service " + name + " in env " + s.Env + ": " + serviceNames(list)}
 }
 
-func (s *Server) servicePage(ctx context.Context, svc Service, path string) (string, int, error) {
-	return s.fetchPage(ctx, svc.label(), svc.URL, path)
+func (s *Server) servicePage(ctx context.Context, caller Caller, svc Service, path string) (string, int, error) {
+	return s.fetchPage(ctx, caller, svc.label(), svc.URL, path)
 }
 
 type ServiceIndex struct {
@@ -214,9 +215,9 @@ type ServiceIndex struct {
 	Error    string      `json:"error,omitempty"`
 }
 
-func (s *Server) serviceIndex(ctx context.Context, svc Service) (ServiceIndex, error) {
+func (s *Server) serviceIndex(ctx context.Context, caller Caller, svc Service) (ServiceIndex, error) {
 	out := ServiceIndex{Service: svc, Routes: []DataRoute{}, Datasets: []string{}}
-	page, status, err := s.servicePage(ctx, svc, "/")
+	page, status, err := s.servicePage(ctx, caller, svc, "/")
 	if err != nil {
 		return out, err
 	}
@@ -241,7 +242,7 @@ func (s *Server) listServices(w http.ResponseWriter, r *http.Request, caller Cal
 		idx := ServiceIndex{Service: svc, Routes: []DataRoute{}, Datasets: []string{}}
 		if svc.URL == "" {
 			idx.Error = svc.label() + " has no ingress host name"
-		} else if got, err := s.serviceIndex(r.Context(), svc); err != nil {
+		} else if got, err := s.serviceIndex(r.Context(), caller, svc); err != nil {
 			idx.Error = err.Error()
 		} else {
 			idx = got
@@ -259,7 +260,7 @@ func (s *Server) describeService(w http.ResponseWriter, r *http.Request, caller 
 		s.dataFail(w, "services.describe", "", caller, err)
 		return
 	}
-	idx, err := s.serviceIndex(r.Context(), svc)
+	idx, err := s.serviceIndex(r.Context(), caller, svc)
 	if err != nil {
 		s.dataFail(w, "services.describe", "", caller, err)
 		return
@@ -286,7 +287,7 @@ func (s *Server) describeServiceDataset(w http.ResponseWriter, r *http.Request, 
 		s.dataFail(w, "services.describe", "", caller, err)
 		return
 	}
-	idx, err := s.serviceIndex(r.Context(), svc)
+	idx, err := s.serviceIndex(r.Context(), caller, svc)
 	if err != nil {
 		s.dataFail(w, "services.describe", "", caller, err)
 		return
@@ -295,7 +296,7 @@ func (s *Server) describeServiceDataset(w http.ResponseWriter, r *http.Request, 
 		fail(w, http.StatusNotFound, svc.label()+" serves no data set "+name+": "+knownSets(svc, idx.Datasets))
 		return
 	}
-	page, status, err := s.servicePage(r.Context(), svc, "/docs/"+name)
+	page, status, err := s.servicePage(r.Context(), caller, svc, "/docs/"+name)
 	if err != nil {
 		s.dataFail(w, "services.describe", "", caller, err)
 		return
@@ -325,7 +326,19 @@ func (s *Server) serviceTarget(w http.ResponseWriter, r *http.Request, caller Ca
 		fail(w, http.StatusBadRequest, "a data set name is lowercase letters, digits and -, starting with a letter, up to 31 long")
 		return Service{}, body, dbApp{}, false
 	}
-	svc, err := s.service(r.Context(), r.PathValue("service"))
+	if !s.requestAppWithinLimit(w, action, body.App, caller) {
+		return Service{}, body, dbApp{}, false
+	}
+	name := r.PathValue("service")
+	err := s.attachWithinLimit(caller, name)
+	if action == "services.detach" {
+		err = s.attachedWithinLimit(r.Context(), caller, name, cmp.Or(body.Dataset, wholeService), body.App)
+	}
+	if err != nil {
+		s.dataFail(w, action, body.App, caller, err)
+		return Service{}, body, dbApp{}, false
+	}
+	svc, err := s.service(r.Context(), name)
 	if err != nil {
 		s.dataFail(w, action, body.App, caller, err)
 		return svc, body, dbApp{}, false
@@ -422,7 +435,7 @@ func (s *Server) attachService(w http.ResponseWriter, r *http.Request, caller Ca
 		fail(w, http.StatusConflict, "app "+app+" has secrets named "+strings.Join(names, ", ")+", which shipelle attach sets: shipelle secrets unset them first")
 		return
 	}
-	idx, err := s.serviceIndex(r.Context(), svc)
+	idx, err := s.serviceIndex(r.Context(), caller, svc)
 	if err != nil {
 		s.dataFail(w, "services.attach", app, caller, err)
 		return

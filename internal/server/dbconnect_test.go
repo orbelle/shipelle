@@ -17,6 +17,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
+
+	"github.com/orbelle/shipelle/internal/azfake"
 )
 
 type fakePostgres struct {
@@ -62,6 +64,7 @@ func (f *fakePostgres) dial(_ context.Context, host, db, user, password string, 
 type connectEnv struct {
 	e     *apiEnv
 	fdb   *fakeDB
+	az    *azfake.Server
 	entra *fakeEntra
 	pg    *fakePostgres
 	logs  *lockedBuffer
@@ -70,13 +73,13 @@ type connectEnv struct {
 func newConnectAPI(t *testing.T, configured bool) *connectEnv {
 	ce := &connectEnv{entra: newFakeEntra(t, "person-entra-token"), pg: &fakePostgres{}, logs: &lockedBuffer{}}
 	ce.entra.interval = "0"
-	e, _, fdb := newDBAPI(t, func(s *Server) {
+	e, az, fdb := newDBAPI(t, func(s *Server) {
 		s.Log = slog.New(slog.NewJSONHandler(ce.logs, nil))
 		if configured {
 			s.DBConnect = DBConnect{SignIn: ce.entra.signIn(nil), Dial: ce.pg.dial}
 		}
 	})
-	ce.e, ce.fdb = e, fdb
+	ce.e, ce.fdb, ce.az = e, fdb, az
 	fdb.created["notes"] = true
 	fdb.roles["notes"] = map[string]string{"dev@example.com": "reader", "lead@example.com": "schema_admin"}
 	return ce

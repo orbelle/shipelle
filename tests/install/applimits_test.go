@@ -66,7 +66,7 @@ func TestTheLimitsDesignNamesFilesThatExist(t *testing.T) {
 
 func TestTheLimitsDesignSaysWhatIsBuilt(t *testing.T) {
 	top, _, _ := strings.Cut(repoFile(t, "docs/design-app-limits.md"), "\n## ")
-	if !strings.Contains(top, "**Only stories 1 to 8 of [the stories](#the-stories-in-order) are built.**") {
+	if !strings.Contains(top, "**Only stories 1 to 9 of [the stories](#the-stories-in-order) are built.**") {
 		t.Error("the top does not say which stories are built")
 	}
 }
@@ -106,6 +106,7 @@ func TestTheLimitsDesignSaysForEachWayOutWhetherItIsClosed(t *testing.T) {
 		"| A domain that an app outside has |":             {"**Closed**"},
 		"| A domain that is meant for an app outside":      {"A record", "**Stays open**"},
 		"| Database, by attaching |":                       {"**Closed.**"},
+		"| Database, by an app that is made again":         {"cannot sign in", "a schedule of the new app gets", "**Stays open**"},
 		"| An identity of the operator":                    {"**Closed**"},
 		"| The pull identity |":                            {"**Closed**", "`2025-01-01`"},
 		"| Another app's image":                            {"**Closed**"},
@@ -143,6 +144,7 @@ func TestTheLimitsDesignMarksWhatIsOpen(t *testing.T) {
 	needLines(t, limitsSection(t, "Not verified"), map[string][]string{
 		"| Point |": {"Settled by"},
 		"| Whether setting it on a running app starts a new revision": {"By Azure's documents", "in a real environment"},
+		"| That an app that is destroyed and made again":              {"By Azure's documents", "in a real environment"},
 		"| Whether a later change":                                    {"By Azure's documents", "in a real environment"},
 	})
 	for _, line := range strings.Split(limitsSection(t, "Decisions for the owner"), "\n") {
