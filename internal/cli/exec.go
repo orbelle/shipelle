@@ -46,6 +46,7 @@ const (
 	noStartRetry   = 1
 	exitNotStarted = -1
 	exitSandbox    = -2
+	defaultShell   = "/bin/sh"
 )
 
 const (
@@ -83,7 +84,7 @@ func execApp(d deps, args []string, stdout, stderr io.Writer) int {
 	fs, envName, asJSON, err := readFlags("exec", args, func(fs *flag.FlagSet) {
 		replica = fs.String("replica", "", "replica name (default: the first of the latest ready revision)")
 		container = fs.String("container", "", "container name (default: the replica's first)")
-		shell = fs.String("shell", "/bin/sh", "the shell to start in the replica")
+		shell = fs.String("shell", defaultShell, "the shell to start in the replica")
 	})
 	if err != nil || fs.NArg() != 1 || (command != nil && len(command) == 0) || (*asJSON && command == nil) {
 		fmt.Fprintln(stderr, execUsage)
@@ -101,14 +102,17 @@ func execApp(d deps, args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	opts := client.ExecOptions{Replica: *replica, Container: *container, Shell: *shell}
+	opts := client.ExecOptions{Replica: *replica, Container: *container}
+	if *shell != defaultShell {
+		opts.Shell = *shell
+	}
 	for restarts := 0; ; restarts++ {
 		sess, code := openExec(ctx, d, c, label, app, opts, command != nil, stderr)
 		if code == exitSandbox {
 			if command == nil {
 				return 1
 			}
-			if *replica != "" || *container != "" || *shell != "/bin/sh" {
+			if *replica != "" || *container != "" || *shell != defaultShell {
 				fmt.Fprintf(stderr, "shipelle: %s runs as a sandbox, which has no replicas or containers and runs the command without a shell: leave out --replica, --container and --shell\n", app)
 				return 2
 			}
