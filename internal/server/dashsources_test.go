@@ -296,6 +296,22 @@ func TestAnAppAttachedToTheWholeDataServiceHasEveryDataSet(t *testing.T) {
 	e.wantRow(t, r.body, "search", "data set", "yes", "web")
 }
 
+func TestAnAppAttachedToADataServiceWithoutDataSetsShowsWhetherTheServiceAnswers(t *testing.T) {
+	t.Parallel()
+	e := newSourcesDashboard(t, "dev@example.com=reader")
+	e.az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[` + sourceApp("web", `,"DataSets":"*:reader"`) + `]}`
+	for _, c := range []struct {
+		fail   int
+		answer string
+	}{{0, "yes"}, {503, "no"}} {
+		e.data.mu.Lock()
+		e.data.pages["/"], e.data.fail = "# Data service\n\n## Data sets\n", c.fail
+		e.data.mu.Unlock()
+		e.collect(t)
+		e.wantRow(t, e.do("GET", "/data-sources", "").body, "data-api", "data set", c.answer, "web")
+	}
+}
+
 func TestTheSpecListsTheDataSourcesPageAsADifference(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile("../../docs/SPEC.md")

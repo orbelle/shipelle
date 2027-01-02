@@ -50,8 +50,9 @@ type sourcesPage struct {
 }
 
 type appSources struct {
-	Rows  []sourceRow
-	Error string
+	Rows    []sourceRow
+	Pending bool
+	Note    string
 }
 
 func unreadNote(many string) string {
@@ -104,9 +105,9 @@ func (f *Front) sourcesOf(r *http.Request, sess Session, app string) appSources 
 	all, err := f.Backend.ListDataSources(r.Context(), &dashpb.ListDataSourcesRequest{Caller: callerOf(sess)})
 	if err != nil {
 		f.log().Error("datasources.list", "caller", sess.Email, "app", app, "error", err.Error())
-		return appSources{Error: unreadNote("data sources")}
+		return appSources{Note: unreadNote("data sources")}
 	}
-	var out appSources
+	out := appSources{Pending: all.GetPending()}
 	var notes []string
 	for _, g := range sourcesPageOf(all, false).Kinds {
 		for _, row := range g.Rows {
@@ -118,6 +119,6 @@ func (f *Front) sourcesOf(r *http.Request, sess Session, app string) appSources 
 			notes = append(notes, g.Note)
 		}
 	}
-	out.Error = strings.Join(notes, " ")
+	out.Note = strings.Join(notes, " ")
 	return out
 }

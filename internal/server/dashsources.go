@@ -214,16 +214,16 @@ func (s *Server) dataSetSources(ctx context.Context, apps []publishedApp) ([]*da
 	}
 	for _, a := range apps {
 		for _, c := range parseDataSets(a.Tags[dataSetsTag]) {
-			attached := []string{c.Dataset}
+			attached, answer := []string{c.Dataset}, dashpb.Answer_ANSWER_NO
 			if c.Dataset == wholeService {
 				attached = names
 				if len(names) == 0 {
-					attached = []string{s.Data.App}
+					attached, answer = []string{s.Data.App}, answerOf(err)
 				}
 			}
 			for _, name := range attached {
 				if sets[name] == nil {
-					sets[name] = &dashpb.DataSource{Name: name, Host: s.Data.App, Answer: dashpb.Answer_ANSWER_NO, Unlisted: true}
+					sets[name] = &dashpb.DataSource{Name: name, Host: s.Data.App, Answer: answer, Unlisted: true}
 				}
 				if d := sets[name]; !slices.Contains(d.Apps, a.Name) {
 					d.Apps = append(d.Apps, a.Name)
