@@ -265,10 +265,12 @@ curl -fsS -X POST "$fake/debug/device?access_ttl=300" >/dev/null
 
 step "shipelle login: a denied and an expired device code store nothing"
 for decision in denied expired; do
+  : >"$work/login.out"
   login_bin login --json >"$work/login.out" 2>&1 &
   login_pid=$!
   for _ in $(seq 1 50); do grep -q user_code "$work/login.out" && break; sleep 0.2; done
   code="$(sed -n 's/.*"user_code":"\([^"]*\)".*/\1/p' "$work/login.out" | head -1)"
+  [ -n "$code" ] || fail "no user code to be $decision: $(cat "$work/login.out")"
   if [ "$decision" = denied ]; then q="decision=denied"; else q="expire=true"; fi
   curl -fsS -X POST "$fake/debug/device?user_code=$code&$q" >/dev/null
   if wait "$login_pid"; then fail "shipelle login succeeded after $decision"; fi

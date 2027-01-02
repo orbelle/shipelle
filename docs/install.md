@@ -289,7 +289,7 @@ Set `SHIPELLE_SERVER_DEPLOYERS` to name the people of the environment with a lev
 |---|---|
 | `reader` | See apps, their status and logs, the names of secrets, databases, buckets, volumes, tokens and settings. It changes nothing and reads no secret value |
 | `deployer` | Also create, deploy, scale, stop and destroy apps, remove their old images, read and set their secrets, open sessions in apps and databases, and make app tokens |
-| `admin` | Also run `shipelle release`, change the company setting, and read and change the server's own secrets |
+| `admin` | Also run `shipelle release`, delete databases with `shipelle db delete`, change the company setting, and read and change the server's own secrets |
 
 Each level includes the one before it. Everyone who is not on the list is refused, and `SHIPELLE_SERVER_ADMINS` is not used, so give at least one person the level `admin`. The app tokens a person made stop working when they leave the list or become a reader, or for an app that is outside [their limit](settings.md#app-tokens-and-a-limit). The list is only in the container app's environment: change it there, and Azure starts a new revision that reads it.
 

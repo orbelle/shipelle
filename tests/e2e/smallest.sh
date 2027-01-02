@@ -49,6 +49,7 @@ expect_out "restarted e2e-app" "smallest install: restart" smallest restart e2e-
 
 step "smallest install: what is not set up is refused by name, and changes nothing"
 refused_unchanged smallest "no Postgres server in env dev" db create small
+refused_unchanged smallest "no Postgres server in env dev" db delete small --confirm small
 refused_unchanged smallest "env dev has no storage account for buckets: SHIPELLE_SERVER_STORAGE_ACCOUNT is unset" storage create -a e2e-app
 refused_unchanged smallest "env dev has no storage account for volumes: SHIPELLE_SERVER_STORAGE_ACCOUNT is unset" volumes create data -a e2e-app
 refused_unchanged smallest "no Redis is configured in env dev: SHIPELLE_SERVER_REDIS_URL is unset" redis attach -a e2e-app
