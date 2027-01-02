@@ -299,7 +299,13 @@ App names after the level limit an entry to these apps, such as `bob@example.com
 
 ### Guarded environments
 
-**Guarded environments are not finished. Make no environment a guarded one yet.** There is no setting for it, and no server checks a health proof. What works by now is the first part: the server of an environment signs that an image digest is healthy there. It needs no new resource, right or setting. [Health proofs](settings.md#health-proofs) says what `shipelle prove` and `shipelle proof-key` do.
+**Guarded environments are not finished. Make no environment a guarded one yet.** Set neither `SHIPELLE_SERVER_ENV_BEFORE` nor `SHIPELLE_SERVER_ENV_BEFORE_KEY`. What works by now:
+
+- The server of an environment signs that an image digest is healthy there. It needs no new resource, right or setting. [Health proofs](settings.md#health-proofs) says what `shipelle prove` and `shipelle proof-key` do, and `shipelle proof-key replace`.
+- A server that has one of the two settings is guarded. `shipelle deploy` then makes a request when it has a valid proof, and is refused when it has none, and `shipelle requests` shows the open requests.
+- Nothing can approve a request yet, and there is no emergency deploy. So a guarded environment takes no deploy at all.
+
+[Guarded environments](settings.md#guarded-environments) says more.
 
 ### A database and an app that is made again
 

@@ -62,12 +62,25 @@ func (r storedRelease) source() (registry, repo, tag string) {
 	return registry, repo, tag
 }
 
-func packConfigs(list []keptConfig) []byte {
+func pack(v any) []byte {
 	var b bytes.Buffer
 	z := gzip.NewWriter(&b)
-	_ = json.NewEncoder(z).Encode(list)
+	_ = json.NewEncoder(z).Encode(v)
 	_ = z.Close()
 	return b.Bytes()
+}
+
+func unpack(packed []byte, into any) error {
+	z, err := gzip.NewReader(bytes.NewReader(packed))
+	if err != nil {
+		return err
+	}
+	return json.NewDecoder(z).Decode(into)
+}
+
+func asJSONText(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }
 
 func fitsEntry(packed []byte) bool {
@@ -81,11 +94,7 @@ func (s *Server) readConfigs(ctx context.Context, app string) ([]keptConfig, err
 		return nil, err
 	}
 	var list []keptConfig
-	z, err := gzip.NewReader(bytes.NewReader(packed))
-	if err == nil {
-		err = json.NewDecoder(z).Decode(&list)
-	}
-	if err != nil {
+	if unpack(packed, &list) != nil {
 		return nil, errors.New(configsKey(app) + " is unreadable in the vault")
 	}
 	return list, nil
@@ -101,10 +110,10 @@ func (s *Server) keepConfig(ctx context.Context, app string, kept keptConfig) {
 	list, err := s.readConfigs(ctx, app)
 	if err == nil {
 		list = append(list, kept)
-		packed := packConfigs(list)
+		packed := pack(list)
 		for len(list) > 1 && !fitsEntry(packed) {
 			list = list[1:]
-			packed = packConfigs(list)
+			packed = pack(list)
 		}
 		if fitsEntry(packed) {
 			err = s.writeSetting(ctx, configsKey(app), packed)
@@ -168,7 +177,7 @@ func (s *Server) dropReleases(ctx context.Context, app string) {
 	}
 	recording.Lock()
 	defer recording.Unlock()
-	for _, key := range []string{releasesKey(app), configsKey(app)} {
+	for _, key := range []string{releasesKey(app), configsKey(app), requestKey(app)} {
 		if err := s.Vault.Delete(ctx, key); err != nil && !errors.Is(err, ErrSecretNotFound) {
 			s.Log.Error("app.releases", "app", app, "step", "removal", "error", err.Error())
 		}
@@ -385,6 +394,12 @@ func (s *Server) rollbackRelease(w http.ResponseWriter, r *http.Request, caller 
 	if err != nil {
 		s.armFail(w, "app.rollback", app, caller, err)
 		return
+	}
+	if s.Guard.On() {
+		if err := s.wasHealthyHere(r.Context(), app, release, config, body.Revision); err != nil {
+			s.armFail(w, "app.rollback", app, caller, err)
+			return
+		}
 	}
 	s.audit("app.rollback", caller, app, "version", version, "image", release.Image, "revision", body.Revision)
 	s.deployConfig(w, r, caller, deployRequest{config: config, revision: body.Revision, timeout: time.Duration(body.TimeoutSeconds) * time.Second, back: &release})

@@ -143,7 +143,7 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 	withBackups(az, "null")
 	az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[{"name":"web","tags":{"Database":"hello","DatabaseHost":"` + pgHost + `"}}]}`
 	e.giveAgents("deploy-bot")
-	open := []string{"GET /v1/me", "GET /v1/env", "GET /v1/settings", "POST /v1/checks/login", "GET /v1/apps", "GET /v1/secrets", "GET /v1/secrets-access", "GET /v1/storage", "POST /v1/storage/{bucket}", "DELETE /v1/storage/{bucket}", "POST /v1/registry/token",
+	open := []string{"GET /v1/requests", "GET /v1/requests/{request}", "GET /v1/me", "GET /v1/env", "GET /v1/settings", "POST /v1/checks/login", "GET /v1/apps", "GET /v1/secrets", "GET /v1/secrets-access", "GET /v1/storage", "POST /v1/storage/{bucket}", "DELETE /v1/storage/{bucket}", "POST /v1/registry/token",
 		"GET /v1/databases", "POST /v1/databases/{db}/detach", "GET /v1/databases/{db}/backups", "GET /v1/databases/{db}/users", "GET /v1/databases/{db}/connect",
 		"GET /v1/services", "GET /v1/services/{service}", "GET /v1/services/{service}/{dataset}", "POST /v1/services/{service}/attach", "POST /v1/services/{service}/detach",
 		"GET /v1/data", "GET /v1/data/{dataset}", "POST /v1/data/{dataset}/attach", "POST /v1/data/{dataset}/detach"}

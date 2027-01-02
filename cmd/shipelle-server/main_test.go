@@ -131,6 +131,20 @@ func TestSharedImagesThatCannotBeReadStopTheStart(t *testing.T) {
 	}
 }
 
+func TestAnEnvironmentBeforeThatCannotBeReadStopsTheStart(t *testing.T) {
+	for _, c := range []struct{ setting, raw string }{{server.EnvBeforeSetting, "Not An Env"}, {server.EnvBeforeKeySetting, "no-key"}} {
+		set := map[string]string{c.setting: c.raw}
+		for _, name := range server.RequiredSettings() {
+			set[name] = "x"
+		}
+		var stderr strings.Builder
+		code := run(func(k string) string { return set[k] }, &stderr)
+		if out := stderr.String(); code != 2 || strings.Count(out, "\n") != 1 || !strings.Contains(out, c.setting+" ") {
+			t.Errorf("%s: exit %d: %s", c.setting, code, out)
+		}
+	}
+}
+
 func TestARefusedClientIsToldTheServersOwnAddress(t *testing.T) {
 	free, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

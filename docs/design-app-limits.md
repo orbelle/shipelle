@@ -102,6 +102,8 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | `GET /v1/apps/{app}/logs` | `internal/server/read.go` | Inside |
 | `GET /v1/apps/{app}/runs` | `internal/server/runs.go` | Inside. It shows the schedules of the app, and the result and output of their runs |
 | `GET /v1/apps/{app}/releases` | `internal/server/releases.go` | Inside |
+| `GET /v1/requests` | `internal/server/requests.go` | See the open requests of the apps inside. The others are left out |
+| `GET /v1/requests/{request}` | `internal/server/requests.go` | Inside, by the app that the ID names. The 403 for an app outside is the same whether or not there is such a request |
 | `POST /v1/apps/{app}/create` | `internal/server/registry.go` | Inside, also for a name that does not exist yet |
 | `POST /v1/apps/{app}/deploy` | `internal/server/deploy.go`, `internal/server/sandboxdeploy.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml) |
 | `POST /v1/apps/{app}/canary` | `internal/server/canary.go`, `internal/server/deploy.go` | Inside, with the [rules for the file](#the-rules-for-deployapptoml) |

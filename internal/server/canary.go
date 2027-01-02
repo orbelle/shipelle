@@ -11,6 +11,14 @@ func (s *Server) canary(w http.ResponseWriter, r *http.Request, caller Caller) {
 	if !ok {
 		return
 	}
+	if s.Guard.On() {
+		why := s.guardClosed()
+		if why == "" {
+			why = "env " + s.Env + " is guarded, and it takes no canary: run shipelle deploy without --canary, which makes a request; nothing is changed"
+		}
+		s.refuseGuarded(w, caller, s.asked(caller, r.PathValue("app"), body.Config), healthProof{}, why)
+		return
+	}
 	if body.Share < 0 || body.Share > 99 || body.Share == 0 && body.Revision == "" {
 		fail(w, http.StatusBadRequest, "share must be 1 to 99, the percentage of the traffic that the new release gets first")
 		return

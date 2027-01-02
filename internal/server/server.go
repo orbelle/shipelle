@@ -60,6 +60,7 @@ type Server struct {
 	Sandboxes     *sandboxes.Reader
 	SandboxLimits SandboxLimits
 	AppLimits     AppLimits
+	Guard         Guard
 	places        *appPlaces
 	posts         *openPosts
 	waits         *waits
@@ -163,6 +164,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/apps/{app}/create", s.kicks("api:create", s.deployer(aboutPathApp, slow(s.createApp))))
 	mux.HandleFunc("POST /v1/apps/{app}/images/prune", s.deployer(aboutPathApp, slow(s.pruneImages)))
 	mux.HandleFunc("POST /v1/apps/{app}/proof", s.deployer(aboutPathApp, slow(s.prove)))
+	mux.HandleFunc("GET /v1/requests", s.reader(aboutEnv, s.listRequests))
+	mux.HandleFunc("GET /v1/requests/{request}", s.reader(aboutEnv, s.showRequest))
 	mux.HandleFunc("GET /v1/proof-key", s.admin(aboutEnv, slow(s.showProofKey)))
 	mux.HandleFunc("POST /v1/proof-key/replace", s.admin(aboutEnv, slow(s.replaceProofKey)))
 	mux.HandleFunc("POST /v1/registry/token", s.deployer(aboutRequestApp, s.registryToken))

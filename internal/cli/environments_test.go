@@ -337,7 +337,7 @@ func TestUnknownEnvironmentFailsOnEveryCommandWithTheFlag(t *testing.T) {
 		"deploy": {"--tag", "v1"}, "scale": {"web", "--min", "0", "--max", "1"}, "restart": {"web"}, "stop": {"web"}, "start": {"web"}, "destroy": {"web", "--confirm", "web"}, "exec": {"web", "--", "true"},
 		"certs add": {"www.example.com", "-a", "web"}, "certs remove": {"www.example.com", "-a", "web"},
 		"redis attach": {"-a", "web"}, "redis detach": {"-a", "web"},
-		"prove": {"web", "prod"}, "proof-key": {}, "proof-key replace": {},
+		"prove": {"web", "prod"}, "requests": {}, "proof-key": {}, "proof-key replace": {},
 		"domains sync": {}, "release": {"v1.2.3"}, "check login": {}, "test": {},
 		"secrets list": {"web"}, "secrets get": {"web", "KEY"}, "secrets set": {"web", "KEY"}, "secrets import": {"web"}, "secrets unset": {"web", "KEY"}, "secrets deploy": {"web"}, "secrets sync": {}, "secrets export": {"web", "--reveal"}, "secrets access": {"web"},
 		"settings": {}, "init": {"--force"}, "config": {}, "update": {"--check"},

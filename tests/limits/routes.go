@@ -26,6 +26,15 @@ func (t *try) aboutCaller(ctx context.Context) error {
 		t.allowed(ctx, "`GET /v1/me`", "asks", who, http.MethodGet, "/v1/me", nil, inside)
 		t.allowed(ctx, "`GET /v1/env`", "asks", who, http.MethodGet, "/v1/env", nil, inside)
 		t.allowed(ctx, "`GET /v1/settings`", "asks", who, http.MethodGet, "/v1/settings", nil, nil)
+		t.allowed(ctx, "`GET /v1/requests`", "asks", who, http.MethodGet, "/v1/requests", nil, func(r reply) string {
+			for _, q := range rows(r, "requests") {
+				if app, _ := q["app"].(string); !slices.Contains(t.inside(), app) {
+					return "it shows a request for " + app
+				}
+			}
+			return ""
+		})
+		t.refusedAlike(ctx, "`GET /v1/requests/{request}`", "for an app outside", who, http.MethodGet, "/v1/requests/{it}-00000000", nil, "this is about {it}", t.outside(), t.nowhere())
 		t.allowed(ctx, noApp+"Settings of the environment", "reads the settings", who, http.MethodGet, "/v1/settings", nil, nil)
 		t.allowed(ctx, "`POST /v1/checks/login`", "asks", who, http.MethodPost, "/v1/checks/login", nil, nil)
 		r := t.allowed(ctx, "`GET /download/{$}`", "asks", who, http.MethodGet, "/download/", nil, nil)
