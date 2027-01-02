@@ -450,3 +450,29 @@ func (t *try) destroying(ctx context.Context) error {
 	}
 	return nil
 }
+
+func (t *try) deleting(ctx context.Context) error {
+	const look, remove = "`GET /v1/databases/{db}/deletion`", "`DELETE /v1/databases/{db}`"
+	db := t.dbOut()
+	if !t.up[db] {
+		t.missing(db, look)
+		t.missing(db, remove)
+		return nil
+	}
+	if t.up["attached"] {
+		if r := t.call(ctx, t.admin, http.MethodPost, "/v1/databases/"+db+"/detach", map[string]any{"app": t.outside()}); !r.ok() {
+			return errors.New("the admin cannot detach the database: " + r.String())
+		}
+		if err := t.runs(ctx, t.outside()); err != nil {
+			return err
+		}
+	}
+	t.allowed(ctx, look, "a database that no app uses", t.admin, http.MethodGet, "/v1/databases/"+db+"/deletion", nil, nil)
+	r := t.allowed(ctx, remove, "a database that no app uses", t.admin, http.MethodDelete, "/v1/databases/"+db, map[string]any{"confirm": db}, func(reply) string {
+		if server, err := t.databaseServer(ctx, db); err == nil && server != "" {
+			return "the database is still there"
+		}
+		return ""
+	})
+	return rolesLeft(r)
+}

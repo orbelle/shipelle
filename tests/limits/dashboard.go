@@ -119,6 +119,10 @@ func (t *try) dashboard(ctx context.Context) error {
 		t.shows(key, "an app inside", get(t.session, in+path), "")
 		t.hides(key, "an app outside", get(t.session, out+path))
 	}
+	t.dashSources(ctx, func() page {
+		post("/refresh", url.Values{})
+		return get(t.session, "/data-sources")
+	})
 	t.hides("`POST /apps/{app}/{action}`", "an app outside", post(out+"/start", url.Values{}))
 	t.shows("`POST /apps/{app}/{action}`", "an app inside", post(in+"/restart", url.Values{"confirm": {t.in()}}), "")
 	t.hides("`POST /apps/{app}/secrets-access`", "an app outside", post(out+"/secrets-access", url.Values{"default": {"all"}}))
@@ -133,6 +137,30 @@ func (t *try) dashboard(ctx context.Context) error {
 	t.shows("`GET /landing`", "the page", get(t.session, "/landing"), "")
 	t.shows("`POST /logout`", "which ends the session of the cookie", post("/logout", url.Values{}), "")
 	return t.runs(ctx, t.in())
+}
+
+func (t *try) dashSources(ctx context.Context, read func() page) {
+	const key = "`GET /data-sources`"
+	want := `data-testid="data-source-absent"`
+	if t.up["database"] {
+		want = `data-name="` + t.dbIn() + `"`
+	}
+	var p page
+	current := t.until(ctx, 6*time.Minute, 5*time.Second, func() bool {
+		p = read()
+		return p.err != nil || p.status != http.StatusOK || strings.Contains(p.text, want)
+	})
+	wrong := ""
+	for _, mark := range []string{`data-name="` + t.dbOut() + `"`, `data-kind="bucket" data-name="` + t.outside() + `"`, `href="/apps/` + t.outside() + `"`} {
+		if strings.Contains(p.text, mark) {
+			wrong = "it shows what belongs to the app outside"
+		}
+	}
+	if !current && wrong == "" {
+		t.judge(key, "person, the page", untried, "it does not show the present data sources")
+		return
+	}
+	t.shows(key, "the page", p, wrong)
 }
 
 func (t *try) dashSettings(ctx context.Context, post func(string, url.Values) page) error {

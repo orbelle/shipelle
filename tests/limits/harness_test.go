@@ -101,6 +101,7 @@ func (s fixedScope) Token(context.Context) (string, error) {
 
 type standRedis struct{}
 
+func (standRedis) Ping(context.Context) error                          { return nil }
 func (standRedis) Grant(context.Context, string, string, string) error { return nil }
 func (standRedis) Revoke(context.Context, string) (bool, error)        { return true, nil }
 
@@ -210,6 +211,7 @@ func (i *install) newServer() http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.RefreshGap = time.Millisecond
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	hc := &http.Client{Timeout: 30 * time.Second}

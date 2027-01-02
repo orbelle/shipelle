@@ -168,7 +168,12 @@ func TestARunSaysOfEachRowWhatHolds(t *testing.T) {
 	needAll(t, rowWith(t, out, "Whether a later change")[1], "with 2025-01-01", "with the older version 2024-03-01")
 	i.onlyPaymentsIsLeft()
 	i.showsNoSecret()
-	needAll(t, out, `DROP ROLE "trylimit_in_schema_admin"`)
+	for _, cell := range []string{"`GET /v1/databases/{db}/deletion`", "`DELETE /v1/databases/{db}`"} {
+		needAll(t, rowWith(t, out, cell)[1], "person, asks for the whole environment: 403", "agent, asks for the whole environment: 403", "admin, a database that no app uses: 200")
+	}
+	if strings.Contains(out, "COULD NOT REMOVE") {
+		t.Errorf("something is left: %s", out)
+	}
 	i.azure.mu.Lock()
 	defer i.azure.mu.Unlock()
 	for _, w := range i.azure.writes {
@@ -317,6 +322,23 @@ func TestAFailureRemovesWhatWasMadeAndNamesWhatIsLeft(t *testing.T) {
 	}
 }
 
+func TestRolesThatPostgresKeepsAreNamed(t *testing.T) {
+	i := newInstall(t, breakage{}, "SHIPELLE_SERVER_SANDBOX_GROUPS", "SHIPELLE_SERVER_STORAGE_ACCOUNT", "SHIPELLE_SERVER_REDIS_URL")
+	i.azure.rolesLeft = "trylimit_writer (it owns something)"
+	i.turn = onRequest(http.MethodPost, "/v1/apps/trylimit-in/deploy", func(w http.ResponseWriter, _ *http.Request, _ http.Handler) {
+		say(w, 500, map[string]string{"error": "broken"})
+	})
+	code, out := i.run(context.Background(), "--confirm", i.server.URL)
+	if code != exitLeft {
+		t.Errorf("exit %d", code)
+	}
+	needAll(t, out, "COULD NOT REMOVE the database trylimit_in", "DROP ROLE: trylimit_writer (it owns something)")
+	if code, out = i.run(context.Background(), "--remove", "--confirm", i.server.URL); code != exitHeld {
+		t.Errorf("--remove: exit %d: %s", code, out)
+	}
+	i.onlyPaymentsIsLeft()
+}
+
 func (i *install) adminToken() string {
 	c, err := auth.LoadCredentials(auth.CredentialsPath(i.dir+"/admin"), i.server.URL)
 	if err != nil {
@@ -330,13 +352,17 @@ func TestARuleThatIsBrokenIsReported(t *testing.T) {
 	admin := "Bearer " + i.adminToken()
 	open := []string{
 		"GET /v1/apps", "GET /v1/apps/trylimit-out/logs", "GET /v1/secrets-export", "POST /v1/registry/token", "POST /v1/services/trylimit-out/attach",
-		"GET /v1/proxy/trylimit-two/trylimit-in/go", "DELETE /v1/secrets/limits-try", "POST /apps/trylimit-out/start",
+		"GET /v1/proxy/trylimit-two/trylimit-in/go", "DELETE /v1/secrets/limits-try", "GET /v1/databases/trylimit_out/deletion", "DELETE /v1/databases/trylimit_out", "GET /data-sources", "POST /apps/trylimit-out/start",
 	}
 	var opened atomic.Int32
 	i.turn = func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if slices.Contains(open, r.Method+" "+r.URL.Path) {
 				opened.Add(1)
+				if r.URL.Path == "/data-sources" {
+					_, _ = io.WriteString(w, `<tr data-kind="bucket" data-name="trylimit-out">`)
+					return
+				}
 				if strings.HasPrefix(r.URL.Path, "/apps/") {
 					http.Redirect(w, r, "/", http.StatusSeeOther)
 					return
@@ -356,7 +382,7 @@ func TestARuleThatIsBrokenIsReported(t *testing.T) {
 	got := strings.Join(brokenRows(t, out), "\n")
 	needAll(t, got,
 		"`GET /v1/apps`", "`GET /v1/apps/{app}/logs`", "`GET /v1/secrets-export`", "`POST /v1/registry/token`", "`POST /v1/services/{service}/attach`",
-		"A published app that answers with a redirect", "`DELETE /v1/secrets/{name}`", "`POST /apps/{app}/{action}`", "Attaching a service or data set",
+		"A published app that answers with a redirect", "`DELETE /v1/secrets/{name}`", "`GET /v1/databases/{db}/deletion`", "`DELETE /v1/databases/{db}`", "`GET /data-sources`", "`POST /apps/{app}/{action}`", "Attaching a service or data set",
 		"`apps/<app>`, for each app inside", "Whether code in one private app", "Whether the verification id")
 	for _, fine := range []string{"`GET /v1/apps/{app}/runs`", "`GET /v1/secrets/{name}`", "The pull identity"} {
 		if strings.Contains(got, fine) {
@@ -400,6 +426,20 @@ func TestThePullIdentityIsTriedInsideTheApp(t *testing.T) {
 			}
 			i.onlyPaymentsIsLeft()
 		})
+	}
+}
+
+func TestTheStandInRunsTheNewestRevisionOfAName(t *testing.T) {
+	s := &standin{}
+	a := &standApp{name: "web", doc: map[string]any{}, secrets: map[string]string{}}
+	for range 2 {
+		s.change(a, map[string]any{"properties": map[string]any{
+			"configuration": map[string]any{},
+			"template":      map[string]any{"revisionSuffix": "same", "containers": []any{map[string]any{"name": "web"}}},
+		}}, appsAPI)
+	}
+	if rev := a.revision("web--same"); rev == nil || !rev.active || rev.replica.name != "web--same-2" {
+		t.Errorf("the revision is %+v", rev)
 	}
 }
 
@@ -473,5 +513,5 @@ func TestTheDesignSaysHowToRunTheScript(t *testing.T) {
 	}
 	section, _, _ = strings.Cut(section, "\n## ")
 	needAll(t, section, "go run ./tests/limits", "--server", "--confirm", "--admin", "--person", "--remove", "--prefix", agentVar, sessionVar,
-		"az login", "deployer:trylimit-box+trylimit-in+trylimit-two", "How long it takes", "What it can cost", "US$", "DROP ROLE")
+		"az login", "deployer:trylimit-box+trylimit-in+trylimit-two", "How long it takes", "What it can cost", "US$", "shipelle db delete", "DROP ROLE")
 }

@@ -99,6 +99,8 @@ func (t *try) onEnvironment(ctx context.Context) error {
 		{"`DELETE /v1/secrets/{name}`", http.MethodDelete, "/v1/secrets/" + tryName, nil},
 		{"`POST /v1/databases/{db}`", http.MethodPost, "/v1/databases/Limits-Try", nil},
 		{noApp + "Databases", http.MethodPost, "/v1/databases/Limits-Try", nil},
+		{"`GET /v1/databases/{db}/deletion`", http.MethodGet, "/v1/databases/" + t.dbOut() + "/deletion", nil},
+		{"`DELETE /v1/databases/{db}`", http.MethodDelete, "/v1/databases/" + t.dbOut(), nil},
 		{"`POST /v1/databases/{db}/attach`", http.MethodPost, "/v1/databases/" + t.dbOut() + "/attach", map[string]any{"app": t.in(), "role": "none"}},
 		{ways + "Database, by attaching", http.MethodPost, "/v1/databases/" + t.dbOut() + "/attach", map[string]any{"app": t.in(), "role": "none"}},
 		{"`POST /v1/databases/{db}/users`", http.MethodPost, "/v1/databases/" + t.dbOut() + "/users", nil},

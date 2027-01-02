@@ -438,7 +438,7 @@ Use an environment that its owner has named for this, best one where a mistake h
    ```
 
 3. Put the credential of the agent in the variable `SHIPELLE_TRY_AGENT`. To try the dashboard too, sign the limited person in to it and put the value of the cookie `shipelle_session` in `SHIPELLE_TRY_SESSION`. The script signs this session out. Without it, the rows of the dashboard could not be tried.
-4. Run `az login` as someone who may change container apps, registry tokens, scope maps and Postgres databases in the resource group.
+4. Run `az login` as someone who may change container apps, registry tokens and scope maps in the resource group.
 5. From the root of the repository, look first at what it would do. This makes nothing:
 
    ```sh
@@ -449,7 +449,7 @@ Use an environment that its owner has named for this, best one where a mistake h
 
 It makes only things whose names begin with `trylimit`, apart from registry sign-ins and the scope maps of a limit, whose names the server chooses. `--prefix` takes another beginning, and the entries then name those apps. It does not start when something of that name is there already.
 
-At its end, after a failure and after Ctrl-C, it removes what it made, and prints "COULD NOT REMOVE" for what stays. It writes what it makes to a record, a file in the user's cache folder or the one that `--record` names. After a crash, or when something stayed, the same command with `--remove` and `--confirm` does only the removing. Three things always stay: the Postgres roles of the two databases, for which it prints the `DROP ROLE` command, the deleted secrets in Key Vault until their time is over, and the logs.
+At its end, after a failure and after Ctrl-C, it removes what it made, and prints "COULD NOT REMOVE" for what stays. It writes what it makes to a record, a file in the user's cache folder or the one that `--record` names. After a crash, or when something stayed, the same command with `--remove` and `--confirm` does only the removing. It deletes its two databases as `shipelle db delete` does, one of them already in the run, to try that an admin may. When Postgres keeps a role of a database, the output names the role, and an Entra administrator of the server removes it with `DROP ROLE`. Two things always stay: the deleted secrets in Key Vault until their time is over, and the logs.
 
 It ends with 0 when all that it tried holds, 1 when a rule does not hold, 2 when it did not start, and 3 when something is left or it did not get to its end. `go run` itself ends with 1 for each of the last three, and prints the number as `exit status 2`: for a program that reads the code, run `go build -o limits ./tests/limits` and start `./limits` instead. The output shows no secret, but it names the install, the subscription and the apps. Take the two entries away afterwards.
 

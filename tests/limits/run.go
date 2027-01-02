@@ -58,6 +58,7 @@ func (t *try) tryAll(ctx context.Context) {
 		{"trying the dashboard", false, t.dashboard},
 		{"trying the sign-in of private apps", false, t.privateApps},
 		{"destroying the apps inside", false, t.destroying},
+		{"deleting a database", false, t.deleting},
 	} {
 		if ctx.Err() != nil {
 			return

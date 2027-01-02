@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/orbelle/shipelle/internal/arm"
-	"github.com/orbelle/shipelle/internal/pgadmin"
 )
 
 const (
@@ -153,14 +152,6 @@ func (t *try) removeAll(ctx context.Context) (left int) {
 	return len(kept)
 }
 
-func databaseRoles(db string) []string {
-	var out []string
-	for _, role := range pgadmin.Roles {
-		out = append(out, `"`+pgadmin.Group(db, role)+`"`)
-	}
-	return out
-}
-
 func gone(err error) error {
 	if errors.Is(err, arm.ErrNotFound) {
 		return nil
@@ -174,12 +165,13 @@ func (t *try) remove(ctx context.Context, i item) error {
 		if !t.mine(i.Name) {
 			return errors.New("the record names an app that is not one of this script")
 		}
-		return t.removed(ctx, "/v1/apps/"+i.Name, map[string]string{"confirm": i.Name})
+		_, err := t.removed(ctx, "/v1/apps/"+i.Name, map[string]string{"confirm": i.Name})
+		return err
 	case kindBucket:
 		if !t.mine(i.Name) {
 			return errors.New("the record names a bucket that is not one of this script")
 		}
-		err := t.removed(ctx, "/v1/storage/"+i.Name, nil)
+		_, err := t.removed(ctx, "/v1/storage/"+i.Name, nil)
 		if list := t.call(ctx, t.admin, http.MethodGet, "/v1/storage", nil); err != nil && list.status == http.StatusConflict && err.Error() == list.String() {
 			return nil
 		}
@@ -202,19 +194,19 @@ func (t *try) remove(ctx context.Context, i item) error {
 	return errors.New("the record names a kind that this script does not make")
 }
 
-func (t *try) removed(ctx context.Context, path string, body any) error {
+func (t *try) removed(ctx context.Context, path string, body any) (reply, error) {
 	var r reply
 	t.until(ctx, 2*time.Minute, 15*time.Second, func() bool {
 		r = t.call(ctx, t.admin, http.MethodDelete, path, body)
 		return r.ok() || r.status == http.StatusNotFound
 	})
 	if r.ok() || r.status == http.StatusNotFound {
-		return nil
+		return r, nil
 	}
 	if r.err != nil {
-		return r.err
+		return r, r.err
 	}
-	return errors.New(r.String())
+	return r, errors.New(r.String())
 }
 
 func (t *try) removeDatabase(ctx context.Context, db string) error {
@@ -225,10 +217,17 @@ func (t *try) removeDatabase(ctx context.Context, db string) error {
 	if err != nil || server == "" {
 		return err
 	}
-	if _, err = t.arm.Do(ctx, http.MethodDelete, postgresPath+server+"/databases/"+db, postgresAPI, nil, nil); gone(err) != nil {
+	r, err := t.removed(ctx, "/v1/databases/"+db, map[string]string{"confirm": db})
+	if err != nil {
 		return err
 	}
-	t.out.line("COULD NOT REMOVE the Postgres roles of the database %s: the server has no command for it. An administrator of Postgres runs: DROP ROLE %s;", db, strings.Join(databaseRoles(db), ", "))
+	return rolesLeft(r)
+}
+
+func rolesLeft(r reply) error {
+	if left := r.text("rolesLeft"); left != "" {
+		return errors.New("the database is deleted, and Postgres kept roles of it, which an Entra administrator of the server removes with DROP ROLE: " + left)
+	}
 	return nil
 }
 

@@ -26,10 +26,8 @@ const (
 	appsAPI     = "2025-01-01"
 	olderAPI    = "2024-03-01"
 	registryAPI = "2023-07-01"
-	postgresAPI = "2024-08-01"
 
-	appsPath     = "/providers/Microsoft.App/containerApps/"
-	postgresPath = "/providers/Microsoft.DBforPostgreSQL/flexibleServers/"
+	appsPath = "/providers/Microsoft.App/containerApps/"
 
 	limitMark = " is limited to the apps "
 	clientTag = "limits-try"

@@ -86,6 +86,7 @@ type standin struct {
 	databases  map[string]bool
 	roles      map[string]string
 	members    map[string]map[string]string
+	rolesLeft  string
 	redirects  []string
 	replicas   int
 	writes     []string
@@ -286,7 +287,7 @@ func (s *standin) revise(a *standApp, template map[string]any) {
 	properties := a.doc["properties"].(map[string]any)
 	rev := &standRevision{name: a.name + "--" + suffix, active: true, created: time.Now(), template: copied(properties["template"].(map[string]any))}
 	rev.replica = s.replica(a, rev)
-	a.revisions = append(a.revisions, rev)
+	a.revisions = append(slices.DeleteFunc(a.revisions, func(old *standRevision) bool { return old.name == rev.name }), rev)
 	properties["latestRevisionName"], properties["latestReadyRevisionName"] = rev.name, rev.name
 }
 
@@ -451,7 +452,7 @@ func (s *standin) postgres(w http.ResponseWriter, r *http.Request) {
 	rel := strings.Trim(strings.TrimPrefix(r.URL.Path, standPG), "/")
 	server := map[string]any{"name": "dev-pg", "properties": map[string]any{"fullyQualifiedDomainName": "dev-pg.postgres.database.azure.com", "state": "Ready"}}
 	value := []any{}
-	switch db, one := strings.CutPrefix(rel, "dev-pg/databases/"); {
+	switch {
 	case s.noPostgres:
 	case rel == "":
 		value = append(value, server)
@@ -462,10 +463,6 @@ func (s *standin) postgres(w http.ResponseWriter, r *http.Request) {
 		for name := range s.databases {
 			value = append(value, map[string]any{"name": name})
 		}
-	case one && r.Method == http.MethodDelete:
-		delete(s.databases, db)
-		w.WriteHeader(200)
-		return
 	case rel != "dev-pg/backups":
 		azureNo(w, 404, "ResourceNotFound")
 		return
@@ -529,6 +526,26 @@ func (a standAdmin) Drop(_ context.Context, role, _ string) (bool, error) {
 		delete(m, role)
 	}
 	return had, nil
+}
+
+func (a standAdmin) Use(ctx context.Context, db string) (pgadmin.Use, error) {
+	members, err := a.Members(ctx, db)
+	return pgadmin.Use{Members: members}, err
+}
+
+func (a standAdmin) Delete(ctx context.Context, db string, allow func(pgadmin.Use) error) (pgadmin.Use, string, error) {
+	use, err := a.Use(ctx, db)
+	if err == nil {
+		err = allow(use)
+	}
+	if err != nil {
+		return use, "", err
+	}
+	a.s.mu.Lock()
+	defer a.s.mu.Unlock()
+	delete(a.s.databases, db)
+	delete(a.s.members, db)
+	return use, a.s.rolesLeft, nil
 }
 
 type standNetwork struct {
