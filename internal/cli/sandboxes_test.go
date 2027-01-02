@@ -147,6 +147,9 @@ func TestExecRunsACommandInASandbox(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil || code != 3 || got["exit_code"] != 3.0 || got["output"] != long || got["stderr"] != "oops" || got["sandbox"] != "box-1" {
 		t.Errorf("%d %v", code, err)
 	}
+	if code, _, errOut := runCmd(d, "exec", "worker", "--shell", "/bin/sh", "--", "ls"); code != 3 || errOut != "oops" {
+		t.Errorf("the default shell: %d %q", code, errOut)
+	}
 	*calls = nil
 	for _, flag := range []string{"--replica", "--container", "--shell"} {
 		if code, _, errOut := runCmd(d, "exec", "worker", flag, "/bin/x", "--", "ls"); code != 2 || !strings.Contains(errOut, "leave out --replica, --container and --shell") {
