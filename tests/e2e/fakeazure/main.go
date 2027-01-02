@@ -704,7 +704,11 @@ func main() {
 	})
 	writes := &writeCounter{next: mux}
 	mux.HandleFunc("GET /debug/writes", writes.debug)
-	log.Fatal(http.ListenAndServe(":8090", writes))
+	addr := os.Getenv("FAKE_ADDR")
+	if addr == "" {
+		addr = ":8090"
+	}
+	log.Fatal(http.ListenAndServe(addr, writes))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

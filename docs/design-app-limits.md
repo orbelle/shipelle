@@ -4,7 +4,7 @@
 
 It was written from the code of v0.8.1 and of `shipelle certs` and `shipelle redis`, which came after that version. What the code or Azure's documents did not settle is in [Not verified](#not-verified), and what only the owner can settle is in [Decisions for the owner](#decisions-for-the-owner).
 
-Contents: [In short](#in-short) · [The setting](#the-setting) · [How the server decides](#how-the-server-decides) · [Routes](#every-route-of-the-server) · [Dashboard](#every-action-of-the-dashboard) · [Registry](#every-way-to-the-registry) · [What belongs to no app](#what-belongs-to-no-single-app) · [Tokens](#tokens) · [Ways out of an app](#ways-from-an-app-inside-to-one-outside) · [Registry sign-in](#the-registry-sign-in) · [Not verified](#not-verified) · [Decisions](#decisions-for-the-owner) · [Stories](#the-stories-in-order)
+Contents: [In short](#in-short) · [The setting](#the-setting) · [How the server decides](#how-the-server-decides) · [Routes](#every-route-of-the-server) · [Dashboard](#every-action-of-the-dashboard) · [Registry](#every-way-to-the-registry) · [What belongs to no app](#what-belongs-to-no-single-app) · [Tokens](#tokens) · [Ways out of an app](#ways-from-an-app-inside-to-one-outside) · [Registry sign-in](#the-registry-sign-in) · [Not verified](#not-verified) · [Trying it](#trying-it-in-a-real-environment) · [Decisions](#decisions-for-the-owner) · [Stories](#the-stories-in-order)
 
 ## In short
 
@@ -420,6 +420,46 @@ Nothing here was tried against Azure. These points come from Azure's documents, 
 | What a sandbox can reach over its network | It depends on the group | Story 10, and the operator |
 | That Azure lets the server list the owners of Postgres roles and remove a role that it made. By Azure's documents an Entra administrator does both, with `pgaadauth_list_principals` and `DROP ROLE`, and a role belongs to the id of an identity and not to its name. The tests against Postgres use a stand-in for these functions and for the Entra sign-in | When the list is refused, `shipelle db attach`, giving an app a role with `shipelle db users`, and a deploy with schedules fail with the reason and give no right. When only the removal is refused, the message tells the operator to remove the role | Story 10, in a real environment |
 | Whether Azure offers rules between apps of one Container Apps environment. None were found in its documents | They could narrow what stays open in the network | Story 10 |
+
+## Trying it in a real environment
+
+The script `tests/limits` tries every row of the tables above that a program can try, and the points under [Not verified](#not-verified) that need a real environment. For each it says "holds", "does not hold" or "could not be tried", with the answer that it got. It has run only against the stand-ins of its tests. Rows that it never tries say why, such as those that only a start of the server settles.
+
+### How to run it
+
+Use an environment that its owner has named for this, best one where a mistake harms nobody. If a rule is broken, the script finds out by doing what the rule should refuse.
+
+1. Add two entries to `SHIPELLE_SERVER_DEPLOYERS`, for a person and for an agent whose credential an admin has stored: `<person>=deployer:trylimit-box+trylimit-in+trylimit-two` and `agent:<name>=deployer:trylimit-box+trylimit-in+trylimit-two`. While they are there, the other apps of the environment also run their images by digest and lose the pull identity in their code.
+2. Sign in an admin without a limit and the limited person, each in a folder of their own:
+
+   ```sh
+   XDG_CONFIG_HOME=$HOME/try/admin SHIPELLE_SERVER_URL=https://shipelle.example.com shipelle login
+   XDG_CONFIG_HOME=$HOME/try/person SHIPELLE_SERVER_URL=https://shipelle.example.com shipelle login
+   ```
+
+3. Put the credential of the agent in the variable `SHIPELLE_TRY_AGENT`. To try the dashboard too, sign the limited person in to it and put the value of the cookie `shipelle_session` in `SHIPELLE_TRY_SESSION`. The script signs this session out. Without it, the rows of the dashboard could not be tried.
+4. Run `az login` as someone who may change container apps, registry tokens and scope maps in the resource group.
+5. From the root of the repository, look first at what it would do. This makes nothing:
+
+   ```sh
+   go run ./tests/limits --server https://shipelle.example.com --admin $HOME/try/admin --person $HOME/try/person
+   ```
+
+6. Run the same command with `--confirm https://shipelle.example.com` added.
+
+It makes only things whose names begin with `trylimit`, apart from registry sign-ins and the scope maps of a limit, whose names the server chooses. `--prefix` takes another beginning, and the entries then name those apps. It does not start when something of that name is there already.
+
+At its end, after a failure and after Ctrl-C, it removes what it made, and prints "COULD NOT REMOVE" for what stays. It writes what it makes to a record, a file in the user's cache folder or the one that `--record` names. After a crash, or when something stayed, the same command with `--remove` and `--confirm` does only the removing. It deletes its two databases as `shipelle db delete` does, one of them already in the run, to try that an admin may. When Postgres keeps a role of a database, the output names the role, and an Entra administrator of the server removes it with `DROP ROLE`. Two things always stay: the deleted secrets in Key Vault until their time is over, and the logs.
+
+It ends with 0 when all that it tried holds, 1 when a rule does not hold, 2 when it did not start, and 3 when something is left or it did not get to its end. `go run` itself ends with 1 for each of the last three, and prints the number as `exit status 2`: for a program that reads the code, run `go build -o limits ./tests/limits` and start `./limits` instead. The output shows no secret, but it names the install, the subscription and the apps. Take the two entries away afterwards.
+
+### How long it takes
+
+Plan for 45 to 90 minutes. This is an estimate and not a measurement: about 120 changes in Azure, one after the other, at some 15 to 40 seconds each, and the starts of the apps. When Azure is slow it takes longer, because the script waits up to six minutes for each start.
+
+### What it can cost
+
+Expect less than US$1 for one run. This too is an estimate: at most three container apps with a quarter of a CPU and half a GiB each, and one sandbox with one CPU where the install has a sandbox group, come to about US$0.20 an hour at list prices, and storage, logs and registry calls add cents. The databases are made on the Postgres server that the install has. Check the prices of your region first. What was left goes on costing money until `--remove` has run.
 
 ## Decisions for the owner
 
