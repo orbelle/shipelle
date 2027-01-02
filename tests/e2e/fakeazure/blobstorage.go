@@ -24,10 +24,12 @@ type blobFake struct {
 	mu         sync.Mutex
 	containers map[string]map[string]string
 	policies   map[string][]string
+	bodies     map[string][]byte
+	leases     map[string]string
 }
 
 func newBlobFake() *blobFake {
-	return &blobFake{containers: map[string]map[string]string{}, policies: map[string][]string{}}
+	return &blobFake{containers: map[string]map[string]string{}, policies: map[string][]string{}, bodies: map[string][]byte{}, leases: map[string]string{}}
 }
 
 func (s *blobFake) arm(w http.ResponseWriter, r *http.Request) {
@@ -76,8 +78,13 @@ func (s *blobFake) arm(w http.ResponseWriter, r *http.Request) {
 			}
 			writeJSON(w, 200, s.container(name))
 		case http.MethodDelete:
+			if s.leases[name] != "" {
+				writeJSON(w, 409, map[string]any{"error": map[string]string{"code": "LeaseIdMissing"}})
+				return
+			}
 			delete(s.containers, name)
 			delete(s.policies, name)
+			delete(s.bodies, name)
 			w.WriteHeader(200)
 		default:
 			w.WriteHeader(405)
@@ -98,7 +105,8 @@ func (s *blobFake) container(name string) map[string]any {
 func (s *blobFake) blob(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	q := r.URL.Query()
-	if r.Method != http.MethodPut || q.Get("restype") != "container" || q.Get("comp") != "acl" {
+	comp := q.Get("comp")
+	if q.Get("restype") != "container" || comp != "acl" && comp != "lease" || r.Method != http.MethodPut && (r.Method != http.MethodGet || comp != "acl") {
 		w.WriteHeader(400)
 		return
 	}
@@ -118,8 +126,44 @@ func (s *blobFake) blob(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		return
 	}
-	s.policies[name] = acl.IDs
-	w.WriteHeader(200)
+	held := r.Header.Get("X-Ms-Lease-Id")
+	switch {
+	case comp == "lease":
+		s.lease(w, r, name, held)
+	case r.Method == http.MethodGet:
+		w.Header().Set("Content-Type", "application/xml")
+		body := s.bodies[name]
+		if len(body) == 0 {
+			body = []byte("<SignedIdentifiers></SignedIdentifiers>")
+		}
+		_, _ = w.Write(body)
+	case held != "" && held != s.leases[name]:
+		w.Header().Set("X-Ms-Error-Code", "LeaseLost")
+		w.WriteHeader(412)
+	default:
+		s.policies[name], s.bodies[name] = acl.IDs, raw
+		w.WriteHeader(200)
+	}
+}
+
+func (s *blobFake) lease(w http.ResponseWriter, r *http.Request, name, held string) {
+	action := r.Header.Get("X-Ms-Lease-Action")
+	switch {
+	case action == "acquire" && s.leases[name] != "":
+		w.Header().Set("X-Ms-Error-Code", "LeaseAlreadyPresent")
+		w.WriteHeader(409)
+	case action == "acquire":
+		s.leases[name] = r.Header.Get("X-Ms-Proposed-Lease-Id")
+		w.WriteHeader(201)
+	case held == "" || held != s.leases[name]:
+		w.Header().Set("X-Ms-Error-Code", "LeaseIdMismatchWithLeaseOperation")
+		w.WriteHeader(409)
+	case action == "release":
+		delete(s.leases, name)
+		w.WriteHeader(200)
+	default:
+		w.WriteHeader(200)
+	}
 }
 
 func (s *blobFake) debug(w http.ResponseWriter, r *http.Request) {

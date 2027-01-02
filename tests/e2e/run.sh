@@ -141,6 +141,7 @@ for n in BUCKET_NAME AZURE_STORAGE_ACCOUNT AZURE_STORAGE_BLOB_ENDPOINT AZURE_STO
 done
 grep -qF "$sas" <<<"$out" && fail "secrets list printed the SAS"
 expect_out "e2e-app *e2e-app" "storage list" "$shipelle" storage list
+"$shipelle" storage list --json | jq -e '.[0].keysValidUntil | length == 1' >/dev/null || fail "storage list does not show until when the key is valid"
 out="$("$shipelle" storage create other -a e2e-app 2>&1)" && fail "a second bucket for the app was made: $out"
 grep -q "already has bucket e2e-app" <<<"$out" || fail "second bucket refusal: $out"
 before="$(app_rev)"

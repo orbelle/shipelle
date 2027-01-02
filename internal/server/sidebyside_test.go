@@ -121,7 +121,7 @@ func TestTheTestsRunSideBySide(t *testing.T) {
 
 func TestTheServerWaitsAsLongAsBefore(t *testing.T) {
 	t.Parallel()
-	want := waits{2 * time.Second, 3 * time.Minute, 3 * time.Second, 20, 150 * time.Second, 3 * time.Second, 90 * time.Second, 200 * time.Second, 2 * time.Second, 20 * time.Second, 60 * time.Second}
+	want := waits{2 * time.Second, 3 * time.Minute, 3 * time.Second, 20, 150 * time.Second, 3 * time.Second, 90 * time.Second, 200 * time.Second, 2 * time.Second, 20 * time.Second, 60 * time.Second, 2 * time.Second, 90 * time.Second}
 	if got := *(&Server{}).waiting(); got != want {
 		t.Errorf("%+v, want %+v", got, want)
 	}

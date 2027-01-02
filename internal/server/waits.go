@@ -14,6 +14,8 @@ type waits struct {
 	secretEvery       time.Duration
 	secretRead        time.Duration
 	secretListed      time.Duration
+	keyEvery          time.Duration
+	keyWait           time.Duration
 }
 
 var normalWaits = waits{
@@ -28,6 +30,8 @@ var normalWaits = waits{
 	secretEvery:       2 * time.Second,
 	secretRead:        20 * time.Second,
 	secretListed:      60 * time.Second,
+	keyEvery:          2 * time.Second,
+	keyWait:           90 * time.Second,
 }
 
 func (s *Server) waiting() *waits {

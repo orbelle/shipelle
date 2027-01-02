@@ -131,9 +131,9 @@ func storageList(d deps, args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "BUCKET\tAPP\tCREATED\tCREATED BY")
+	fmt.Fprintln(tw, "BUCKET\tAPP\tCREATED\tCREATED BY\tKEY VALID UNTIL\tRENEWAL")
 	for _, b := range list.Buckets {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", b.Name, orDash(b.App), orDash(b.Created), orDash(b.CreatedBy))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", b.Name, orDash(b.App), orDash(b.Created), orDash(b.CreatedBy), orDash(strings.Join(b.Keys, ", ")), orDash(b.Renewal))
 	}
 	_ = tw.Flush()
 	return 0

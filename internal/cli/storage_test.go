@@ -49,10 +49,10 @@ func TestStorageUsage(t *testing.T) {
 
 func TestStorageList(t *testing.T) {
 	f := newFakeDBServer(t)
-	f.answer = `{"env":"dev","account":"devstorage","buckets":[{"name":"web","app":"web","created":"2026-12-07T10:00:00Z","createdBy":"dev@example.com"}]}`
+	f.answer = `{"env":"dev","account":"devstorage","buckets":[{"name":"web","app":"web","created":"2026-12-07T10:00:00Z","createdBy":"dev@example.com","keysValidUntil":["2027-12-07T10:00:00Z"],"renewal":"the app is stopped"}]}`
 	code, out, errOut := runRead(f.deps(), "storage", "list")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	if code != 0 || len(lines) != 2 || strings.Join(strings.Fields(lines[0]), " ") != "BUCKET APP CREATED CREATED BY" || strings.Join(strings.Fields(lines[1]), " ") != "web web 2026-12-07T10:00:00Z dev@example.com" {
+	if code != 0 || len(lines) != 2 || strings.Join(strings.Fields(lines[0]), " ") != "BUCKET APP CREATED CREATED BY KEY VALID UNTIL RENEWAL" || strings.Join(strings.Fields(lines[1]), " ") != "web web 2026-12-07T10:00:00Z dev@example.com 2027-12-07T10:00:00Z the app is stopped" {
 		t.Fatalf("list: %d %q %q", code, out, errOut)
 	}
 	if f.calls[0] != "GET /v1/storage" {

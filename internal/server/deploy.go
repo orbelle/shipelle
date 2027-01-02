@@ -51,6 +51,8 @@ type deployedApp struct {
 	Properties struct {
 		LatestRevisionName      string `json:"latestRevisionName"`
 		LatestReadyRevisionName string `json:"latestReadyRevisionName"`
+		ProvisioningState       string `json:"provisioningState"`
+		RunningStatus           string `json:"runningStatus"`
 		EnvironmentID           string `json:"environmentId"`
 		ManagedEnvironmentID    string `json:"managedEnvironmentId"`
 		Configuration           struct {
