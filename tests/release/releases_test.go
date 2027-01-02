@@ -972,6 +972,7 @@ func TestV0130SaysWhatChangedSinceV0120(t *testing.T) {
 		}},
 		{"the key of a bucket", between(settings, bucket, startStop), []string{
 			"30 days or less left", "gets a new revision within minutes after the update", "ends 70 minutes after the new revision serves", "`keysValidUntil` and `renewal`",
+			"An app that runs as a sandbox gets none at all.", "and after a renewal that failed, the server keeps the present key working past its end, a week at a time",
 		}},
 		{"a start-stop token", between(settings, startStop, logs), []string{
 			"Everything else is refused with 403.", "no entry in `SHIPELLE_SERVER_DEPLOYERS`", "`appsOutside`", "`tokensNarrowed`",
@@ -1008,7 +1009,9 @@ func TestV0130SaysWhatChangedSinceV0120(t *testing.T) {
 			"1. Start the apps that a start-stop token stopped", "revoke each of these tokens with `shipelle tokens revoke <app> <id>`",
 			"2. Run `shipelle storage list`.", "3. Run `shipelle db users list <database>` for each database.", "run `shipelle db users remove <database> <app>`",
 			"4. If `shipelle db delete` said that Postgres kept roles", "5. If the key of the health proofs may be known to someone, run `shipelle proof-key replace`.",
-			"6. If nobody may go above your limits on container apps in the meantime, change each `deployer`",
+			"It is refused for a protected app and for a sandbox.", "6. If you have limits on container apps that must hold in the meantime",
+			"When `SHIPELLE_SERVER_DEPLOYERS` is set, change each `deployer` in it to `reader`", "When it is unset, everyone who signs in may deploy. Set it",
+			"**An `admin` can still deploy, and so can the deploy tokens that an admin made.**",
 		}},
 		{"start-stop tokens after going back", between(back, tokens, readLogs), []string{
 			"v0.12.0 refuses to run anything with one", "v0.12.0 knows only the first app of such a token.", "would then work for an app that was made again under that name",
@@ -1016,9 +1019,10 @@ func TestV0130SaysWhatChangedSinceV0120(t *testing.T) {
 		{"tokens that read logs after going back", between(back, readLogs, limits), []string{
 			"v0.12.0 refuses them the logs", "Nobody gets more access by it", "After an update again they read the logs again",
 		}},
-		{"limits after going back", between(back, limits, keys), []string{"v0.12.0 ignores the four settings and starts with them set.", "**Nothing is limited there**"}},
+		{"limits after going back", between(back, limits, keys), []string{"v0.12.0 ignores the four settings and starts with them set.", "**Nothing is limited there**", "Step 6 leaves that only to an `admin`."}},
 		{"keys of buckets after going back", between(back, keys, proofKey), []string{
-			"A key that v0.13.0 made works with v0.12.0", "v0.12.0 renews no key.", "two keys work until the end of each",
+			"A key that v0.13.0 made works with v0.12.0", "v0.12.0 renews no key.", "A key that v0.13.0 kept working past its end, a week at a time, can end within a week", "and of one whose renewal failed",
+			"two keys work until the end of each",
 		}},
 		{"the key of the health proofs after going back", between(back, proofKey, guarded), []string{
 			"`shipellesetting--proof-key`", "nobody gets to it through shipelle", "Proofs that were given stay valid until their 24 hours are over.",

@@ -61,7 +61,7 @@ The key of a bucket is renewed by itself:
 - A key is valid for a year. Before this version it then ended, and the app lost its bucket until someone ran `shipelle storage create` again.
 - Now the server looks every 5 minutes. When a key has 30 days or less left, it makes a new one and gives it to the app in a new revision. This needs no setting, and holds for buckets of earlier versions too. So **an app whose key ends soon gets a new revision within minutes after the update.**
 - The old key ends 70 minutes after the new revision serves. When that revision does not become healthy, the old key goes on working and the server tries again a day later.
-- An app that is stopped, protected, being deployed, or with its traffic on an earlier revision gets no new key until that is over. The server keeps its present key working, a week at a time.
+- An app that is stopped, protected, being deployed, or with its traffic on an earlier revision gets no new key until that is over. An app that runs as a sandbox gets none at all. In each of these cases, and after a renewal that failed, the server keeps the present key working past its end, a week at a time.
 - A program that got the key in another way than from the variables of the app has to take the new one.
 - `shipelle storage list` has the new columns `KEY VALID UNTIL` and `RENEWAL`, and `keysValidUntil` and `renewal` with `--json`. The log has lines `storage.renew`, never with a key.
 - `shipelle storage create`, run again for the same bucket and app, ends every old key at once. Use it when a key has leaked.
@@ -159,11 +159,14 @@ No role or resource to add or change. The roles that the server needs for v0.12.
 Before you go back, while the server still runs v0.13.0, have an admin do this in order:
 
 1. Start the apps that a start-stop token stopped and that are to run, and then revoke each of these tokens with `shipelle tokens revoke <app> <id>`. `shipelle tokens list <app>` shows them with the scope `start-stop`.
-2. Run `shipelle storage list`. Where `RENEWAL` says that a key waits or was not taken, start or deploy the app, and wait until it says that the app has its new key. Or run `shipelle storage create <bucket> -a <app>`, which makes a new key and ends every old one at once. It is refused for a protected app.
+2. Run `shipelle storage list`. Where `RENEWAL` says that a key waits or was not taken, start or deploy the app, and wait until it says that the app has its new key. Or run `shipelle storage create <bucket> -a <app>`, which makes a new key and ends every old one at once. It is refused for a protected app and for a sandbox. A sandbox gets a new key in neither version: with v0.12.0 it loses its bucket when the key ends, at the time under `KEY VALID UNTIL`. To keep the bucket in use, the app has to become a container app. Run `shipelle destroy <app>`, which leaves the bucket but also removes the secrets, the images and the app tokens of the app, so have them at hand. Then set the secrets, push the image and deploy it as a container app, and run `shipelle storage create <bucket> -a <app>`.
 3. Run `shipelle db users list <database>` for each database. Where it lists an app that is destroyed, or that was made again and not attached since, run `shipelle db users remove <database> <app>`. Otherwise v0.12.0 gives the rights of that role to the schedules of an app of that name.
 4. If `shipelle db delete` said that Postgres kept roles of a database, have an Entra administrator of the Postgres server remove them with `DROP ROLE`. v0.12.0 uses such a role again for a new database of that name.
 5. If the key of the health proofs may be known to someone, run `shipelle proof-key replace`. v0.12.0 cannot do that.
-6. If nobody may go above your limits on container apps in the meantime, change each `deployer` in `SHIPELLE_SERVER_DEPLOYERS` to `reader`, with the same app names. Their app tokens then stop working too. Do the same if the environment has `SHIPELLE_SERVER_ENV_BEFORE` or `SHIPELLE_SERVER_ENV_BEFORE_KEY` set.
+6. If you have limits on container apps that must hold in the meantime, or the environment has `SHIPELLE_SERVER_ENV_BEFORE` or `SHIPELLE_SERVER_ENV_BEFORE_KEY` set, leave only people who may deploy without them:
+   - When `SHIPELLE_SERVER_DEPLOYERS` is set, change each `deployer` in it to `reader`, agents too, with the same app names.
+   - When it is unset, everyone who signs in may deploy. Set it, with the level `admin` for the one who goes back and `reader` for everyone else. Whoever is not in it is refused, and `SHIPELLE_SERVER_ADMINS` is not used while it is set.
+   - **An `admin` can still deploy, and so can the deploy tokens that an admin made.** Leave that level only to people you trust to keep to the limits, and revoke those tokens. The tokens of everyone else stop working by themselves.
 
 Start-stop tokens:
 
@@ -177,13 +180,13 @@ Deploy tokens that read logs:
 
 Limits on container apps:
 
-- v0.12.0 ignores the four settings and starts with them set. **Nothing is limited there**: everyone who may deploy can make more and larger apps. Step 6 prevents it.
+- v0.12.0 ignores the four settings and starts with them set. **Nothing is limited there**: everyone who may deploy can make more and larger apps. Step 6 leaves that only to an `admin`. No setting of v0.12.0 holds an `admin` to the limits.
 - The apps that are there stay as they are. After an update again the limits hold again, and an app that went above one keeps running.
 
 Keys of buckets:
 
 - A key that v0.13.0 made works with v0.12.0, until its own end. An old key that was already given its end ends then, also with v0.12.0.
-- v0.12.0 renews no key. The key of an app that was stopped or protected can end within a week, because nobody moves its end on any more. Any other ends a year after it was made. Then run `shipelle storage create <bucket> -a <app>`.
+- v0.12.0 renews no key. A key that v0.13.0 kept working past its end, a week at a time, can end within a week, because nobody moves its end on any more. That can be the key of an app that is stopped, protected, a sandbox, being deployed or with its traffic on an earlier revision, and of one whose renewal failed. Any other key ends a year after it was made. `KEY VALID UNTIL` in step 2 shows the end of each, so note it: v0.12.0 does not show it. To give an app a new key, run `shipelle storage create <bucket> -a <app>`, which is refused for a protected app and a sandbox, as in step 2.
 - When you go back in the middle of a renewal, two keys work until the end of each. `shipelle storage create` ends both and makes one new key.
 
 The key of the health proofs:
@@ -193,7 +196,7 @@ The key of the health proofs:
 
 Guarded environments:
 
-- v0.12.0 ignores `SHIPELLE_SERVER_ENV_BEFORE` and `SHIPELLE_SERVER_ENV_BEFORE_KEY`, and starts with them set. **An environment that was guarded then takes every deploy at once, without a proof or a request.** If you set one although it is not finished, do step 6 first.
+- v0.12.0 ignores `SHIPELLE_SERVER_ENV_BEFORE` and `SHIPELLE_SERVER_ENV_BEFORE_KEY`, and starts with them set. **An environment that was guarded then takes every deploy at once, without a proof or a request.** If you set one although it is not finished, do step 6 first. Then only an `admin` can deploy there.
 - Open requests stay in the Key Vault, and v0.12.0 does nothing with them.
 
 Databases:
