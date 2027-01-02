@@ -29,6 +29,8 @@ func CheckName(name string) error {
 type App struct {
 	Name        string            `json:"name"`
 	Image       string            `json:"image"`
+	Tag         string            `json:"tag,omitempty"`
+	Digest      string            `json:"digest,omitempty"`
 	Revision    string            `json:"revision"`
 	Health      string            `json:"health"`
 	Replicas    int               `json:"replicas"`
@@ -62,6 +64,8 @@ type Port struct {
 type Status struct {
 	Name        string            `json:"name"`
 	Image       string            `json:"image"`
+	Tag         string            `json:"tag,omitempty"`
+	Digest      string            `json:"digest,omitempty"`
 	URL         string            `json:"url"`
 	URLs        []string          `json:"urls"`
 	Access      string            `json:"access"`
@@ -240,6 +244,12 @@ func (a containerApp) image() string {
 		return ""
 	}
 	return a.Properties.Template.Containers[0].Image
+}
+
+func TagAndDigest(image string) (tag, digest string) {
+	name, digest, _ := strings.Cut(image, "@")
+	_, tag, _ = strings.Cut(name[strings.LastIndex(name, "/")+1:], ":")
+	return tag, digest
 }
 
 func (a containerApp) concurrency() int {
@@ -423,6 +433,7 @@ func List(ctx context.Context, c arm.Client, self string) ([]App, error) {
 
 func rowOf(a containerApp, suffix, self string) App {
 	app := App{Name: a.Name, Image: a.image(), Revision: a.Properties.LatestRevisionName, URL: a.url(), URLs: a.urls(suffix), Access: a.access(), Status: a.Properties.RunningStatus, Health: "unknown", Provisioning: a.Properties.ProvisioningState}
+	app.Tag, app.Digest = TagAndDigest(app.Image)
 	app.ProtectedBy = Protection(a.Name, a.Tags, self)
 	app.Protected = app.ProtectedBy != ""
 	app.Tags = AppTags(a.Tags)
@@ -462,6 +473,7 @@ func trafficWeights(a containerApp) (map[string]int, bool) {
 func statusOf(ctx context.Context, c arm.Client, a containerApp, suffix, self string, now time.Time) (Status, error) {
 	weights, fromIngress := trafficWeights(a)
 	st := Status{Name: a.Name, Image: a.image(), URL: a.url(), URLs: a.urls(suffix), Access: a.access(), Identity: a.Identity.PrincipalID, Identities: a.identities(), Ports: a.ports(), Concurrency: a.concurrency()}
+	st.Tag, st.Digest = TagAndDigest(st.Image)
 	st.ProtectedBy = Protection(a.Name, a.Tags, self)
 	st.Protected = st.ProtectedBy != ""
 	st.Tags = AppTags(a.Tags)

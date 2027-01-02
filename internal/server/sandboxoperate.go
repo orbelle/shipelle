@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/orbelle/shipelle/internal/appconfig"
+	"github.com/orbelle/shipelle/internal/apps"
 	"github.com/orbelle/shipelle/internal/arm"
 	"github.com/orbelle/shipelle/internal/sandboxes"
 )
@@ -20,6 +21,8 @@ type sandboxStatus struct {
 	Name     string            `json:"name"`
 	Type     string            `json:"type"`
 	Image    string            `json:"image"`
+	Tag      string            `json:"tag,omitempty"`
+	Digest   string            `json:"digest,omitempty"`
 	Revision string            `json:"revision"`
 	Sandbox  sandboxes.Sandbox `json:"sandbox"`
 }
@@ -107,6 +110,7 @@ func (s *Server) sandboxStatus(ctx context.Context, app string, missing error) (
 			out.Image = d.Image.Base
 		}
 	}
+	out.Tag, out.Digest = apps.TagAndDigest(out.Image)
 	return out, nil
 }
 

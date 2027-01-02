@@ -254,7 +254,7 @@ func TestALimitedCallerSeesAReducedRowOfWhatIsOutside(t *testing.T) {
 	e, az := newReadAPIWith(t, func(s *Server) { s.People = people(t, "dev@example.com=deployer, bob@example.com=deployer:web") })
 	az.ARM[appsPath+"api"] = `{}`
 	az.ARM[strings.TrimSuffix(appsPath, "/")] = `{"value":[
-		{"name":"api","tags":{"ManagedBy":"terraform","ShipelleTag.team":"orders"},"properties":{"latestRevisionName":"api--r1","runningStatus":"Running","provisioningState":"Succeeded","configuration":{"ingress":{"external":true,"fqdn":"api.dev.example.com"}},"template":{"containers":[{"image":"reg/api:1"}]}}},
+		{"name":"api","tags":{"ManagedBy":"terraform","ShipelleTag.team":"orders"},"properties":{"latestRevisionName":"api--r1","runningStatus":"Running","provisioningState":"Succeeded","configuration":{"ingress":{"external":true,"fqdn":"api.dev.example.com"}},"template":{"containers":[{"image":"reg/api:1@sha256:abc"}]}}},
 		{"name":"web","tags":{"ManagedBy":"shipelle"},"properties":{"latestRevisionName":"web--r2","runningStatus":"Running","configuration":{"ingress":{"external":true,"fqdn":"web.dev.example.com"}},"template":{"containers":[{"image":"reg/web:1"}]}}}]}`
 	az.ARM[appsPath+"api/revisions/api--r1"] = `{"name":"api--r1","properties":{"replicas":3,"healthState":"Healthy","runningState":"Running"}}`
 	list := func(who string) map[string]map[string]any {
@@ -265,7 +265,7 @@ func TestALimitedCallerSeesAReducedRowOfWhatIsOutside(t *testing.T) {
 		return rowsByName(t, body, "apps")
 	}
 	full, limited := list("dev@example.com"), list("bob@example.com")
-	if len(limited) != 2 || fmt.Sprint(limited["web"]) != fmt.Sprint(full["web"]) || full["api"]["image"] != "reg/api:1" {
+	if len(limited) != 2 || fmt.Sprint(limited["web"]) != fmt.Sprint(full["web"]) || full["api"]["image"] != "reg/api:1@sha256:abc" || full["api"]["tag"] != "1" || full["api"]["digest"] != "sha256:abc" {
 		t.Errorf("inside: %v, without a limit: %v", limited, full)
 	}
 	want := map[string]any{
@@ -290,7 +290,7 @@ func TestALimitedCallerSeesAReducedRowOfASandboxOutside(t *testing.T) {
 		return rowsByName(t, body, "sandboxes")
 	}
 	full, outside, inside := list("dev@example.com"), list("bob@example.com"), list("cat@example.com")
-	if len(outside) != 2 || full["hello"]["revision"] != "hello--d1" || fmt.Sprint(inside["hello"]) != fmt.Sprint(full["hello"]) {
+	if len(outside) != 2 || full["hello"]["revision"] != "hello--d1" || full["hello"]["digest"] != "sha256:hello--d1" || fmt.Sprint(inside["hello"]) != fmt.Sprint(full["hello"]) {
 		t.Fatalf("without a limit %v, outside %v, inside %v", full, outside, inside)
 	}
 	row := outside["hello"]
@@ -299,7 +299,7 @@ func TestALimitedCallerSeesAReducedRowOfASandboxOutside(t *testing.T) {
 			t.Errorf("%s of a sandbox outside: %v", k, row[k])
 		}
 	}
-	if row["id"] != "" || row["group"] != "" || row["region"] != "" || row["image"] != nil || row["revision"] != nil || strings.Contains(fmt.Sprint(row), "hello--d1") {
+	if row["id"] != "" || row["group"] != "" || row["region"] != "" || row["image"] != nil || row["tag"] != nil || row["digest"] != nil || row["revision"] != nil || strings.Contains(fmt.Sprint(row), "hello--d1") {
 		t.Errorf("a sandbox outside: %v", row)
 	}
 	other := outside[""]

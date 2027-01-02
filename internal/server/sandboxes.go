@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/orbelle/shipelle/internal/apps"
 	"github.com/orbelle/shipelle/internal/arm"
 	"github.com/orbelle/shipelle/internal/auth"
 	"github.com/orbelle/shipelle/internal/dashpb"
@@ -36,6 +37,8 @@ func (s *Server) listSandboxes(ctx context.Context) ([]sandboxes.Sandbox, []sand
 type listedSandbox struct {
 	Name     string `json:"name,omitempty"`
 	Image    string `json:"image,omitempty"`
+	Tag      string `json:"tag,omitempty"`
+	Digest   string `json:"digest,omitempty"`
 	Revision string `json:"revision,omitempty"`
 	sandboxes.Sandbox
 	superseded bool
@@ -64,6 +67,7 @@ func (s *Server) listedSandboxes(ctx context.Context) ([]listedSandbox, []sandbo
 		if l.Name != "" {
 			l.Revision = b.Labels[sandboxes.RevisionLabel]
 			l.Image = images[l.Revision]
+			l.Tag, l.Digest = apps.TagAndDigest(l.Image)
 			l.superseded = currentSandbox(of[l.Name]).ID != b.ID
 		}
 		out = append(out, l)
