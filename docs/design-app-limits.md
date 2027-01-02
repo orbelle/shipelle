@@ -97,7 +97,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 
 | Route | File | A limited entry may |
 |---|---|---|
-| `GET /v1/apps` | `internal/server/read.go` | See every app and sandbox. Outside, a row is [reduced](#what-the-list-shows) |
+| `GET /v1/apps` | `internal/server/read.go` | See every app and sandbox. Outside, a row is [reduced](#what-the-list-shows). A start-stop token gets the rows of its own apps alone |
 | `GET /v1/apps/{app}` | `internal/server/read.go` | Inside. The status shows the image, the identity, the ports and the revisions, which a row outside does not |
 | `GET /v1/apps/{app}/logs` | `internal/server/read.go` | Inside |
 | `GET /v1/apps/{app}/runs` | `internal/server/runs.go` | Inside. It shows the schedules of the app, and the result and output of their runs |
@@ -153,9 +153,9 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 |---|---|---|
 | `POST /v1/registry/token` | `internal/server/registry.go` | Get a sign-in that writes only to the images of the apps inside. See [The registry sign-in](#the-registry-sign-in) |
 | `POST /v1/apps/{app}/proof` | `internal/server/proof.go` | Inside. It signs that the app is healthy, and changes nothing |
-| `POST /v1/apps/{app}/tokens` | `internal/server/tokens.go` | Inside. See [Tokens](#tokens) |
-| `GET /v1/apps/{app}/tokens` | `internal/server/tokens.go` | Inside |
-| `DELETE /v1/apps/{app}/tokens/{id}` | `internal/server/tokens.go` | Inside, also a token that someone else made for the app. An id of a token for another app gets the same 404 as one that does not exist |
+| `POST /v1/apps/{app}/tokens` | `internal/server/tokens.go` | Inside. A start-stop token may name more apps in `apps`, and each of them must be inside. See [Tokens](#tokens) |
+| `GET /v1/apps/{app}/tokens` | `internal/server/tokens.go` | Inside. Of a start-stop token that names apps outside too, it shows the apps inside and the number of the others |
+| `DELETE /v1/apps/{app}/tokens/{id}` | `internal/server/tokens.go` | Inside, also a token that someone else made for the app. A start-stop token ends for all of its apps, and the answer shows them as the list does. An id of a token for another app gets the same 404 as one that does not exist |
 
 ### Volumes and buckets
 

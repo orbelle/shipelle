@@ -65,6 +65,7 @@ type Server struct {
 	posts         *openPosts
 	waits         *waits
 	signIns       *sync.RWMutex
+	tokenChanges  *sync.Mutex
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -97,6 +98,9 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.signIns == nil {
 		s.signIns = &sync.RWMutex{}
+	}
+	if s.tokenChanges == nil {
+		s.tokenChanges = &sync.Mutex{}
 	}
 	if s.places == nil {
 		s.places = &appPlaces{making: map[string]int{}}
@@ -226,7 +230,7 @@ func (s *Server) guard(what about, need Level, h func(http.ResponseWriter, *http
 		var err error
 		to := target{about: what, app: r.PathValue("app"), open: limitedRoutes[r.Pattern]}
 		if IsDeployToken(r.Header.Get("Authorization")) {
-			caller, err = s.identifyDeployToken(r.Context(), r.Header.Get("Authorization"))
+			caller, err = s.identifyDeployToken(r.Context(), r.Header.Get("Authorization"), r.PathValue("app"))
 			if err == nil {
 				err = tokenAllows(r, caller)
 			}

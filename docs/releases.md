@@ -4,6 +4,18 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
+### Not released yet
+
+What the next version adds to the newest one below. It moves into the section of that version.
+
+A token that only starts and stops several named apps, with `shipelle tokens create <app> [<app>...] --scope start-stop`:
+
+- It is for a program such as a scheduler. It may run `shipelle env`, `shipelle apps`, which lists only its apps, and `shipelle status`, `shipelle stop` and `shipelle start` for them. Everything else is refused with 403.
+- It needs no setting, no role and no entry in `SHIPELLE_SERVER_DEPLOYERS`. Whoever may deploy each of the named apps makes it. The tokens that exist go on as before.
+- `shipelle tokens list` has a new column `APPS`. `shipelle tokens revoke` at any of its apps ends the whole token. `shipelle destroy` takes the app off it, and its JSON has the new field `tokensNarrowed`.
+- Update the server and the CLI. An older server refuses to make such a token.
+- Before you go back to v0.12.0, revoke each start-stop token. v0.12.0 refuses to run anything with one, but it knows only its first app: it lists and revokes the token there alone, and `shipelle destroy` of another of its apps does not take that app off. After an update again, the token would then work for an app that was made again under that name.
+
 ## v0.12.0
 
 A deploy no longer leaves out a stored secret without saying so, and an entry of `SHIPELLE_SERVER_DEPLOYERS` that names apps can do much more. The limit of such an entry is still not finished. **Do not use it to separate teams.** The tags in the dashboard also look different.

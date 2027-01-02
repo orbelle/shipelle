@@ -155,7 +155,7 @@ func TestATokenFollowsALimitThatChangesLater(t *testing.T) {
 func TestEveryRouteOfATokenIsOpenToALimitedMaker(t *testing.T) {
 	t.Parallel()
 	subjects := routeSubjects(t)
-	for _, scope := range []string{ScopeDeploy, ScopeSecrets} {
+	for _, scope := range []string{ScopeDeploy, ScopeSecrets, ScopeStartStop} {
 		for route := range scopeRoutes(scope) {
 			if !limitedRoutes[route] && subjects[route] != "aboutNoApp" {
 				t.Errorf("a token may use %s, and its limited maker may not", route)

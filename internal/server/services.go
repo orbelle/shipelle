@@ -535,6 +535,12 @@ func (s *Server) detachService(w http.ResponseWriter, r *http.Request, caller Ca
 }
 
 func (s *Server) serviceAttachments(w http.ResponseWriter, r *http.Request) {
+	if header := r.Header.Get("Authorization"); IsDeployToken(header) {
+		if caller, err := s.identifyDeployToken(r.Context(), header, ""); err == nil && caller.TokenScope == ScopeStartStop {
+			s.armFail(w, "data.lookup", "", caller, startStopRefusal(caller))
+			return
+		}
+	}
 	d := s.Data
 	if !d.identityConfigured() {
 		s.dataFail(w, "data.lookup", "", Caller{Name: "unknown"}, s.noAudience("a published service"))
