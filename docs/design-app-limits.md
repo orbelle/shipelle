@@ -300,7 +300,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 A limited deployer makes tokens for the apps inside, with the scope `deploy` or `secrets`. A token cannot do more than its maker, for these reasons:
 
 1. **It is made only for an app inside.** The route has the app in its path.
-2. **It works for that one app.** `tokenAllows` in `internal/server/tokens.go` lets a token use a short list of routes, and only with its own app. This is so today.
+2. **It works for that one app.** `tokenAllows` in `internal/server/tokens.go` lets a token use a short list of routes, and only with its own app. The logs are on it only for a deploy token that was created with `--logs`. This is so today.
 3. **The maker is looked up on every call.** `identifyDeployToken` asks whether the maker is still a deployer, and whether the token's app is inside the maker's limit. A limit that is added or narrowed later stops the tokens for apps that are now outside, with a 403 that names the limit.
 4. **It carries the limit of its maker.** The rules for `deploy/app.toml` and for the registry hold for the token as for the maker, and a refusal names the maker. Without this, a limited person could deploy with their own token what they may not deploy themselves.
 5. **It makes no other token.** The route is not on its list.

@@ -27,13 +27,14 @@ func newFakeTokenServer(t *testing.T) *fakeTokenServer {
 		f.mu.Unlock()
 		switch {
 		case r.Method == "POST" && r.URL.Path == "/v1/apps/hello/tokens":
-			var b map[string]string
+			var b map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&b)
-			_ = json.NewEncoder(w).Encode(map[string]any{"env": "dev", "app": "hello", "id": "0123456789abcdef", "name": b["name"], "scope": b["scope"], "token": "shipelledt_0123456789abcdef_SECRET", "created_by": "dev@example.com", "created": "2026-12-03T00:00:00Z", "expires": "2027-03-03T00:00:00Z", "expiry_asked": b["expiry"]})
+			_ = json.NewEncoder(w).Encode(map[string]any{"env": "dev", "app": "hello", "id": "0123456789abcdef", "name": b["name"], "scope": b["scope"], "logs": b["logs"], "token": "shipelledt_0123456789abcdef_SECRET", "created_by": "dev@example.com", "created": "2026-12-03T00:00:00Z", "expires": "2027-03-03T00:00:00Z", "expiry_asked": b["expiry"]})
 		case r.Method == "GET" && r.URL.Path == "/v1/apps/hello/tokens":
 			_ = json.NewEncoder(w).Encode(map[string]any{"env": "dev", "app": "hello", "tokens": []map[string]any{
 				{"id": "0123456789abcdef", "name": "ci", "created_by": "dev@example.com", "created": "2026-12-03T00:00:00Z", "expires": "2027-03-03T00:00:00Z"},
 				{"id": "abcdef0123456789", "name": "infisical", "scope": "secrets", "created_by": "dev@example.com", "created": "2026-12-04T00:00:00Z", "expires": "2027-03-04T00:00:00Z"},
+				{"id": "00112233aabbccdd", "name": "gate", "scope": "deploy", "logs": true, "created_by": "dev@example.com", "created": "2026-12-05T00:00:00Z", "expires": "2027-03-05T00:00:00Z"},
 				{"id": "fedcba9876543210", "name": "old", "created_by": "dev@example.com", "created": "2026-01-01T00:00:00Z", "expires": "2026-02-01T00:00:00Z", "expired": true},
 			}})
 		case r.Method == "DELETE" && r.URL.Path == "/v1/apps/hello/tokens/0123456789abcdef":
