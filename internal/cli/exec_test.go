@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -212,12 +213,45 @@ func TestExecCommand(t *testing.T) {
 	if len(sent) != 2 || sent[0] != "\x00\x04{\"Width\": 200, \"Height\": 50}" || !strings.HasPrefix(sent[1], "\x00\x00stty -echo") || !strings.Contains(sent[1], `(echo 'hello world' 'it'\''s')`) {
 		t.Fatalf("command frame %q", sent)
 	}
-	if f.token != "Bearer server-token" || f.query != "command=%2Fbin%2Fsh" {
+	if f.token != "Bearer server-token" || f.query != "" {
 		t.Fatalf("handshake token %q query %q", f.token, f.query)
 	}
 	f.endCode = "0"
 	if code, out, _ := runCmd(f.deps(strings.NewReader("")), "exec", "web", "--", "true"); code != 0 || out != "hello\nwarn: it's fine\nworld\n" {
 		t.Fatalf("exit 0: %d %q", code, out)
+	}
+}
+
+func TestExecNamesOnlyAnotherShellInTheQuery(t *testing.T) {
+	f := newFakeExecServer(t, "tty")
+	f.endCode = "0"
+	for _, c := range []struct {
+		flags []string
+		query string
+	}{
+		{nil, ""},
+		{[]string{"--shell", "/bin/sh"}, ""},
+		{[]string{"--shell", "/bin/bash"}, "command=%2Fbin%2Fbash"},
+		{[]string{"--replica", "web--r2-a", "--container", "web"}, "container=web&replica=web--r2-a"},
+		{[]string{"--replica", "web--r2-a", "--container", "web", "--shell", "/bin/bash"}, "command=%2Fbin%2Fbash&container=web&replica=web--r2-a"},
+	} {
+		args := append(append([]string{"exec", "web"}, c.flags...), "--", "true")
+		if code, _, errOut := runCmd(f.deps(strings.NewReader("")), args...); code != 0 || f.query != c.query {
+			t.Errorf("%v: %d %q, query %q, want %q", c.flags, code, errOut, f.query, c.query)
+		}
+	}
+}
+
+func TestInstallSaysWhichShellAFirewallSees(t *testing.T) {
+	b, err := os.ReadFile("../../docs/install.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, _ := strings.Cut(string(b), "\n## 13. Behind a firewall\n")
+	for _, want := range []string{"`shipelle exec` needs no exception for the default shell, `/bin/sh`", "Another shell, such as `--shell /bin/bash`, is still in the query, so the firewall may refuse it"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("Behind a firewall lacks %q", want)
+		}
 	}
 }
 
