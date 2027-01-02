@@ -42,7 +42,7 @@ func TestStatusOfASandbox(t *testing.T) {
 	t.Parallel()
 	_, f, call := newSandboxAPI(t)
 	code, raw := call("GET", "/v1/apps/hello", "")
-	for _, want := range []string{`"name":"hello"`, `"type":"sandbox"`, `"image":"reg.example/hello@sha256:hello--d1"`, `"revision":"hello--d1"`, `"id":"box-1"`, `"group":"workers"`, `"state":"Running"`, `"cpu":"4000m"`, `"memory":"8192Mi"`, `"disk":"81920Mi"`, `"created":"2026-12-27T09:22:02Z"`} {
+	for _, want := range []string{`"name":"hello"`, `"type":"sandbox"`, `"image":"reg.example/hello@sha256:hello--d1","digest":"sha256:hello--d1"`, `"revision":"hello--d1"`, `"id":"box-1"`, `"group":"workers"`, `"state":"Running"`, `"cpu":"4000m"`, `"memory":"8192Mi"`, `"disk":"81920Mi"`, `"created":"2026-12-27T09:22:02Z"`} {
 		if code != 200 || !strings.Contains(raw, want) {
 			t.Errorf("%d lacks %s: %s", code, want, raw)
 		}
@@ -391,7 +391,7 @@ func TestAppsListsEachSandboxOfShipelleOnce(t *testing.T) {
 		}
 		return out
 	}
-	if b := list()["box-1"]; b["name"] != "hello" || b["image"] != "reg.example/hello@sha256:hello--d1" || b["revision"] != "hello--d1" || b["state"] != "Running" {
+	if b := list()["box-1"]; b["name"] != "hello" || b["image"] != "reg.example/hello@sha256:hello--d1" || b["tag"] != nil || b["digest"] != "sha256:hello--d1" || b["revision"] != "hello--d1" || b["state"] != "Running" {
 		t.Errorf("while the new one is made: %v", b)
 	}
 	f.items["sandboxes/box-2"]["state"] = "Running"

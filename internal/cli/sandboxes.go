@@ -79,9 +79,11 @@ func printSandboxStatus(d deps, st client.Status, asJSON bool, stdout io.Writer)
 			Name     string          `json:"name"`
 			Type     string          `json:"type"`
 			Image    string          `json:"image"`
+			Tag      string          `json:"tag,omitempty"`
+			Digest   string          `json:"digest,omitempty"`
 			Revision string          `json:"revision"`
 			Sandbox  *client.Sandbox `json:"sandbox"`
-		}{st.Name, st.Type, st.Image, st.Revision, b})
+		}{st.Name, st.Type, st.Image, st.Tag, st.Digest, st.Revision, b})
 		return
 	}
 	now := time.Now

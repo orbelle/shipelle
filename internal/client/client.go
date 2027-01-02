@@ -771,6 +771,8 @@ func (c Client) Release(ctx context.Context, tag string) (Result, error) {
 type App struct {
 	Name        string            `json:"name"`
 	Image       string            `json:"image"`
+	Tag         string            `json:"tag,omitempty"`
+	Digest      string            `json:"digest,omitempty"`
 	Revision    string            `json:"revision"`
 	Health      string            `json:"health"`
 	Replicas    int               `json:"replicas"`
@@ -803,6 +805,8 @@ type Port struct {
 type Status struct {
 	Name        string            `json:"name"`
 	Image       string            `json:"image"`
+	Tag         string            `json:"tag,omitempty"`
+	Digest      string            `json:"digest,omitempty"`
 	URL         string            `json:"url"`
 	URLs        []string          `json:"urls"`
 	Access      string            `json:"access"`
@@ -899,6 +903,8 @@ type Sandbox struct {
 type ListedSandbox struct {
 	Name     string `json:"name,omitempty"`
 	Image    string `json:"image,omitempty"`
+	Tag      string `json:"tag,omitempty"`
+	Digest   string `json:"digest,omitempty"`
 	Revision string `json:"revision,omitempty"`
 	Sandbox
 }
