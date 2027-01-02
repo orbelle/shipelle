@@ -895,6 +895,156 @@ func TestV0120SaysWhatChangedSinceV0110(t *testing.T) {
 	}
 }
 
+func TestV0130SaysWhatChangedSinceV0120(t *testing.T) {
+	first, rest, ok := strings.Cut(versionSections(t)["v0.13.0"], "\n### Settings\n")
+	if !ok {
+		t.Fatal("v0.13.0 does not say which settings change")
+	}
+	settings, rest, ok := strings.Cut(rest, "\n### Rights and resources\n")
+	if !ok {
+		t.Fatal("v0.13.0 does not say which rights and resources change")
+	}
+	rights, back, ok := strings.Cut(rest, "\n### Going back to v0.12.0\n")
+	if !ok {
+		t.Fatal("v0.13.0 does not say what going back to v0.12.0 loses")
+	}
+	if strings.Contains(readDoc(t, "docs/releases.md"), "\n### Not released yet\n") {
+		t.Error("docs/releases.md still has a part Not released yet")
+	}
+	between := func(text, from, to string) string {
+		t.Helper()
+		_, part, ok := strings.Cut("\n"+text, "\n"+from)
+		if !ok {
+			t.Errorf("v0.13.0 has no part %q", from)
+		}
+		part, _, ok = strings.Cut(part, "\n"+to)
+		if !ok {
+			t.Errorf("v0.13.0 has no part %q after %q", to, from)
+		}
+		return part
+	}
+	const (
+		limits    = "Limits on container apps:"
+		remove    = "Delete a database, with `shipelle db delete <database>`:"
+		again     = "An app that is made again under its name, and its database:"
+		bucket    = "The key of a bucket is renewed by itself:"
+		startStop = "A token that only starts and stops several named apps, with `shipelle tokens create <app> [<app>...] --scope start-stop`:"
+		logs      = "A deploy token that reads the logs of its app, with `shipelle tokens create <app> --logs`:"
+		fields    = "The tag and the digest of an image as fields of their own:"
+		sources   = "The page Data sources in the dashboard:"
+		exec      = "The request of `shipelle exec`:"
+		guarded   = "Guarded environments:"
+		entry     = "An entry that names apps, in `SHIPELLE_SERVER_DEPLOYERS`:"
+		update    = "What to update for each change:"
+		untried   = "What was not tried on a real Azure:"
+		before    = "Before you go back, while the server still runs v0.13.0, have an admin do this in order:"
+		tokens    = "Start-stop tokens:"
+		readLogs  = "Deploy tokens that read logs:"
+		keys      = "Keys of buckets:"
+		proofKey  = "The key of the health proofs:"
+		databases = "Databases:"
+		others    = "The rest:"
+	)
+	for _, part := range []struct {
+		name, text string
+		wants      []string
+	}{
+		{"the start of v0.13.0", first, []string{
+			"**Guarded environments are not finished. Set neither `SHIPELLE_SERVER_ENV_BEFORE` nor `SHIPELLE_SERVER_ENV_BEFORE_KEY` yet.**",
+			"Nothing changes for an environment that sets neither.",
+			"that names apps is not finished. Do not use it to separate teams.**",
+			"**Read this before you update if `SHIPELLE_SERVER_DEPLOYERS` is unset.**",
+		}},
+		{"the settings of v0.13.0", settings, []string{
+			"- New: `SHIPELLE_SERVER_APP_MAX_COUNT`, optional.", "- New: `SHIPELLE_SERVER_APP_MAX_CPU`, optional.",
+			"- New: `SHIPELLE_SERVER_APP_MAX_MEMORY`, optional.", "- New: `SHIPELLE_SERVER_APP_MAX_REPLICAS`, optional.",
+			"- New: `SHIPELLE_SERVER_ENV_BEFORE` and `SHIPELLE_SERVER_ENV_BEFORE_KEY`, for guarded environments. **Set neither yet**",
+			"- Removed: no setting.\n",
+		}},
+		{"limits on container apps", between(settings, limits, remove), []string{
+			"is refused with 409, and nothing is changed", "**Another deploy of it at the same size is refused**", "`appLimits` with `--json`",
+		}},
+		{"deleting a database", between(settings, remove, again), []string{
+			"**Shipelle cannot bring it back.**", "`--confirm <database>`", "It needs the level `admin`.", "nothing forces it", "`rolesLeft`",
+		}},
+		{"an app that is made again", between(settings, again, bucket), []string{
+			"Now `shipelle destroy` removes the role", "`shipelle db attach` replaces a role that an old app left", "now lose them with the next deploy of their app",
+		}},
+		{"the key of a bucket", between(settings, bucket, startStop), []string{
+			"30 days or less left", "gets a new revision within minutes after the update", "ends 70 minutes after the new revision serves", "`keysValidUntil` and `renewal`",
+			"An app that runs as a sandbox gets none at all.", "and after a renewal that failed, the server keeps the present key working past its end, a week at a time",
+		}},
+		{"a start-stop token", between(settings, startStop, logs), []string{
+			"Everything else is refused with 403.", "no entry in `SHIPELLE_SERVER_DEPLOYERS`", "`appsOutside`", "`tokensNarrowed`",
+		}},
+		{"a deploy token that reads logs", between(settings, logs, fields), []string{
+			"Without `--logs`, a deploy token is refused the logs, as before.", "So is every token that exists",
+		}},
+		{"tag and digest", between(settings, fields, sources), []string{"`tag` and `digest` beside `image`", "What `image` does not name is left out."}},
+		{"the page Data sources", between(settings, sources, exec), []string{"Neither page changes anything", "It needs no setting"}},
+		{"the request of exec", between(settings, exec, guarded), []string{"no longer names the default shell, `/bin/sh`"}},
+		{"guarded environments", between(settings, guarded, entry), []string{
+			"**They are not finished. Make no environment a guarded one yet, and set neither `SHIPELLE_SERVER_ENV_BEFORE` nor `SHIPELLE_SERVER_ENV_BEFORE_KEY`.**",
+			"Nothing can approve a deploy yet", "**Nothing changes for an environment that sets neither.**",
+			"`shipelle prove <app> <guarded environment>`", "`shipelle proof-key replace`", "`shipelle requests`",
+		}},
+		{"an entry that names apps", between(settings, entry, update), []string{
+			"**The limit is not finished. Do not use it to separate teams, and count on nothing beyond what this version does.**",
+			"One way past it is closed", "The other ways stay open", "It has run only against stand-ins so far",
+		}},
+		{"what to update for v0.13.0", between(settings, update, untried), []string{
+			"- Limits on container apps: the server alone.", "- `shipelle db delete`: both.", "- An app that is made again under its name: the server alone.",
+			"- The key of a bucket: the server alone.", "- A start-stop token: both", "- A deploy token that reads logs: both", "- `tag` and `digest`: both.",
+			"- The page Data sources: the server alone.", "- The request of `shipelle exec`: the CLI alone.",
+			"- `shipelle prove`, `shipelle proof-key` and `shipelle requests`: both.", "- An entry that names apps: the server alone",
+		}},
+		{"what was not tried", between(settings, untried, "Try a deploy"), []string{
+			"- Limits on container apps: tested only against", "- `shipelle db delete`: tested only against", "- An app that is made again under its name: tested only against",
+			"- The key of a bucket: tested only against", "- A start-stop token and a deploy token that reads logs: tested only against", "- `tag` and `digest`: tested only against",
+			"- The page Data sources: tested only against", "- The request of `shipelle exec`: tested only against",
+			"- Health proofs, requests and guarded environments: tested only against", "- The limit of an entry that names apps, and the script that tries it: tested only against",
+		}},
+		{"the rights and resources of v0.13.0", rights, []string{"No role or resource to add or change.", "`PING`"}},
+		{"what to do before going back to v0.12.0", between(back, before, tokens), []string{
+			"1. Start the apps that a start-stop token stopped", "revoke each of these tokens with `shipelle tokens revoke <app> <id>`",
+			"2. Run `shipelle storage list`.", "3. Run `shipelle db users list <database>` for each database.", "run `shipelle db users remove <database> <app>`",
+			"4. If `shipelle db delete` said that Postgres kept roles", "5. If the key of the health proofs may be known to someone, run `shipelle proof-key replace`.",
+			"It is refused for a protected app and for a sandbox.", "6. If you have limits on container apps that must hold in the meantime",
+			"When `SHIPELLE_SERVER_DEPLOYERS` is set, change each `deployer` in it to `reader`", "When it is unset, everyone who signs in may deploy. Set it",
+			"**An `admin` can still deploy, and so can the deploy tokens that an admin made.**",
+		}},
+		{"start-stop tokens after going back", between(back, tokens, readLogs), []string{
+			"v0.12.0 refuses to run anything with one", "v0.12.0 knows only the first app of such a token.", "would then work for an app that was made again under that name",
+		}},
+		{"tokens that read logs after going back", between(back, readLogs, limits), []string{
+			"v0.12.0 refuses them the logs", "Nobody gets more access by it", "After an update again they read the logs again",
+		}},
+		{"limits after going back", between(back, limits, keys), []string{"v0.12.0 ignores the four settings and starts with them set.", "**Nothing is limited there**", "Step 6 leaves that only to an `admin`."}},
+		{"keys of buckets after going back", between(back, keys, proofKey), []string{
+			"A key that v0.13.0 made works with v0.12.0", "v0.12.0 renews no key.", "A key that v0.13.0 kept working past its end, a week at a time, can end within a week", "and of one whose renewal failed",
+			"two keys work until the end of each",
+		}},
+		{"the key of the health proofs after going back", between(back, proofKey, guarded), []string{
+			"`shipellesetting--proof-key`", "nobody gets to it through shipelle", "Proofs that were given stay valid until their 24 hours are over.",
+		}},
+		{"guarded environments after going back", between(back, guarded, databases), []string{
+			"v0.12.0 ignores `SHIPELLE_SERVER_ENV_BEFORE` and `SHIPELLE_SERVER_ENV_BEFORE_KEY`", "takes every deploy at once, without a proof or a request",
+		}},
+		{"databases after going back", between(back, databases, others), []string{
+			"`shipelle destroy` leaves the Postgres role of an app again", "(install.md#a-database-and-an-app-that-is-made-again)",
+		}},
+		{"the rest of going back to v0.12.0", back, []string{
+			"`tag` and `digest` are gone from the JSON", "no app, sandbox, secret or other data is lost by going back",
+		}},
+	} {
+		for _, want := range part.wants {
+			if !strings.Contains(part.text, want) {
+				t.Errorf("%s: no %q", part.name, want)
+			}
+		}
+	}
+}
+
 func TestDocsSayHowFarBackIsSupported(t *testing.T) {
 	for _, path := range []string{"docs/install.md", "docs/SPEC.md"} {
 		doc := readDoc(t, path)

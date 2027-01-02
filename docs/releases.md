@@ -4,17 +4,215 @@ What an operator has to change for each version, and what is lost by going back 
 
 A version is released only when it has a section here, and its release notes hold that section.
 
-### Not released yet
+## v0.13.0
 
-What the next version adds to the newest one below. It moves into the section of that version.
+The server now renews the key of a bucket before it ends, and an app that is made again no longer gets the database rights of the old one. An operator can limit the size, replicas and number of container apps. New are also `shipelle db delete`, a token that only starts and stops apps, a deploy token that reads logs, and the page Data sources.
+
+Two things are in this version and not finished:
+
+- **Guarded environments are not finished. Set neither `SHIPELLE_SERVER_ENV_BEFORE` nor `SHIPELLE_SERVER_ENV_BEFORE_KEY` yet.** With either of them an environment takes no deploy at all. Nothing changes for an environment that sets neither.
+- **The limit of an entry of `SHIPELLE_SERVER_DEPLOYERS` that names apps is not finished. Do not use it to separate teams.**
+
+**Read this before you update if `SHIPELLE_SERVER_DEPLOYERS` is unset.** Everyone who signs in can then also delete a database with `shipelle db delete`, and shipelle cannot bring it back. When you do not want that, name the people first: only an `admin` may then delete one.
+
+Before you go back to v0.12.0, see Going back to v0.12.0 below. Start-stop tokens, keys of buckets, old Postgres roles and limits each need a look first.
+
+### Settings
+
+- New: `SHIPELLE_SERVER_APP_MAX_COUNT`, optional. The highest number of container apps that shipelle makes, as a whole number of at least 1. When it is unset, the number has no limit.
+- New: `SHIPELLE_SERVER_APP_MAX_CPU`, optional. The most cores of one replica, such as `2`. When it is unset, only Azure's limit holds.
+- New: `SHIPELLE_SERVER_APP_MAX_MEMORY`, optional. The most memory of one replica, in Gi, such as `4Gi`. When it is unset, only Azure's limit holds.
+- New: `SHIPELLE_SERVER_APP_MAX_REPLICAS`, optional. The highest maximum of replicas of one app, as a whole number of at least 1. When it is unset, only Azure's limit holds.
+- New: `SHIPELLE_SERVER_ENV_BEFORE` and `SHIPELLE_SERVER_ENV_BEFORE_KEY`, for guarded environments. **Set neither yet**: see Guarded environments below. When both are unset, the environment is not guarded and deploys as before.
+- Changed: no setting is written in another way. In `SHIPELLE_SERVER_DEPLOYERS`, an `admin` may also delete databases and see and replace the key of the health proofs, and a `deployer` may also get health proofs.
+- Removed: no setting.
+
+The server does not start, and ends with code 2, with a value of a new setting that it cannot read.
+
+Limits on container apps:
+
+- A deploy, `shipelle scale`, a scale in the dashboard, a rollback or a release that is put back that would go above a limit is refused with 409, and nothing is changed. The answer names the setting, its value and how much is used.
+- The number counts the container apps that shipelle made, also stopped ones. It does not count the server, sandboxes, the jobs of schedules and apps that shipelle did not make.
+- An app that is above a limit when you set it keeps running. It can be stopped, started, restarted, destroyed and made smaller, and its secrets can change. **Another deploy of it at the same size is refused**, so look at the sizes of your apps before you set a limit.
+- An app that leaves out `cpu` and `memory` in `deploy/app.toml` counts with 0.5 cores, and with 2Gi for each core.
+- `shipelle env` shows the limits that are set, as `app limits`, or `appLimits` with `--json`.
+- They are no limit on money, and an app has the replicas of two revisions for a short time in each deploy. [settings.md](settings.md#limits-on-container-apps) has every rule.
+
+Delete a database, with `shipelle db delete <database>`:
+
+- It deletes the database with all its data, as `fly mpg databases delete` does. **Shipelle cannot bring it back.** Azure can only restore the whole Postgres server, while its backups last. `shipelle db backup list <database>` shows the times, so look before you delete.
+- It asks for the name of the database, or takes it with `--confirm <database>`.
+- It needs the level `admin`. While `SHIPELLE_SERVER_DEPLOYERS` is unset, everyone who signs in may do it.
+- While an app or a schedule uses the database, it is refused with the name of each, and nothing forces it. It is also refused for a database that shipelle did not create and for the cache of the dashboard.
+- It ends open connections and takes the role of each person on the database. Their Postgres logins stay.
+- With `--json` it gives `deleted`, `users`, `connections` and, when Postgres kept a role of the database, `rolesLeft`. It then ends with exit code 1, although the database is gone. An Entra administrator of the Postgres server removes those roles with `DROP ROLE` before a database of that name is created again.
+- When nobody runs it, no database is deleted: `shipelle destroy` leaves databases and tables, as before.
+
+An app that is made again under its name, and its database:
+
+- In v0.12.0, `shipelle destroy` left the Postgres role of the app, and the schedules of a new app of that name got its rights.
+- Now `shipelle destroy` removes the role and its rights on every database. A schedule gets rights only from a role that belongs to the present identity of its app.
+- `shipelle db attach` replaces a role that an old app left, also one from before this version. The new app can then sign in, and you no longer remove the role by hand.
+- Schedules that have rights of an old app now lose them with the next deploy of their app. When a schedule needs the database, attach the app with `shipelle db attach`.
+- When the role cannot be removed, `shipelle destroy` says so and ends with exit code 1, although the app is destroyed. A new app gets no right from that role. Shipelle removes no table, so a role that owns one stays. [A database and an app that is made again](install.md#a-database-and-an-app-that-is-made-again) in install.md says what to do for each message.
+
+The key of a bucket is renewed by itself:
+
+- A key is valid for a year. Before this version it then ended, and the app lost its bucket until someone ran `shipelle storage create` again.
+- Now the server looks every 5 minutes. When a key has 30 days or less left, it makes a new one and gives it to the app in a new revision. This needs no setting, and holds for buckets of earlier versions too. So **an app whose key ends soon gets a new revision within minutes after the update.**
+- The old key ends 70 minutes after the new revision serves. When that revision does not become healthy, the old key goes on working and the server tries again a day later.
+- An app that is stopped, protected, being deployed, or with its traffic on an earlier revision gets no new key until that is over. An app that runs as a sandbox gets none at all. In each of these cases, and after a renewal that failed, the server keeps the present key working past its end, a week at a time.
+- A program that got the key in another way than from the variables of the app has to take the new one.
+- `shipelle storage list` has the new columns `KEY VALID UNTIL` and `RENEWAL`, and `keysValidUntil` and `renewal` with `--json`. The log has lines `storage.renew`, never with a key.
+- `shipelle storage create`, run again for the same bucket and app, ends every old key at once. Use it when a key has leaked.
 
 A token that only starts and stops several named apps, with `shipelle tokens create <app> [<app>...] --scope start-stop`:
 
 - It is for a program such as a scheduler. It may run `shipelle env`, `shipelle apps`, which lists only its apps, and `shipelle status`, `shipelle stop` and `shipelle start` for them. Everything else is refused with 403.
-- It needs no setting, no role and no entry in `SHIPELLE_SERVER_DEPLOYERS`. Whoever may deploy each of the named apps makes it. The tokens that exist go on as before.
-- `shipelle tokens list` has a new column `APPS`. `shipelle tokens revoke` at any of its apps ends the whole token. `shipelle destroy` takes the app off it, and its JSON has the new field `tokensNarrowed`.
-- Update the server and the CLI. An older server refuses to make such a token.
-- Before you go back to v0.12.0, revoke each start-stop token. v0.12.0 refuses to run anything with one, but it knows only its first app: it lists and revokes the token there alone, and `shipelle destroy` of another of its apps does not take that app off. After an update again, the token would then work for an app that was made again under that name.
+- It needs no setting, no role and no entry in `SHIPELLE_SERVER_DEPLOYERS`. Whoever may deploy each of the named apps makes it, for at most 100 apps. It stops working for an app that this person may no longer deploy.
+- `shipelle tokens list` has a new column `APPS`, and `apps` with `--json`. For someone whose entry names apps, the apps outside it are only counted, in `appsOutside`. `shipelle tokens revoke` at any of its apps ends the whole token.
+- `shipelle destroy` takes the app off it, and its JSON has the new field `tokensNarrowed`.
+- When nobody makes one, nothing changes.
+
+A deploy token that reads the logs of its app, with `shipelle tokens create <app> --logs`:
+
+- It may also run `shipelle logs` for its own app. A log can hold data of customers, so give it only to a pipeline that needs it.
+- Without `--logs`, a deploy token is refused the logs, as before. So is every token that exists: it is not changed. Make a new one and revoke the old one.
+- `shipelle tokens list` shows its scope as `deploy, logs`, and the JSON has the new field `logs`.
+
+The tag and the digest of an image as fields of their own:
+
+- `shipelle status <app> --json` and `shipelle apps --json` now give `tag` and `digest` beside `image`, which stays as it was.
+- What `image` does not name is left out. An app that runs by tag has no `digest`, and a sandbox has no `tag`. Both are left out for an app that your entry does not name.
+- Scripts should read the tag from `tag` and not from the end of `image`, which also holds the digest while an entry names apps.
+
+The page Data sources in the dashboard:
+
+- It lists the Postgres databases, the Redis, the buckets and the data sets, with the apps that are attached to each and whether it answers. The page of an app names its own. Neither page changes anything or shows a password, a key or an address.
+- Everyone who may open the dashboard sees it, also with the agent key. Someone whose entry names apps sees the databases and buckets of these apps, every data set and the Redis, and of the attached apps only their own.
+- For it the server now signs in to Postgres, sends the Redis a `PING`, and asks the storage account and the page of each data set, each time it collects for the dashboard. That is every 30 seconds unless `SHIPELLE_SERVER_COLLECT_EVERY` says otherwise. It needs no setting, and a kind that the environment does not have is shown as absent.
+
+The request of `shipelle exec`:
+
+- The CLI no longer names the default shell, `/bin/sh`, in its request. A web application firewall that refused a request with that path in it has nothing to refuse there now.
+- Another shell, such as with `--shell /bin/bash`, is still in the request. What runs in the app is the same as before.
+
+Guarded environments:
+
+- **They are not finished. Make no environment a guarded one yet, and set neither `SHIPELLE_SERVER_ENV_BEFORE` nor `SHIPELLE_SERVER_ENV_BEFORE_KEY`.** Such an environment is to take a deploy only with a proof from the environment before it and the approval of a second person.
+- Nothing can approve a deploy yet, and there is no emergency deploy. So a server with either setting deploys no app: `shipelle deploy` only makes a request or is refused, and a canary and a sandbox are refused. It only puts back a release that was healthy there.
+- **Nothing changes for an environment that sets neither.** It deploys as before.
+- What is there without a setting: `shipelle prove <app> <guarded environment>` gives a signed proof that the image digest of an app is healthy, valid for 24 hours. A deployer may run it, and so may every deploy token for its own app, also one that exists. An app that runs by tag gets no proof.
+- `shipelle proof-key` shows an admin the public key of these proofs, and `shipelle proof-key replace` has the server make another key. The server makes the key when someone first asks for a proof or for the public key, and keeps it in the Key Vault as `shipellesetting--proof-key`. No command shows the private key. When nobody asks, there is no key.
+- `shipelle requests` and `shipelle deploy --proof <file>` are only of use with a guarded environment. In any other, `shipelle requests` says that the environment is not guarded, and the proof is not used.
+
+An entry that names apps, in `SHIPELLE_SERVER_DEPLOYERS`:
+
+- **The limit is not finished. Do not use it to separate teams, and count on nothing beyond what this version does.** What the section v0.12.0 says about such an entry still holds, except for the points here.
+- One way past it is closed: the schedules of an app that is made again no longer get the database rights of the old app.
+- The other ways stay open: the dashboard's agent key, which now also reads the page Data sources, the global secrets, the network between the apps, a database that several apps share, an app token that someone without a limit made, and a Docker sign-in from before the limit.
+- A limited `deployer` can now also get health proofs, make start-stop tokens and make deploy tokens that read logs, only for the apps that the entry names. `shipelle db delete` and `shipelle proof-key` are refused to every limited entry.
+- The repository has a script, `tests/limits`, that tries the limit in a real environment and says what holds. It is not in the server or the CLI, and it makes and removes apps and databases of its own. It has run only against stand-ins so far, so it proves nothing about Azure yet. [Trying it in a real environment](design-app-limits.md#trying-it-in-a-real-environment) says how to run it and what it costs.
+- When no entry names apps, nothing of this matters to you.
+
+What to update for each change:
+
+- Limits on container apps: the server alone. Only the CLI of v0.13.0 shows them in `shipelle env`. An older one says that no healthy revision is left when a limit refuses the rollback after a failed deploy.
+- `shipelle db delete`: both.
+- An app that is made again under its name: the server alone.
+- The key of a bucket: the server alone. The new columns of `shipelle storage list` need both.
+- A start-stop token: both, to make and to list it. An older server refuses to make one.
+- A deploy token that reads logs: both, to make it. **An older server makes a token without that right and does not say so.**
+- `tag` and `digest`: both.
+- The page Data sources: the server alone.
+- The request of `shipelle exec`: the CLI alone. It works with the server of v0.12.0 too.
+- `shipelle prove`, `shipelle proof-key` and `shipelle requests`: both.
+- An entry that names apps: the server alone closes the way past it.
+
+A CLI of v0.7.0 or later works with the server of v0.13.0 for everything else. Update the server first.
+
+What was not tried on a real Azure:
+
+- Limits on container apps: tested only against a stand-in for Azure.
+- `shipelle db delete`: tested only against a Postgres with a stand-in for the Entra sign-in. That Azure's Postgres lets the server end the connections of others and remove the roles was not tried.
+- An app that is made again under its name: tested only against a Postgres with a stand-in for the Entra sign-in. That Azure lets the server list who owns a role, and remove one, comes from Azure's documents. If it refuses the list, `shipelle db attach` and a deploy of an app with schedules fail with the reason, and give no right.
+- The key of a bucket: tested only against a stand-in for the storage account. No key of a real one was renewed yet.
+- A start-stop token and a deploy token that reads logs: tested only against stand-ins for Azure.
+- `tag` and `digest`: tested only against a stand-in for Azure.
+- The page Data sources: tested only against stand-ins for Azure, Postgres, the Redis and the data service.
+- The request of `shipelle exec`: tested only against a stand-in for the server, and not behind a real firewall.
+- Health proofs, requests and guarded environments: tested only against stand-ins for Azure.
+- The limit of an entry that names apps, and the script that tries it: tested only against stand-ins.
+
+Try a deploy, and an attach of a database, first with an app that nobody depends on.
+
+### Rights and resources
+
+No role or resource to add or change. The roles that the server needs for v0.12.0 cover all of it. Three things to look at:
+
+- Key Vault Secrets Officer, which the server has, now also covers the key of the health proofs.
+- The server must be the Entra administrator of the Postgres server, as before. With that it now also removes the roles of apps that are destroyed, and the databases that an admin deletes.
+- If the user that the server has in your Redis may run only some commands, allow `PING` too. Otherwise the page Data sources says that the Redis does not answer. Nothing else depends on it.
+
+### Going back to v0.12.0
+
+Before you go back, while the server still runs v0.13.0, have an admin do this in order:
+
+1. Start the apps that a start-stop token stopped and that are to run, and then revoke each of these tokens with `shipelle tokens revoke <app> <id>`. `shipelle tokens list <app>` shows them with the scope `start-stop`.
+2. Run `shipelle storage list`. Where `RENEWAL` says that a key waits or was not taken, start or deploy the app, and wait until it says that the app has its new key. Or run `shipelle storage create <bucket> -a <app>`, which makes a new key and ends every old one at once. It is refused for a protected app and for a sandbox. A sandbox gets a new key in neither version: with v0.12.0 it loses its bucket when the key ends, at the time under `KEY VALID UNTIL`. To keep the bucket in use, the app has to become a container app. Run `shipelle destroy <app>`, which leaves the bucket but also removes the secrets, the images and the app tokens of the app, so have them at hand. Then set the secrets, push the image and deploy it as a container app, and run `shipelle storage create <bucket> -a <app>`.
+3. Run `shipelle db users list <database>` for each database. Where it lists an app that is destroyed, or that was made again and not attached since, run `shipelle db users remove <database> <app>`. Otherwise v0.12.0 gives the rights of that role to the schedules of an app of that name.
+4. If `shipelle db delete` said that Postgres kept roles of a database, have an Entra administrator of the Postgres server remove them with `DROP ROLE`. v0.12.0 uses such a role again for a new database of that name.
+5. If the key of the health proofs may be known to someone, run `shipelle proof-key replace`. v0.12.0 cannot do that.
+6. If you have limits on container apps that must hold in the meantime, or the environment has `SHIPELLE_SERVER_ENV_BEFORE` or `SHIPELLE_SERVER_ENV_BEFORE_KEY` set, leave only people who may deploy without them:
+   - When `SHIPELLE_SERVER_DEPLOYERS` is set, change each `deployer` in it to `reader`, agents too, with the same app names.
+   - When it is unset, everyone who signs in may deploy. Set it, with the level `admin` for the one who goes back and `reader` for everyone else. Whoever is not in it is refused, and `SHIPELLE_SERVER_ADMINS` is not used while it is set.
+   - **An `admin` can still deploy, and so can the deploy tokens that an admin made.** Leave that level only to people you trust to keep to the limits, and revoke those tokens. The tokens of everyone else stop working by themselves.
+
+Start-stop tokens:
+
+- Before you go back to v0.12.0, revoke each start-stop token, as in step 1. v0.12.0 refuses to run anything with one, so a scheduler can then start nothing.
+- v0.12.0 knows only the first app of such a token. It lists and revokes the token there alone, and `shipelle destroy` of another of its apps does not take that app off. After an update again, the token would then work for an app that was made again under that name.
+
+Deploy tokens that read logs:
+
+- v0.12.0 refuses them the logs, and they go on deploying their app. Nobody gets more access by it, so there is nothing to do first.
+- `shipelle tokens list` there does not show which ones they are. After an update again they read the logs again, so revoke the ones that must not.
+
+Limits on container apps:
+
+- v0.12.0 ignores the four settings and starts with them set. **Nothing is limited there**: everyone who may deploy can make more and larger apps. Step 6 leaves that only to an `admin`. No setting of v0.12.0 holds an `admin` to the limits.
+- The apps that are there stay as they are. After an update again the limits hold again, and an app that went above one keeps running.
+
+Keys of buckets:
+
+- A key that v0.13.0 made works with v0.12.0, until its own end. An old key that was already given its end ends then, also with v0.12.0.
+- v0.12.0 renews no key. A key that v0.13.0 kept working past its end, a week at a time, can end within a week, because nobody moves its end on any more. That can be the key of an app that is stopped, protected, a sandbox, being deployed or with its traffic on an earlier revision, and of one whose renewal failed. Any other key ends a year after it was made. `KEY VALID UNTIL` in step 2 shows the end of each, so note it: v0.12.0 does not show it. To give an app a new key, run `shipelle storage create <bucket> -a <app>`, which is refused for a protected app and a sandbox, as in step 2.
+- When you go back in the middle of a renewal, two keys work until the end of each. `shipelle storage create` ends both and makes one new key.
+
+The key of the health proofs:
+
+- It stays in the Key Vault as `shipellesetting--proof-key`. v0.12.0 does not use it, and its commands for secrets refuse the name, so nobody gets to it through shipelle. There is nothing to do first, unless it may be known to someone: see step 5.
+- Proofs that were given stay valid until their 24 hours are over. v0.12.0 makes none and checks none. After an update again the server signs with the same key.
+
+Guarded environments:
+
+- v0.12.0 ignores `SHIPELLE_SERVER_ENV_BEFORE` and `SHIPELLE_SERVER_ENV_BEFORE_KEY`, and starts with them set. **An environment that was guarded then takes every deploy at once, without a proof or a request.** If you set one although it is not finished, do step 6 first. Then only an `admin` can deploy there.
+- Open requests stay in the Key Vault, and v0.12.0 does nothing with them.
+
+Databases:
+
+- A database that was deleted does not come back, and v0.12.0 has no command that deletes one.
+- An app that was attached with v0.13.0 keeps its role and its rights.
+- `shipelle destroy` leaves the Postgres role of an app again, and the schedules of an app that is made again get its rights. [A database and an app that is made again](install.md#a-database-and-an-app-that-is-made-again) says what to do by hand with v0.12.0, whose own install.md says it too.
+
+The rest:
+
+- `tag` and `digest` are gone from the JSON, also with a CLI of v0.13.0. Change scripts that read them first.
+- The dashboard has no page Data sources.
+- A limited entry keeps its limit, and everything that the section v0.12.0 says about it holds.
+- `shipelle exec` of a CLI of v0.13.0 works with the server of v0.12.0. Its new commands say that the server is too old or are refused.
+
+Nothing else changes, and no app, sandbox, secret or other data is lost by going back.
 
 ## v0.12.0
 
