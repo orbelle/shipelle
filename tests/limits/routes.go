@@ -88,6 +88,8 @@ func (t *try) onEnvironment(ctx context.Context) error {
 		{"`POST /v1/release`", http.MethodPost, "/v1/release", nil},
 		{viaReg + "`shipelle release`", http.MethodPost, "/v1/release", nil},
 		{noApp + "`shipelle release`", http.MethodPost, "/v1/release", nil},
+		{"`GET /v1/proof-key`", http.MethodGet, "/v1/proof-key", nil},
+		{"`POST /v1/proof-key/replace`", http.MethodPost, "/v1/proof-key/replace", nil},
 		{"`POST /v1/tests/{test}/start`", http.MethodPost, "/v1/tests/limits-try/start", nil},
 		{noApp + "Test jobs", http.MethodPost, "/v1/tests/limits-try/start", nil},
 		{"`GET /v1/tests/{test}/runs/{execution}`", http.MethodGet, "/v1/tests/limits-try/runs/none", nil},

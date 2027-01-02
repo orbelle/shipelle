@@ -48,6 +48,7 @@ var tokenRoutes = map[string]bool{
 	"POST /v1/apps/{app}/deploy":   true,
 	"POST /v1/apps/{app}/canary":   true,
 	"POST /v1/apps/{app}/rollback": true,
+	"POST /v1/apps/{app}/proof":    true,
 	"POST /v1/registry/token":      true,
 	"GET /v1/env":                  true,
 }
@@ -235,7 +236,7 @@ func tokenAllows(r *http.Request, caller Caller) error {
 	if caller.TokenLogs {
 		reads = "the status and logs"
 	}
-	refused := &AuthError{Status: http.StatusForbidden, Reason: "a deploy token for app " + caller.TokenApp + " may only deploy, push images for and read " + reads + " of " + caller.TokenApp}
+	refused := &AuthError{Status: http.StatusForbidden, Reason: "a deploy token for app " + caller.TokenApp + " may only deploy, push images for, prove the health of and read " + reads + " of " + caller.TokenApp}
 	if tokenScope(caller.TokenScope) == ScopeSecrets {
 		refused = &AuthError{Status: http.StatusForbidden, Reason: "a secrets token for app " + caller.TokenApp + " may only set, import, unset, list the names of and roll the secrets of " + caller.TokenApp + ", never read their values"}
 	}

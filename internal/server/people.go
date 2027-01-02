@@ -12,7 +12,7 @@ import (
 
 const (
 	PeopleSetting = "SHIPELLE_SERVER_DEPLOYERS"
-	EveryoneMay   = "everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins"
+	EveryoneMay   = "everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets, see or replace the key of the health proofs and change the company setting, which are for the admins"
 )
 
 type Level int
@@ -194,6 +194,7 @@ var limitedRoutes = map[string]bool{
 	"POST /v1/apps/{app}/canary":                      true,
 	"POST /v1/apps/{app}/rollback":                    true,
 	"POST /v1/apps/{app}/releases/{version}/rollback": true,
+	"POST /v1/apps/{app}/proof":                       true,
 	"POST /v1/apps/{app}/tokens":                      true,
 	"GET /v1/apps/{app}/tokens":                       true,
 	"DELETE /v1/apps/{app}/tokens/{id}":               true,

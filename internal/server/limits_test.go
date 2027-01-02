@@ -153,7 +153,7 @@ func TestALimitedCallerIsRefusedEveryOtherRoute(t *testing.T) {
 		"GET /v1/apps/{app}/secrets", "GET /v1/apps/{app}/secrets-export", "GET /v1/apps/{app}/secrets-access", "PUT /v1/apps/{app}/secrets-access", "GET /v1/apps/{app}/secrets/{name}", "PUT /v1/apps/{app}/secrets/{name}", "DELETE /v1/apps/{app}/secrets/{name}", "POST /v1/apps/{app}/secrets/sync", "POST /v1/apps/{app}/secrets/deploy",
 		"POST /v1/apps/{app}/certs/{domain}", "DELETE /v1/apps/{app}/certs/{domain}", "GET /v1/apps/{app}/volumes", "POST /v1/apps/{app}/volumes", "DELETE /v1/apps/{app}/volumes/{volume}", "POST /v1/apps/{app}/redis", "DELETE /v1/apps/{app}/redis",
 		"POST /v1/apps/{app}/deploy", "POST /v1/apps/{app}/canary", "POST /v1/apps/{app}/rollback", "POST /v1/apps/{app}/releases/{version}/rollback", "GET /v1/apps/{app}/exec", "POST /v1/apps/{app}/exec",
-		"POST /v1/apps/{app}/tokens", "GET /v1/apps/{app}/tokens", "DELETE /v1/apps/{app}/tokens/{id}",
+		"POST /v1/apps/{app}/proof", "POST /v1/apps/{app}/tokens", "GET /v1/apps/{app}/tokens", "DELETE /v1/apps/{app}/tokens/{id}",
 		"/v1/proxy/{service}/{app}/{path...}",
 	}
 	subjects := routeSubjects(t)

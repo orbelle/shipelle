@@ -47,7 +47,7 @@ func newFakeTokenServer(t *testing.T) *fakeTokenServer {
 			_ = json.NewEncoder(w).Encode(map[string]string{"env": "dev", "registry": "exampleregistry.azurecr.io", "username": "shipellepush-1-abc", "password": "s3cret-push", "expires": "2026-11-30T07:00:00Z", "repositories": repos})
 		case r.Method == "GET" && r.URL.Path == "/v1/apps/other":
 			w.WriteHeader(403)
-			_, _ = w.Write([]byte(`{"error":"a dev deploy token for app hello may only deploy, push images for and read the status of hello"}`))
+			_, _ = w.Write([]byte(`{"error":"a dev deploy token for app hello may only deploy, push images for, prove the health of and read the status of hello"}`))
 		default:
 			w.WriteHeader(404)
 		}

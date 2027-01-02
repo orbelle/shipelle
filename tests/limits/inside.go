@@ -302,6 +302,7 @@ func (t *try) canaryOf(ctx context.Context, who caller, app, config string) erro
 		return err
 	}
 	t.allowed(ctx, "`GET /v1/apps/{app}/releases`", "lists them", who, http.MethodGet, at+"/releases", nil, nil)
+	t.allowed(ctx, "`POST /v1/apps/{app}/proof`", "gets one", who, http.MethodPost, at+"/proof", map[string]any{"for": "limits-try"}, nil)
 	const back = "`POST /v1/apps/{app}/releases/{version}/rollback`"
 	r = t.allowed(ctx, back, "puts release 1 back", who, http.MethodPost, at+"/releases/1/rollback", map[string]any{}, nil)
 	if r.ok() {

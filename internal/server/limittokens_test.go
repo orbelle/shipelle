@@ -125,7 +125,7 @@ func TestATokenFollowsALimitThatChangesLater(t *testing.T) {
 	e := newTokenAPI(t)
 	e.s.People = people(t, none)
 	for scope, calls := range map[string][]string{
-		ScopeDeploy:  {"GET /v1/apps/hello", "GET /v1/env", "POST /v1/apps/hello/deploy", "POST /v1/apps/hello/canary", "POST /v1/apps/hello/rollback", "POST /v1/registry/token?app=hello"},
+		ScopeDeploy:  {"GET /v1/apps/hello", "GET /v1/env", "POST /v1/apps/hello/deploy", "POST /v1/apps/hello/canary", "POST /v1/apps/hello/rollback", "POST /v1/apps/hello/proof", "POST /v1/registry/token?app=hello"},
 		ScopeSecrets: {"GET /v1/apps/hello", "GET /v1/env", "GET /v1/apps/hello/secrets", "PUT /v1/apps/hello/secrets/key", "DELETE /v1/apps/hello/secrets/key", "POST /v1/apps/hello/secrets/deploy", "GET /v1/apps/hello/secrets-access", "PUT /v1/apps/hello/secrets-access"},
 	} {
 		if len(calls) != len(scopeRoutes(scope)) {

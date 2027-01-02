@@ -1,8 +1,10 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -538,6 +540,15 @@ type vault struct {
 	updated map[string]int64
 }
 
+func proofKey() (string, error) {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		return "", err
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	return base64.StdEncoding.EncodeToString(der), err
+}
+
 func main() {
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -545,6 +556,9 @@ func main() {
 	}
 	identityHeader := os.Getenv("FAKE_IDENTITY_HEADER")
 	v := &vault{secrets: map[string]string{"shipelle--agent-key": e2eAgentKey, "shipelle--clerk-client-secret": dashboardSecret, "shipelle--clerk-issuer": clerkIssuer, "shipelle--clerk-cli-client-id": cliClient, "shipelle--clerk-dashboard-client-id": dashboardClient}, deleted: map[string]string{}, updated: map[string]int64{}}
+	if v.secrets["shipellesetting--proof-key"], err = proofKey(); err != nil {
+		log.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	newFakeClerk(key).routes(mux)
 	mux.HandleFunc("GET /clerk/.well-known/jwks.json", func(w http.ResponseWriter, _ *http.Request) {

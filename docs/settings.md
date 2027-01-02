@@ -48,7 +48,7 @@ The server takes no secret value from an environment variable or a file. A secre
 | `SHIPELLE_SERVER_DB_CONNECT_CLIENT_ID` | Client id of the Entra public client that `shipelle db connect` signs in with. | `shipelle db connect` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_SERVER` | Name of the env's Postgres flexible server that `shipelle db` uses. | The env's only Postgres server; with several, `shipelle db` is refused. |
 | `SHIPELLE_SERVER_POSTGRES_ADMIN` | Entra principal name the server administers Postgres as. | The administrator whose object id is the server's identity. |
-| `SHIPELLE_SERVER_DEPLOYERS` | The people of the env, as comma-separated `<address>=<level>`, and its agents, as `agent:<name>=<level>`, with the level `reader`, `deployer` or `admin`: see [Who may do what](#who-may-do-what). `:<app>+<app>` after the level limits the entry to these apps: see [Limiting an entry to named apps](#limiting-an-entry-to-named-apps). The server does not start with an entry it cannot read. | No list: everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins. The server logs this at start. |
+| `SHIPELLE_SERVER_DEPLOYERS` | The people of the env, as comma-separated `<address>=<level>`, and its agents, as `agent:<name>=<level>`, with the level `reader`, `deployer` or `admin`: see [Who may do what](#who-may-do-what). `:<app>+<app>` after the level limits the entry to these apps: see [Limiting an entry to named apps](#limiting-an-entry-to-named-apps). The server does not start with an entry it cannot read. | No list: everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets, see or replace the key of the health proofs and change the company setting, which are for the admins. The server logs this at start. |
 | `SHIPELLE_SERVER_ADMINS` | Comma-separated email addresses of the admins, who may change the company setting and use the server's own secrets. Not used while `SHIPELLE_SERVER_DEPLOYERS` is set: its people with the level `admin` are the admins. | Read from the vault secret `<self>--admins`; without either, no one may. |
 | `SHIPELLE_SERVER_APP_IDENTITIES` | Comma-separated resource ids of the user-assigned identities an app may name in `identities` in `deploy/app.toml`. The server's own identity needs Managed Identity Operator on each. | No app may name one. |
 | `SHIPELLE_SERVER_SHARED_IMAGES` | Comma-separated repositories of the registry that a [limited entry](#limiting-an-entry-to-named-apps) and an app token may read besides their own, such as `apps/base,tools/build`: at most 100 whole names, without the registry, a tag or a pattern. The server does not start with a name it cannot read. | They read only the images of their own apps. |
@@ -117,7 +117,7 @@ The server's app is protected, so a change is staged and never rolled out by `sh
 | `agent-key` | The dashboard's agent key. Without it no key is admitted. |
 | `sign-in-<name>` | The credential of the agent `agent:<name>`: see [Agents that sign in](#agents-that-sign-in). The server reads it on each call, so a change counts at once. |
 
-The server writes other entries to the same vault for itself: `shipelletoken--<id>` holds the hash of an app's token, `shipellesetting--<...>` the agent settings, the operator-only marks, the list of each app's releases and the `deploy/app.toml` of each, `global--<name>` a global secret, and the secret named by `SHIPELLE_SERVER_ENTRA_SECRET` the Entra client secret. `shipelletoken`, `shipellesetting` and `global` are therefore not app names.
+The server writes other entries to the same vault for itself: `shipelletoken--<id>` holds the hash of an app's token, `shipellesetting--proof-key` the key that signs [health proofs](#health-proofs), other `shipellesetting--<...>` the agent settings, the operator-only marks, the list of each app's releases and the `deploy/app.toml` of each, `global--<name>` a global secret, and the secret named by `SHIPELLE_SERVER_ENTRA_SECRET` the Entra client secret. `shipelletoken`, `shipellesetting` and `global` are therefore not app names.
 
 ## Sign-in
 
@@ -132,14 +132,14 @@ The server writes other entries to the same vault for itself: `shipelletoken--<i
 | Level | May |
 |---|---|
 | `reader` | See apps, their status and logs, the names of secrets, databases, buckets, volumes, tokens and settings. It changes nothing and reads no secret value |
-| `deployer` | Also create, deploy, scale, stop and destroy apps, read and set their secrets, open sessions in apps and databases, and make app tokens |
-| `admin` | Also run `shipelle release`, delete databases with `shipelle db delete`, change the company setting, and read and change the server's own secrets |
+| `deployer` | Also create, deploy, scale, stop and destroy apps, read and set their secrets, open sessions in apps and databases, make app tokens, and get [health proofs](#health-proofs) |
+| `admin` | Also run `shipelle release`, delete databases with `shipelle db delete`, change the company setting, read and change the server's own secrets, and see the public key of the health proofs and have the key replaced |
 
 - A refusal is a 403 that names the person's level and the one that is needed. The dashboard follows the same levels.
 - A person who is not on the list may sign in, but every `/v1` call except `GET /v1/auth/config`, and every dashboard page, is refused.
 - An app token works only while the person who made it is on the list as a deployer or an admin, and only while its app is inside [their limit](#limiting-an-entry-to-named-apps), if they have one.
 - The list is read from the environment only, never from the vault, so nobody changes it through shipelle. A change counts when the server starts again, which Azure does when the variable changes.
-- While it is unset, everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets and change the company setting, which are for the admins.
+- While it is unset, everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets, see or replace the key of the health proofs and change the company setting, which are for the admins.
 
 ### Limiting an entry to named apps
 
@@ -157,6 +157,7 @@ App names after the level, behind a colon and joined with `+`, limit a person or
 | Runs commands, as a deployer | `shipelle exec` in the apps inside the limit. It is refused in a container app while the code of the app, or of one of its schedules, can still use the identity that Azure pulls images with. The answer says what to do: someone without a limit deploys the app, or you restart the server. A sandbox takes commands without this condition |
 | Signs Docker in, as a deployer | `shipelle auth docker` gives one sign-in that pushes and pulls the images of the apps inside, pulls the shared images, and reaches nothing else. With `--app` it is for one app. See [The registry sign-in of a limited entry](#the-registry-sign-in-of-a-limited-entry) |
 | Makes app tokens, as a deployer | `shipelle tokens create`, `list` and `revoke` for the apps inside the limit, also to revoke a token that someone else made. A limited reader only lists them. See [App tokens and a limit](#app-tokens-and-a-limit) |
+| Gets health proofs, as a deployer | `shipelle prove` for the apps inside the limit |
 | Uses databases | Those that an app inside is attached to with `shipelle db attach`: `shipelle db list`, `shipelle db backup list` and `shipelle db users list`, and as a deployer `shipelle db connect`, for a person with a role of their own, and `shipelle db detach` from an app inside. The users of such a database can be apps outside. See [Databases, services and proxy of a limited entry](#databases-services-and-proxy-of-a-limited-entry) |
 | Uses services and data sets | `shipelle services` and `shipelle data` show the whole register. A deployer attaches one when the app and the service are both inside, detaches one from an app inside, and runs `shipelle proxy` as an app inside to a service that is inside or that the app is attached to |
 | Sees in the dashboard | The same list, where an app outside has no link. The page, the load and the logs of the apps inside, with the names of their secrets. The page Data sources, with the databases that they are attached to, their buckets, every data set and whether there is a Redis, and of the attached apps only those inside. The settings, with the names of the global secrets. The install page. A deployer scales, restarts, stops, starts and deletes the apps inside there, and changes the access of their secrets and their own setting for agents |
@@ -218,6 +219,17 @@ An agent runs the CLI, or calls `/v1`, under its own name and level, with no bro
 - **Remove:** take its entry off the list. Every call from it is then refused, and so are the app tokens it made. The other entries are not affected.
 - **Rotate:** store a new credential in the same secret. The old one stops at once. `shipelle secrets unset <self> sign-in-<name> --stage` ends it without another.
 - While `SHIPELLE_SERVER_DEPLOYERS` is unset, no agent can sign in, and the app tokens an agent made are refused.
+
+## Health proofs
+
+**Guarded environments are not finished. Make no environment a guarded one yet.** So far the server makes the proofs, and no server checks one. It needs no setting, and an environment where nobody asks for a proof or for the public key does not change.
+
+- **The proof.** `shipelle prove <app> <guarded environment>` gives a signed statement that the app's serving revision runs an image digest and is healthy. It names this environment, the guarded one, the app, the digest, the revision, when it was made and when it ends, 24 hours later. It holds no secret. A deployer may ask for it, and so may a deploy token of the app.
+- **Refused.** An app that is not healthy, is stopped, runs another digest than `--digest` names, divides its traffic between two releases, runs as a sandbox, or is [protected](#running-a-server). So is an app that runs its image by tag, which every deploy does while no entry is limited: a tag can move. `shipelle releases rollback <version> -a <app>`, with the version that serves, runs the same release by its digest.
+- **The key.** The server makes an Ed25519 key when a proof or the public key is first asked for, and keeps it in its vault as `shipellesetting--proof-key`. No command, page or log shows it, and the commands for secrets refuse it. That first call takes about 30 seconds: the server waits until no other server, such as the old one during an update, can still be writing a key, and both then use the same one.
+- **The public key.** `shipelle proof-key` shows it to an admin, as one line of base64 (the DER form of a SubjectPublicKeyInfo). That line is what an operator will give to the server of the guarded environment.
+- **Replace the key.** An admin runs `shipelle proof-key replace`, which also takes about 30 seconds and prints the new public key. New proofs are signed with the new key. A proof by the old one stays valid for whoever still trusts the old public key, until it ends. Key Vault keeps the old key as an earlier version of the entry, which the server no longer reads.
+- **The format.** A proof is a JWT signed with EdDSA, with the type `shipelle-health-proof` and the claims `iss`, `aud`, `app`, `digest`, `revision`, `iat` and `exp`.
 
 ## The dashboard
 
@@ -295,6 +307,7 @@ Every change is one JSON line in the server's log with who asked, never a secret
 |------|-------|
 | Apps | `app.create`, `app.deploy`, `app.canary`, `app.rollback`, `app.scale`, `app.stop`, `app.start`, `app.restart`, `app.destroy`, `app.release` |
 | Secrets and settings | `secret.set`, `secret.unset`, `secret.read`, `secrets.deploy`, `secrets.sync`, `secrets.export`, `secrets.access`, `settings.change` |
+| Health proofs | `app.prove`, `proof.key.make`, `proof.key.show`, `proof.key.replace` |
 | Tokens | `token.create`, `token.revoke`, `registry.token` |
 | Databases | `db.create`, `db.delete`, `db.attach`, `db.detach`, `db.users.add`, `db.users.remove`, `db.connect.start`, `db.connect.end` |
 | Storage | `storage.create`, `storage.renew`, `storage.destroy`, `volume.create`, `volume.destroy` |
