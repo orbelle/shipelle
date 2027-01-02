@@ -150,6 +150,7 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | Route | File | A limited entry may |
 |---|---|---|
 | `POST /v1/registry/token` | `internal/server/registry.go` | Get a sign-in that writes only to the images of the apps inside. See [The registry sign-in](#the-registry-sign-in) |
+| `POST /v1/apps/{app}/proof` | `internal/server/proof.go` | Inside. It signs that the app is healthy, and changes nothing |
 | `POST /v1/apps/{app}/tokens` | `internal/server/tokens.go` | Inside. See [Tokens](#tokens) |
 | `GET /v1/apps/{app}/tokens` | `internal/server/tokens.go` | Inside |
 | `DELETE /v1/apps/{app}/tokens/{id}` | `internal/server/tokens.go` | Inside, also a token that someone else made for the app. An id of a token for another app gets the same 404 as one that does not exist |
@@ -210,6 +211,8 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 | Route | File | A limited entry may |
 |---|---|---|
 | `POST /v1/release` | `internal/server/release.go` | Refused. It needs an admin, who has no limit |
+| `GET /v1/proof-key` | `internal/server/proof.go` | Refused. It needs an admin, who has no limit |
+| `POST /v1/proof-key/replace` | `internal/server/proof.go` | Refused. It needs an admin, who has no limit |
 | `POST /v1/domains/sync` | `internal/server/domains.go` | Refused. It changes every app |
 | `POST /v1/tests/{test}/start` | `internal/server/tests.go` | Refused |
 | `GET /v1/tests/{test}/runs/{execution}` | `internal/server/tests.go` | Refused. It shows the logs of a job of the environment |

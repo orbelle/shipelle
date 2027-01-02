@@ -48,6 +48,7 @@ var tokenRoutes = map[string]bool{
 	"POST /v1/apps/{app}/deploy":   true,
 	"POST /v1/apps/{app}/canary":   true,
 	"POST /v1/apps/{app}/rollback": true,
+	"POST /v1/apps/{app}/proof":    true,
 	"POST /v1/registry/token":      true,
 	"GET /v1/env":                  true,
 }

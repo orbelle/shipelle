@@ -230,7 +230,7 @@ shipelle deploy --image web:v1
 A repo's pipeline deploys its app with a deploy token, as fly.io's `fly tokens create deploy` and `FLY_API_TOKEN`. Nobody signs in, and the pipeline uses only shipelle and docker: no Azure command and no infrastructure code.
 
 1. Once, signed in yourself: run `shipelle tokens create hello --name ci`. It prints the token once, on stdout. Keep it as the pipeline's secret `SHIPELLE_API_TOKEN` (an Azure DevOps secret variable or a GitHub Actions repository secret).
-2. In the pipeline, with `SHIPELLE_API_TOKEN` set, `shipelle` sends the token instead of a sign-in. `shipelle auth docker` (its app read from `deploy/app.toml`, or `--app`) gets a 1h push token for `apps/<app>` only, which also pulls the images that the operator shares (`SHIPELLE_SERVER_SHARED_IMAGES`), such as a base image. `shipelle deploy --image <app>:<sha>` and `shipelle status <app>` work for that app.
+2. In the pipeline, with `SHIPELLE_API_TOKEN` set, `shipelle` sends the token instead of a sign-in. `shipelle auth docker` (its app read from `deploy/app.toml`, or `--app`) gets a 1h push token for `apps/<app>` only, which also pulls the images that the operator shares (`SHIPELLE_SERVER_SHARED_IMAGES`), such as a base image. `shipelle deploy --image <app>:<sha>`, `shipelle status <app>` and `shipelle prove <app> <guarded environment>` work for that app.
 3. The token is refused (403) for any other app and for everything else: secrets, exec, logs unless it is created with `--logs`, destroy, scale, restart, stop, start, db and token management. An expired, revoked or wrong token is refused with 401.
 4. A pipeline that pushes secrets, such as one exporting from Infisical, uses a secrets token instead: `shipelle tokens create hello --scope secrets --name infisical`. It may run `shipelle secrets set`, `import`, `unset`, `list` and `deploy` for that app, and nothing else; it never reads a value (see `shipelle help secrets`). `--scope deploy` is the default.
 5. A pipeline that reads what its app printed, such as the output of a release command, uses a deploy token created with `--logs`: `shipelle tokens create hello --name ci --logs`. It may also run `shipelle logs hello`, for its own app only. Without `--logs` a deploy token reads no logs, because a log can hold data of customers. The choice is made when the token is created: a token that exists is not changed, so create a new one and revoke the old one.
@@ -291,6 +291,19 @@ jobs:
 - A token lasts 90 days unless you choose otherwise with `--expiry`, from 1h up to 365d. `shipelle tokens list hello` shows each token's id, name, scope (`deploy, logs` for one created with `--logs`), creator and expiry, never the token. `shipelle tokens revoke hello <id>` ends a token within a minute. `shipelle destroy` revokes all of the app's tokens.
 - A token does no more than the one who made it. When the operator limits them to named apps (see `shipelle help auth`), their token follows the same rules for the image and the `identities` of a deploy and for `shipelle auth docker`, and is refused (403) once its app is outside the limit. Whoever holds a token that someone without a limit made is not held by a limit, so do not give one to a limited person or agent.
 - The shipelle server keeps only a SHA-256 hash of each token, in its Key Vault as `shipelletoken--<id>`. It logs `token.create` and `token.revoke` with the person who ran them, and logs each call made with a token as `token:<id> (<app>)`.
+
+## Prove that a digest is healthy
+
+Guarded environments are not finished. Make no environment a guarded one yet. So far an environment makes the proof, and nothing checks it. fly.io has nothing like it.
+
+`shipelle prove hello prod --env staging > hello.proof` writes a signed proof that the image digest of `hello` is healthy in `staging`, for the guarded environment `prod`.
+
+- The proof goes to stdout, and what it says to stderr. `--json` gives `proof` with `env`, `for`, `app`, `digest`, `revision`, `made` and `ends`. It ends after 24 hours and holds no secret.
+- `--digest sha256:...` refuses the proof when the app runs another digest.
+- A person who may deploy the app may run it, and so may the app's deploy token.
+- It is refused, with the reason and exit code 1, when the app is not healthy, is stopped, divides its traffic between two releases, as during a canary, or runs as a sandbox.
+- It is also refused when the app runs its image by tag, because a tag can move. `shipelle releases -a hello` shows the version that serves, and `shipelle releases rollback <version> -a hello` runs the same release by its digest.
+- The first proof of an environment takes about 30 seconds, while the server makes its key. An admin sees the public key with `shipelle proof-key`, and `shipelle proof-key replace` makes another (see `shipelle help server`).
 
 ## Databases, as fly mpg
 

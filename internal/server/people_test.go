@@ -36,7 +36,7 @@ var (
 
 func routeNeeds(r routeRule) string {
 	switch {
-	case slices.Contains([]string{"POST /v1/release", "GET /v1/databases/{db}/deletion", "DELETE /v1/databases/{db}"}, r.pattern):
+	case slices.Contains([]string{"POST /v1/release", "GET /v1/databases/{db}/deletion", "DELETE /v1/databases/{db}", "GET /v1/proof-key", "POST /v1/proof-key/replace"}, r.pattern):
 		return "admin"
 	case slices.Contains(secretValues, r.pattern):
 		return "deployer"

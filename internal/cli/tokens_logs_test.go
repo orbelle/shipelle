@@ -9,7 +9,7 @@ func TestTokensCreateWithLogs(t *testing.T) {
 	f := newFakeTokenServer(t)
 	d := f.deps(map[string]string{"SHIPELLE_TOKEN": "person-token"})
 	code, _, errOut := runCmd(d, "tokens", "create", "hello", "--logs")
-	if code != 0 || !strings.Contains(errOut, "It may run shipelle auth docker, shipelle deploy, shipelle status and shipelle logs for hello only") {
+	if code != 0 || !strings.Contains(errOut, "It may run shipelle auth docker, shipelle deploy, shipelle prove, shipelle status and shipelle logs for hello only") {
 		t.Fatalf("with --logs: %d %q", code, errOut)
 	}
 	code, out, _ := runCmd(d, "tokens", "create", "hello", "--logs", "--json")
