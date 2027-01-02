@@ -718,6 +718,17 @@ if out="$(pipe "$E2E_SHIPELLE_BIN" exec hello -- true </dev/null 2>&1)"; then fa
 if out="$(pipe "$E2E_SHIPELLE_BIN" auth docker --app other 2>&1)"; then fail "the deploy token got a push token for other: $out"; fi
 grep -q "may only deploy" <<<"$out" || fail "auth docker --app other refusal: $out"
 
+step "pipeline: a deploy token created with --logs reads the logs of its own app only"
+ltok="$("$shipelle" tokens create e2e-app --logs --name e2e-logs --expiry 1d 2>/dev/null)" || fail "tokens create --logs"
+ltok_id="$(cut -d_ -f2 <<<"$ltok")"
+expect_out "$ltok_id  *e2e-logs  *deploy, logs  *dev@example.com" "tokens list shows the logs permission" "$shipelle" tokens list e2e-app
+logs_pipe() { env -i PATH="$PATH" HOME="$work/pipe-home" SHIPELLE_SERVER_URL="$SHIPELLE_SERVER_URL" SHIPELLE_API_TOKEN="$ltok" "$E2E_SHIPELLE_BIN" "$@" </dev/null 2>&1; }
+out="$(logs_pipe logs e2e-app)" || fail "logs with a --logs token: $out"
+grep -q "e2e-app listening on :8080" <<<"$out" || fail "logs with a --logs token: $out"
+if out="$(logs_pipe logs hello)"; then fail "a --logs token read the logs of another app: $out"; fi
+grep -q "may only deploy, push images for and read the status and logs of e2e-app" <<<"$out" || fail "logs of another app refusal: $out"
+"$shipelle" tokens revoke e2e-app "$ltok_id" >/dev/null || fail "revoke the --logs token"
+
 step "pipeline: a revoked deploy token is refused"
 expect_out "revoked deploy token $tok_id of app hello" "tokens revoke" "$shipelle" tokens revoke hello "$tok_id"
 if out="$(pipe "$E2E_SHIPELLE_BIN" status hello 2>&1)"; then fail "a revoked token still reads status"; fi
@@ -815,7 +826,7 @@ for a in app.scale app.restart app.stop app.start app.destroy app.deploy app.cre
 done
 grep -q '"caller":"dev@example.com"' "$work/server.log" || fail "no caller in audit"
 grep -q '"msg":"denied","caller":"someone@customer.example"' "$work/server.log" || fail "no denied line for the outsider"
-if grep -q -e "$value" -e "k=1" -e "region-two" -e "e2e-push-" -e "$tok" -e "$tok2" "$work/server.log"; then fail "a value or a deploy token reached the server log"; fi
+if grep -q -e "$value" -e "k=1" -e "region-two" -e "e2e-push-" -e "$tok" -e "$tok2" -e "$ltok" "$work/server.log"; then fail "a value or a deploy token reached the server log"; fi
 grep -q "\"msg\":\"app.deploy\",\"caller\":\"token:$tok_id (hello)\"" "$work/server.log" || fail "the pipeline deploy is not logged with its token"
 [ "$(grep -c "\"msg\":\"denied\",\"caller\":\"token:$tok_id (hello)\"" "$work/server.log")" -ge 10 ] || fail "the token refusals are not logged"
 grep -q '"msg":"app.deploy","caller":"dev@example.com".*"image":"sharedregistry.azurecr.io/shipelle-hello:v0.0.1".*"revision":"hello--d' "$work/server.log" || fail "app.deploy lacks the image or revision"

@@ -15,7 +15,9 @@
   <a class="brand" href="/">shipelle <span class="env">{{.Env}}</span></a>
   <div class="who">
     <select aria-label="Theme" data-testid="theme-select"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select>
-    {{if .Me}}<a href="/settings" data-testid="settings-link">Settings</a>
+    {{if .Me}}<a href="/" data-testid="apps-menu">Apps</a>
+    <a href="/data-sources" data-testid="data-sources-link">Data sources</a>
+    <a href="/settings" data-testid="settings-link">Settings</a>
     <a href="/install" data-testid="install-link">Install the CLI</a>
     <span data-testid="me">{{.Me}}</span>
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">Sign out</button></form>{{end}}

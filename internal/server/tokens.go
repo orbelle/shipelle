@@ -41,6 +41,8 @@ const (
 	ScopeSecrets = "secrets"
 )
 
+const tokenLogsRoute = "GET /v1/apps/{app}/logs"
+
 var tokenRoutes = map[string]bool{
 	"GET /v1/apps/{app}":           true,
 	"POST /v1/apps/{app}/deploy":   true,
@@ -80,6 +82,7 @@ type storedToken struct {
 	App       string `json:"app"`
 	Name      string `json:"name"`
 	Scope     string `json:"scope,omitempty"`
+	Logs      bool   `json:"logs,omitempty"`
 	CreatedBy string `json:"created_by"`
 	Created   string `json:"created"`
 	Expires   string `json:"expires"`
@@ -223,16 +226,20 @@ func (s *Server) identifyDeployToken(ctx context.Context, header string) (Caller
 		s.rememberDeployToken(id, t)
 	}
 	caller.Name = "token:" + id + " (" + t.App + ")"
-	caller.TokenID, caller.TokenApp, caller.TokenScope, caller.TokenMaker = id, t.App, tokenScope(t.Scope), t.CreatedBy
+	caller.TokenID, caller.TokenApp, caller.TokenScope, caller.TokenLogs, caller.TokenMaker = id, t.App, tokenScope(t.Scope), t.Logs, t.CreatedBy
 	return caller, nil
 }
 
 func tokenAllows(r *http.Request, caller Caller) error {
-	refused := &AuthError{Status: http.StatusForbidden, Reason: "a deploy token for app " + caller.TokenApp + " may only deploy, push images for and read the status of " + caller.TokenApp}
+	reads := "the status"
+	if caller.TokenLogs {
+		reads = "the status and logs"
+	}
+	refused := &AuthError{Status: http.StatusForbidden, Reason: "a deploy token for app " + caller.TokenApp + " may only deploy, push images for and read " + reads + " of " + caller.TokenApp}
 	if tokenScope(caller.TokenScope) == ScopeSecrets {
 		refused = &AuthError{Status: http.StatusForbidden, Reason: "a secrets token for app " + caller.TokenApp + " may only set, import, unset, list the names of and roll the secrets of " + caller.TokenApp + ", never read their values"}
 	}
-	if !scopeRoutes(tokenScope(caller.TokenScope))[r.Pattern] {
+	if !scopeRoutes(tokenScope(caller.TokenScope))[r.Pattern] && !(caller.TokenLogs && r.Pattern == tokenLogsRoute) {
 		return refused
 	}
 	app := r.PathValue("app")
@@ -274,6 +281,7 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, caller Call
 		Name   string `json:"name"`
 		Expiry string `json:"expiry"`
 		Scope  string `json:"scope"`
+		Logs   bool   `json:"logs"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil && err.Error() != "EOF" {
@@ -283,6 +291,10 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, caller Call
 	body.Scope = tokenScope(body.Scope)
 	if body.Scope != ScopeDeploy && body.Scope != ScopeSecrets {
 		fail(w, http.StatusBadRequest, "scope must be deploy or secrets")
+		return
+	}
+	if body.Logs && body.Scope != ScopeDeploy {
+		fail(w, http.StatusBadRequest, "only a token with the scope deploy may read logs")
 		return
 	}
 	if body.Name == "" {
@@ -307,22 +319,23 @@ func (s *Server) createToken(w http.ResponseWriter, r *http.Request, caller Call
 	}
 	now := s.now().UTC().Truncate(time.Second)
 	id, raw := newDeployToken()
-	t := storedToken{Hash: hashDeployToken(raw), App: app, Name: body.Name, Scope: body.Scope, CreatedBy: caller.Name, Created: now.Format(time.RFC3339), Expires: now.Add(ttl).Format(time.RFC3339)}
+	t := storedToken{Hash: hashDeployToken(raw), App: app, Name: body.Name, Scope: body.Scope, Logs: body.Logs, CreatedBy: caller.Name, Created: now.Format(time.RFC3339), Expires: now.Add(ttl).Format(time.RFC3339)}
 	val, _ := json.Marshal(t)
 	if err := s.Vault.Set(r.Context(), TokenVaultPrefix+id, string(val)); err != nil {
 		s.Log.Error("token.create", "caller", caller.Name, "app", app, "error", err.Error())
 		fail(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	s.audit("token.create", caller, app, "token", id, "name", t.Name, "scope", t.Scope, "expires", t.Expires)
+	s.audit("token.create", caller, app, "token", id, "name", t.Name, "scope", t.Scope, "logs", t.Logs, "expires", t.Expires)
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "id": id, "name": t.Name, "scope": t.Scope, "token": raw, "created_by": t.CreatedBy, "created": t.Created, "expires": t.Expires})
+	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "app": app, "id": id, "name": t.Name, "scope": t.Scope, "logs": t.Logs, "token": raw, "created_by": t.CreatedBy, "created": t.Created, "expires": t.Expires})
 }
 
 type tokenEntry struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Scope     string `json:"scope"`
+	Logs      bool   `json:"logs"`
 	CreatedBy string `json:"created_by"`
 	Created   string `json:"created"`
 	Expires   string `json:"expires"`
@@ -349,7 +362,7 @@ func (s *Server) appTokens(ctx context.Context, app string) ([]tokenEntry, error
 			continue
 		}
 		exp, perr := time.Parse(time.RFC3339, t.Expires)
-		out = append(out, tokenEntry{ID: id, Name: t.Name, Scope: tokenScope(t.Scope), CreatedBy: t.CreatedBy, Created: t.Created, Expires: t.Expires, Expired: perr != nil || !now.Before(exp)})
+		out = append(out, tokenEntry{ID: id, Name: t.Name, Scope: tokenScope(t.Scope), Logs: t.Logs, CreatedBy: t.CreatedBy, Created: t.Created, Expires: t.Expires, Expired: perr != nil || !now.Before(exp)})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].Created < out[j].Created || (out[i].Created == out[j].Created && out[i].ID < out[j].ID)

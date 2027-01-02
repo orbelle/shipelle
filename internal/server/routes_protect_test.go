@@ -128,6 +128,7 @@ var routeRules = []routeRule{
 	{pattern: "GET /{$}", leavesApp: reads},
 	{pattern: "GET /install", leavesApp: reads},
 	{pattern: "GET /landing", leavesApp: reads},
+	{pattern: "GET /data-sources", leavesApp: reads},
 	{pattern: "GET /login", leavesApp: reads},
 	{pattern: "POST /logout", leavesApp: "ends a session, no app"},
 	{pattern: "GET /signed-out", leavesApp: reads},

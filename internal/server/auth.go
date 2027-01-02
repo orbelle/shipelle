@@ -29,6 +29,7 @@ type Caller struct {
 	TokenApp   string
 	TokenID    string
 	TokenScope string
+	TokenLogs  bool
 	TokenMaker string
 	Agent      string
 	Apps       []string

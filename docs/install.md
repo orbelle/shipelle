@@ -529,6 +529,8 @@ With body inspection off, the firewall still checks the address, headers and coo
 
 When a call that should work is answered with 403 by the gateway, find its rule in the firewall's log, and exclude that field from that rule or turn that rule off, in that one policy. Leave the policy in Prevention mode. The CLI uses `PUT` and `DELETE`; if rule 911100 refuses them, turn it off in the CLI policy.
 
+`shipelle exec` needs no exception for the default shell, `/bin/sh`: the CLI leaves it out of the request. Another shell, such as `--shell /bin/bash`, is still in the query, so the firewall may refuse it, for example with rule 932160.
+
 ### What does not work through it
 
 | What | Why, and what to do |

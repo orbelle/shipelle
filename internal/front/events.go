@@ -80,7 +80,7 @@ func (f *Front) events(w http.ResponseWriter, r *http.Request, sess Session) {
 			_ = rc.Flush()
 		case c := <-changes:
 			name := "collected"
-			if len(c.GetChanged())+len(c.GetRemoved()) > 0 || c.GetSandboxes() || c.GetResync() {
+			if len(c.GetChanged())+len(c.GetRemoved()) > 0 || c.GetSandboxes() || c.GetDataSources() || c.GetResync() {
 				name = "change"
 			}
 			body, _ := json.Marshal(map[string]any{"version": c.GetVersion(), "collected": fromMs(c.GetCollectedUnixMs()).Format("15:04:05"), "changed": c.GetChanged(), "removed": c.GetRemoved()})
