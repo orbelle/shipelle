@@ -241,12 +241,13 @@ A deploy by a limited entry, or with a token that one made, is refused with 403 
 
 ## Every action of the dashboard
 
-The pages are registered in `internal/front/front.go`. They ask the backend in `internal/dashback/server.go`, which calls the actions in `internal/server/dashsource.go` and `internal/server/dashsettings.go`. The limit is checked in the backend, in `internal/server/dashlimit.go`. `ListApps` and `GetApp` say who asks, as the other calls for an app do, in `proto/shipelle/dashboard/v1/dashboard.proto`, and a call that does not say it is refused.
+The pages are registered in `internal/front/front.go`. They ask the backend in `internal/dashback/server.go`, which calls the actions in `internal/server/dashsource.go` and `internal/server/dashsettings.go`. The limit is checked in the backend, in `internal/server/dashlimit.go`. `ListApps`, `ListDataSources` and `GetApp` say who asks, as the other calls for an app do, in `proto/shipelle/dashboard/v1/dashboard.proto`, and a call that does not say it is refused.
 
 | Page or action | File | A limited person may |
 |---|---|---|
 | `GET /{$}` | `internal/front/front.go`, `internal/front/sandboxes.go` | See the list, with the rows outside [reduced](#what-the-list-shows) and without a link |
-| `GET /apps/{app}` | `internal/front/front.go`, `internal/front/sandboxes.go` | Inside. It shows the status, the names of the secrets and their access |
+| `GET /data-sources` | `internal/front/datasources.go`, `internal/server/dashsources.go` | See it as the routes show it: the databases that an app inside is attached to, the buckets of the apps inside, every data set of the register, and that there is a Redis. Of the attached apps only those inside |
+| `GET /apps/{app}` | `internal/front/front.go`, `internal/front/sandboxes.go` | Inside. It shows the status, the data sources that the app is attached to, the names of the secrets and their access |
 | `GET /apps/{app}/logs` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside |
 | `GET /apps/{app}/load` | `internal/front/load.go`, `internal/server/dashsource.go` | Inside |
 | `POST /apps/{app}/{action}` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside. The actions are scale, restart, stop, start and destroy. Destroy keeps a repository that others need, as the route does |
@@ -264,7 +265,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 | `GET /signed-out` | `internal/front/front.go` | Use it |
 | `GET /static/{file}` | `internal/front/front.go` | Use it. So are `/favicon.svg` and `/favicon.ico` |
 
-**The agent key** of the dashboard (`internal/server/agentkey.go`) is one key for the environment and is on no list. Its holder reads the page, the load and the logs of every app. A limit does not reach it. Only an admin can store it, and giving it to a limited person or agent gives them that view.
+**The agent key** of the dashboard (`internal/server/agentkey.go`) is one key for the environment and is on no list. Its holder reads the page, the load and the logs of every app, and the page of all data sources. A limit does not reach it. Only an admin can store it, and giving it to a limited person or agent gives them that view.
 
 ## Every way to the registry
 

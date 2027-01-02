@@ -9,6 +9,8 @@
   if (rows) targets.push({ el: rows, part: "rows" });
   var boxes = document.getElementById("sandboxes");
   if (boxes) targets.push({ el: boxes, part: "sandboxes" });
+  var sources = document.getElementById("sources");
+  if (sources) targets.push({ el: sources, part: "sources" });
   var st = document.getElementById("state");
   if (st) targets.push({ el: st, part: "state" });
   var busy = false, again = false, unlock = null;

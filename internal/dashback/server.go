@@ -17,6 +17,7 @@ import (
 type Actions interface {
 	MayRead(caller *dashpb.Caller, app string) error
 	Shown(caller *dashpb.Caller, snap *dashpb.Snapshot) (*dashpb.Snapshot, error)
+	ShownSources(caller *dashpb.Caller, all *dashpb.DataSources) (*dashpb.DataSources, error)
 	Act(ctx context.Context, caller *dashpb.Caller, app, action string, min, max int, confirm string) (string, error)
 	Logs(ctx context.Context, caller *dashpb.Caller, app, since string) ([]*dashpb.LogLine, error)
 	Load(ctx context.Context, caller *dashpb.Caller, app string) (*dashpb.Load, error)
@@ -81,6 +82,13 @@ func (s *Server) ListApps(_ context.Context, r *dashpb.ListAppsRequest) (*dashpb
 		return nil, errNoApps
 	}
 	return s.A.Shown(r.GetCaller(), s.C.Snapshot())
+}
+
+func (s *Server) ListDataSources(_ context.Context, r *dashpb.ListDataSourcesRequest) (*dashpb.DataSources, error) {
+	if s.A == nil {
+		return nil, status.Error(codes.Unavailable, "the data sources are not available")
+	}
+	return s.A.ShownSources(r.GetCaller(), s.C.Sources())
 }
 
 func (s *Server) GetApp(_ context.Context, r *dashpb.GetAppRequest) (*dashpb.AppDetail, error) {
