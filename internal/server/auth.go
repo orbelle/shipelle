@@ -27,6 +27,7 @@ type Caller struct {
 	OID        string
 	Developer  bool
 	TokenApp   string
+	TokenApps  []string
 	TokenID    string
 	TokenScope string
 	TokenLogs  bool

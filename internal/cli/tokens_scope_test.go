@@ -21,7 +21,7 @@ func TestTokensCreateSecretsScope(t *testing.T) {
 		t.Fatalf("list: %d %q", code, out)
 	}
 	n := len(f.seen)
-	if code, _, errOut := runCmd(d, "tokens", "create", "hello", "--scope", "admin"); code != 2 || !strings.Contains(errOut, "deploy or secrets") {
+	if code, _, errOut := runCmd(d, "tokens", "create", "hello", "--scope", "admin"); code != 2 || !strings.Contains(errOut, "deploy, secrets or start-stop") {
 		t.Fatalf("bad scope: %d %q", code, errOut)
 	}
 	if len(f.seen) != n {

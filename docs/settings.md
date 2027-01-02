@@ -139,7 +139,7 @@ The server writes other entries to the same vault for itself: `shipelletoken--<i
 
 - A refusal is a 403 that names the person's level and the one that is needed. The dashboard follows the same levels.
 - A person who is not on the list may sign in, but every `/v1` call except `GET /v1/auth/config`, and every dashboard page, is refused.
-- An app token works only while the person who made it is on the list as a deployer or an admin, and only while its app is inside [their limit](#limiting-an-entry-to-named-apps), if they have one.
+- An app token works only while the person who made it is on the list as a deployer or an admin, and only while its app is inside [their limit](#limiting-an-entry-to-named-apps), if they have one. A token with the scope `start-stop`, which only starts and stops the apps that it names, needs no entry on the list either, and works for each of its apps by the same rule.
 - The list is read from the environment only, never from the vault, so nobody changes it through shipelle. A change counts when the server starts again, which Azure does when the variable changes.
 - While it is unset, everyone who signs in may do everything, `shipelle release` included, except use the server's own secrets, see or replace the key of the health proofs and change the company setting, which are for the admins.
 
@@ -205,7 +205,8 @@ A deploy by a limited entry, or with an app token that one made, is refused with
 ### App tokens and a limit
 
 - **A token carries the limit of the one who made it.** The server looks the maker up on every call. The rules for `deploy/app.toml` and for the images hold for the token as for its maker. The registry sign-in with a token is for its own app and the shared images, and is refused with 403 while a sign-in by the maker would leave that app out.
-- **A limit that is added or narrowed later counts for the tokens made before.** A token for an app that is now outside is refused with a 403 that names the limit. It works again when the app is inside again, so revoke a token that must not come back.
+- **A limit that is added or narrowed later counts for the tokens made before.** A token for an app that is now outside is refused with a 403 that names the limit. It works again when the app is inside again, so revoke a token that must not come back. A start-stop token for several apps goes on working for those that are still inside.
+- **A limited deployer makes a start-stop token only for apps inside.** In `shipelle tokens list` they see the other apps of such a token only as a number. `shipelle tokens revoke` at an app inside ends the token for all of its apps.
 - **A token that someone without a limit made is not held by a limit, whoever holds it.** It can deploy its app with an image of another app or with a new identity. Someone without a limit gives such a token to nobody who is limited. `shipelle tokens list` shows who made each token.
 
 ### Agents that sign in

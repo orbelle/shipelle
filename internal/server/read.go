@@ -73,6 +73,10 @@ func (s *Server) apps(w http.ResponseWriter, r *http.Request, caller Caller) {
 		return
 	}
 	s.Log.Info("apps.list", "caller", caller.Name, "oid", caller.OID, "env", s.Env)
+	hidden := func(app string) bool {
+		return caller.TokenScope == ScopeStartStop && !slices.Contains(caller.TokenApps, app)
+	}
+	list = slices.DeleteFunc(list, func(a apps.App) bool { return hidden(a.Name) })
 	for i, a := range list {
 		if caller.outside(a.Name) {
 			list[i] = outsideApp(a)
@@ -81,7 +85,7 @@ func (s *Server) apps(w http.ResponseWriter, r *http.Request, caller Caller) {
 	out := map[string]any{"env": s.Env, "apps": list}
 	if s.Sandboxes != nil {
 		boxes, unread := s.listedSandboxes(r.Context())
-		boxes = slices.DeleteFunc(boxes, func(b listedSandbox) bool { return b.superseded })
+		boxes = slices.DeleteFunc(boxes, func(b listedSandbox) bool { return b.superseded || hidden(b.Name) })
 		for i, b := range boxes {
 			if caller.outside(b.Name) {
 				boxes[i] = outsideSandbox(b)
