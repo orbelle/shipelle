@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -300,13 +301,14 @@ func TestDestroyRevokesDeployTokens(t *testing.T) {
 func TestDeployTokenRouteTable(t *testing.T) {
 	t.Parallel()
 	for _, scope := range []string{ScopeDeploy, ScopeSecrets} {
-		t.Run(scope, func(t *testing.T) { checkTokenRouteTable(t, scope) })
+		t.Run(scope, func(t *testing.T) { checkTokenRouteTable(t, scope, false) })
 	}
+	t.Run("deploy with logs", func(t *testing.T) { checkTokenRouteTable(t, ScopeDeploy, true) })
 }
 
-func checkTokenRouteTable(t *testing.T, scope string) {
+func checkTokenRouteTable(t *testing.T, scope string, logs bool) {
 	e := newTokenAPI(t)
-	tok := e.create(t, "hello", `{"scope":"`+scope+`"}`)["token"]
+	tok := e.create(t, "hello", `{"scope":"`+scope+`","logs":`+strconv.FormatBool(logs)+`}`)["token"]
 	src, err := os.ReadFile("server.go")
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +326,7 @@ func checkTokenRouteTable(t *testing.T, scope string) {
 			if pattern == "/v1/registry/token" {
 				path += "?app=" + app
 			}
-			allowed := scopeRoutes(scope)[method+" "+pattern] && (app == "hello" || pattern == "/v1/env")
+			allowed := (scopeRoutes(scope)[method+" "+pattern] || logs && pattern == "/v1/apps/{app}/logs") && (app == "hello" || pattern == "/v1/env")
 			code, body := e.call(t, method, path, tok, "{}")
 			if allowed && code == 403 {
 				t.Errorf("%s %s refused: %s", method, path, body)

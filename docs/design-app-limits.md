@@ -178,6 +178,8 @@ All are registered in `internal/server/server.go`. The file given is the one tha
 |---|---|---|
 | `GET /v1/databases` | `internal/server/read.go`, `internal/databases/databases.go` | See the databases that an app inside is attached to with `shipelle db attach`. The others are left out |
 | `POST /v1/databases/{db}` | `internal/server/postgres.go` | Refused |
+| `GET /v1/databases/{db}/deletion` | `internal/server/postgres_delete.go` | Refused. It needs an admin, who has no limit |
+| `DELETE /v1/databases/{db}` | `internal/server/postgres_delete.go` | Refused. It needs an admin, who has no limit |
 | `POST /v1/databases/{db}/attach` | `internal/server/postgres.go` | Refused, also for an app inside. It is about the whole environment |
 | `POST /v1/databases/{db}/detach` | `internal/server/postgres.go` | Inside, by the app in the body, and from the database that this app is attached to. For any other the 403 names the database, whether or not it exists |
 | `GET /v1/databases/{db}/backups` | `internal/server/postgres_backups.go` | See them when an app inside is attached to the database |
@@ -241,12 +243,13 @@ A deploy by a limited entry, or with a token that one made, is refused with 403 
 
 ## Every action of the dashboard
 
-The pages are registered in `internal/front/front.go`. They ask the backend in `internal/dashback/server.go`, which calls the actions in `internal/server/dashsource.go` and `internal/server/dashsettings.go`. The limit is checked in the backend, in `internal/server/dashlimit.go`. `ListApps` and `GetApp` say who asks, as the other calls for an app do, in `proto/shipelle/dashboard/v1/dashboard.proto`, and a call that does not say it is refused.
+The pages are registered in `internal/front/front.go`. They ask the backend in `internal/dashback/server.go`, which calls the actions in `internal/server/dashsource.go` and `internal/server/dashsettings.go`. The limit is checked in the backend, in `internal/server/dashlimit.go`. `ListApps`, `ListDataSources` and `GetApp` say who asks, as the other calls for an app do, in `proto/shipelle/dashboard/v1/dashboard.proto`, and a call that does not say it is refused.
 
 | Page or action | File | A limited person may |
 |---|---|---|
 | `GET /{$}` | `internal/front/front.go`, `internal/front/sandboxes.go` | See the list, with the rows outside [reduced](#what-the-list-shows) and without a link |
-| `GET /apps/{app}` | `internal/front/front.go`, `internal/front/sandboxes.go` | Inside. It shows the status, the names of the secrets and their access |
+| `GET /data-sources` | `internal/front/datasources.go`, `internal/server/dashsources.go` | See it as the routes show it: the databases that an app inside is attached to, the buckets of the apps inside, every data set of the register, and that there is a Redis. Of the attached apps only those inside |
+| `GET /apps/{app}` | `internal/front/front.go`, `internal/front/sandboxes.go` | Inside. It shows the status, the data sources that the app is attached to, the names of the secrets and their access |
 | `GET /apps/{app}/logs` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside |
 | `GET /apps/{app}/load` | `internal/front/load.go`, `internal/server/dashsource.go` | Inside |
 | `POST /apps/{app}/{action}` | `internal/front/front.go`, `internal/server/dashsource.go` | Inside. The actions are scale, restart, stop, start and destroy. Destroy keeps a repository that others need, as the route does |
@@ -264,7 +267,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 | `GET /signed-out` | `internal/front/front.go` | Use it |
 | `GET /static/{file}` | `internal/front/front.go` | Use it. So are `/favicon.svg` and `/favicon.ico` |
 
-**The agent key** of the dashboard (`internal/server/agentkey.go`) is one key for the environment and is on no list. Its holder reads the page, the load and the logs of every app. A limit does not reach it. Only an admin can store it, and giving it to a limited person or agent gives them that view.
+**The agent key** of the dashboard (`internal/server/agentkey.go`) is one key for the environment and is on no list. Its holder reads the page, the load and the logs of every app, and the page of all data sources. A limit does not reach it. Only an admin can store it, and giving it to a limited person or agent gives them that view.
 
 ## Every way to the registry
 
@@ -300,7 +303,7 @@ The pages are registered in `internal/front/front.go`. They ask the backend in `
 A limited deployer makes tokens for the apps inside, with the scope `deploy` or `secrets`. A token cannot do more than its maker, for these reasons:
 
 1. **It is made only for an app inside.** The route has the app in its path.
-2. **It works for that one app.** `tokenAllows` in `internal/server/tokens.go` lets a token use a short list of routes, and only with its own app. This is so today.
+2. **It works for that one app.** `tokenAllows` in `internal/server/tokens.go` lets a token use a short list of routes, and only with its own app. The logs are on it only for a deploy token that was created with `--logs`. This is so today.
 3. **The maker is looked up on every call.** `identifyDeployToken` asks whether the maker is still a deployer, and whether the token's app is inside the maker's limit. A limit that is added or narrowed later stops the tokens for apps that are now outside, with a 403 that names the limit.
 4. **It carries the limit of its maker.** The rules for `deploy/app.toml` and for the registry hold for the token as for the maker, and a refusal names the maker. Without this, a limited person could deploy with their own token what they may not deploy themselves.
 5. **It makes no other token.** The route is not on its list.

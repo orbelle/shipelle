@@ -232,6 +232,14 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 
 var errCacheDSNSecret = errors.New("SHIPELLE_SERVER_CACHE_DSN carries a password (in the string, PGPASSWORD or a password file): the shipelle server takes no secret from its environment or a file, only Key Vault references; give a password-less DSN, or unset it to use the Entra-authenticated cache database")
 
+func (c Config) CacheDatabases() []string {
+	out := []string{c.CacheDatabase}
+	if pc, err := pgconn.ParseConfig(c.CacheDSN); c.CacheDSN != "" && err == nil {
+		out = append(out, pc.Database)
+	}
+	return out
+}
+
 func checkCacheDSN(dsn string) error {
 	if dsn == "" {
 		return nil

@@ -12,6 +12,7 @@ const _ = grpc.SupportPackageIsVersion9
 const (
 	Dashboard_ListApps_FullMethodName          = "/shipelle.dashboard.v1.Dashboard/ListApps"
 	Dashboard_GetApp_FullMethodName            = "/shipelle.dashboard.v1.Dashboard/GetApp"
+	Dashboard_ListDataSources_FullMethodName   = "/shipelle.dashboard.v1.Dashboard/ListDataSources"
 	Dashboard_AppLogs_FullMethodName           = "/shipelle.dashboard.v1.Dashboard/AppLogs"
 	Dashboard_AppLoad_FullMethodName           = "/shipelle.dashboard.v1.Dashboard/AppLoad"
 	Dashboard_Act_FullMethodName               = "/shipelle.dashboard.v1.Dashboard/Act"
@@ -27,6 +28,7 @@ const (
 type DashboardClient interface {
 	ListApps(ctx context.Context, in *ListAppsRequest, opts ...grpc.CallOption) (*Snapshot, error)
 	GetApp(ctx context.Context, in *GetAppRequest, opts ...grpc.CallOption) (*AppDetail, error)
+	ListDataSources(ctx context.Context, in *ListDataSourcesRequest, opts ...grpc.CallOption) (*DataSources, error)
 	AppLogs(ctx context.Context, in *AppLogsRequest, opts ...grpc.CallOption) (*Logs, error)
 	AppLoad(ctx context.Context, in *AppLoadRequest, opts ...grpc.CallOption) (*Load, error)
 	Act(ctx context.Context, in *ActRequest, opts ...grpc.CallOption) (*ActReply, error)
@@ -61,6 +63,16 @@ func (c *dashboardClient) GetApp(ctx context.Context, in *GetAppRequest, opts ..
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AppDetail)
 	err := c.cc.Invoke(ctx, Dashboard_GetApp_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *dashboardClient) ListDataSources(ctx context.Context, in *ListDataSourcesRequest, opts ...grpc.CallOption) (*DataSources, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(DataSources)
+	err := c.cc.Invoke(ctx, Dashboard_ListDataSources_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -178,6 +190,7 @@ func (c *dashboardClient) SetSecretAccess(ctx context.Context, in *SetSecretAcce
 type DashboardServer interface {
 	ListApps(context.Context, *ListAppsRequest) (*Snapshot, error)
 	GetApp(context.Context, *GetAppRequest) (*AppDetail, error)
+	ListDataSources(context.Context, *ListDataSourcesRequest) (*DataSources, error)
 	AppLogs(context.Context, *AppLogsRequest) (*Logs, error)
 	AppLoad(context.Context, *AppLoadRequest) (*Load, error)
 	Act(context.Context, *ActRequest) (*ActReply, error)
@@ -198,6 +211,9 @@ func (UnimplementedDashboardServer) ListApps(context.Context, *ListAppsRequest) 
 }
 func (UnimplementedDashboardServer) GetApp(context.Context, *GetAppRequest) (*AppDetail, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetApp not implemented")
+}
+func (UnimplementedDashboardServer) ListDataSources(context.Context, *ListDataSourcesRequest) (*DataSources, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListDataSources not implemented")
 }
 func (UnimplementedDashboardServer) AppLogs(context.Context, *AppLogsRequest) (*Logs, error) {
 	return nil, status.Error(codes.Unimplemented, "method AppLogs not implemented")
@@ -276,6 +292,24 @@ func _Dashboard_GetApp_Handler(srv interface{}, ctx context.Context, dec func(in
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(DashboardServer).GetApp(ctx, req.(*GetAppRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Dashboard_ListDataSources_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListDataSourcesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(DashboardServer).ListDataSources(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Dashboard_ListDataSources_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(DashboardServer).ListDataSources(ctx, req.(*ListDataSourcesRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -463,6 +497,10 @@ var Dashboard_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetApp",
 			Handler:    _Dashboard_GetApp_Handler,
+		},
+		{
+			MethodName: "ListDataSources",
+			Handler:    _Dashboard_ListDataSources_Handler,
 		},
 		{
 			MethodName: "AppLogs",

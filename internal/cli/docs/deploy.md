@@ -231,8 +231,9 @@ A repo's pipeline deploys its app with a deploy token, as fly.io's `fly tokens c
 
 1. Once, signed in yourself: run `shipelle tokens create hello --name ci`. It prints the token once, on stdout. Keep it as the pipeline's secret `SHIPELLE_API_TOKEN` (an Azure DevOps secret variable or a GitHub Actions repository secret).
 2. In the pipeline, with `SHIPELLE_API_TOKEN` set, `shipelle` sends the token instead of a sign-in. `shipelle auth docker` (its app read from `deploy/app.toml`, or `--app`) gets a 1h push token for `apps/<app>` only, which also pulls the images that the operator shares (`SHIPELLE_SERVER_SHARED_IMAGES`), such as a base image. `shipelle deploy --image <app>:<sha>` and `shipelle status <app>` work for that app.
-3. The token is refused (403) for any other app and for everything else: secrets, exec, logs, destroy, scale, restart, stop, start, db and token management. An expired, revoked or wrong token is refused with 401.
+3. The token is refused (403) for any other app and for everything else: secrets, exec, logs unless it is created with `--logs`, destroy, scale, restart, stop, start, db and token management. An expired, revoked or wrong token is refused with 401.
 4. A pipeline that pushes secrets, such as one exporting from Infisical, uses a secrets token instead: `shipelle tokens create hello --scope secrets --name infisical`. It may run `shipelle secrets set`, `import`, `unset`, `list` and `deploy` for that app, and nothing else; it never reads a value (see `shipelle help secrets`). `--scope deploy` is the default.
+5. A pipeline that reads what its app printed, such as the output of a release command, uses a deploy token created with `--logs`: `shipelle tokens create hello --name ci --logs`. It may also run `shipelle logs hello`, for its own app only. Without `--logs` a deploy token reads no logs, because a log can hold data of customers. The choice is made when the token is created: a token that exists is not changed, so create a new one and revoke the old one.
 
 Azure DevOps:
 
@@ -287,7 +288,7 @@ jobs:
 ```
 
 - Every caller of the shipelle server's `/v1` routes must send the header `X-Shipelle-Client`, a published service excepted. `shipelle` sends it with its version. A CLI of v0.6.0 or older does not, so the server refuses it (403) until it is updated: a pipeline that keeps its own copy of `shipelle` runs `shipelle update` or installs it again, as the examples above do on each run. A script that calls `/v1` without `shipelle` sends the header itself, with any value. The mark is no protection, because any client can send it: the token still decides what a call may do.
-- A token lasts 90 days unless you choose otherwise with `--expiry`, from 1h up to 365d. `shipelle tokens list hello` shows each token's id, name, creator and expiry, never the token. `shipelle tokens revoke hello <id>` ends a token within a minute. `shipelle destroy` revokes all of the app's tokens.
+- A token lasts 90 days unless you choose otherwise with `--expiry`, from 1h up to 365d. `shipelle tokens list hello` shows each token's id, name, scope (`deploy, logs` for one created with `--logs`), creator and expiry, never the token. `shipelle tokens revoke hello <id>` ends a token within a minute. `shipelle destroy` revokes all of the app's tokens.
 - A token does no more than the one who made it. When the operator limits them to named apps (see `shipelle help auth`), their token follows the same rules for the image and the `identities` of a deploy and for `shipelle auth docker`, and is refused (403) once its app is outside the limit. Whoever holds a token that someone without a limit made is not held by a limit, so do not give one to a limited person or agent.
 - The shipelle server keeps only a SHA-256 hash of each token, in its Key Vault as `shipelletoken--<id>`. It logs `token.create` and `token.revoke` with the person who ran them, and logs each call made with a token as `token:<id> (<app>)`.
 
@@ -300,14 +301,21 @@ shipelle db create notes
 shipelle db list
 shipelle db attach notes -a notes
 shipelle db detach notes -a notes
+shipelle db delete notes
 ```
 
 - `shipelle db create <db>` creates the database if it is not there yet; running it again changes nothing. A name is lowercase letters, digits and underscores, 2 to 40 long.
 - `shipelle db attach <db> -a <app>` gives the app's own managed identity a role on that database only, `writer` unless `--role schema_admin|writer|reader` says otherwise, and rolls a new revision with `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGSSLMODE=require` and `DATABASE_URL`. There is no password: the app signs in with its managed identity's Entra token (scope `https://ossrdbms-aad.database.windows.net/.default`) as the password. The app must have been deployed once, so it has its identity, and is attached to one database at a time. `shipelle deploy` keeps the variables.
 - The roles are fly's: `schema_admin` reads and writes all data and changes structure (tables, schemas) in that database, and its variables add `PGOPTIONS=-c role=<db>_schema_admin` so what it creates belongs to the database's schema_admin role and the other roles can use it; `writer` reads and writes data, with no structure changes; `reader` reads only. No role can reach another app's database.
 - `shipelle db detach <db> -a <app>` takes the app's role on the database away and removes the variables, with a new revision. The app's Postgres login stays on the server with no database, until `shipelle destroy` removes it with the app.
+- `shipelle db delete <db>` deletes the database with all its data, as `fly mpg databases delete`.
+  - It needs the level admin where the operator named the people of the environment, and the database's name typed at a prompt, or `--confirm <db>`.
+  - **shipelle cannot bring the database back.** Azure can only restore the whole server to an earlier time, while its backups last: `shipelle db backup list <db>` shows these times. Look at them before you delete, because the command answers only for a database that is there.
+  - While an app or a schedule is attached to it, or has a role on it, the command is refused, names each one and changes nothing. Nothing forces it: run `shipelle db detach <db> -a <app>`, or `shipelle db users remove <db> <app>`, first.
+  - The prompt says who else still has a role on the database and who has open connections to it. They lose the role, and the connections are ended. Their Postgres logins stay.
+  - It is refused for a database that shipelle did not create, for the cache of the dashboard and for the databases of Postgres itself.
 
-- When your entry is limited to named apps (see `shipelle help auth`), you see and connect to only the databases that one of these apps is attached to with `shipelle db attach`, and may detach these apps: someone without a limit creates and attaches databases and gives the roles.
+- When your entry is limited to named apps (see `shipelle help auth`), you see and connect to only the databases that one of these apps is attached to with `shipelle db attach`, and may detach these apps: someone without a limit creates and attaches databases and gives the roles, and an admin deletes them.
 
 ### Who uses a database, as fly mpg users
 

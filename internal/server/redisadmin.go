@@ -22,6 +22,7 @@ var redisCommands = []string{
 var errNoACLFile = errors.New("the Redis of this environment has no ACL file, so a restart would lose the credentials of the apps: the operator sets its aclfile")
 
 type RedisAdmin interface {
+	Ping(ctx context.Context) error
 	Grant(ctx context.Context, user, password, prefix string) error
 	Revoke(ctx context.Context, user string) (bool, error)
 }
@@ -46,6 +47,10 @@ func (r redisServer) with(ctx context.Context, do func(context.Context, *redis.C
 	c := redis.NewClient(r.opts)
 	defer c.Close()
 	return do(ctx, c)
+}
+
+func (r redisServer) Ping(ctx context.Context) error {
+	return r.with(ctx, func(ctx context.Context, c *redis.Client) error { return c.Ping(ctx).Err() })
 }
 
 func saveUsers(ctx context.Context, c *redis.Client) error {

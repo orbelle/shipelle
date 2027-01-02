@@ -110,6 +110,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/apps", s.reader(aboutEnv, s.apps))
 	mux.HandleFunc("GET /v1/databases", s.reader(aboutEnv, s.databases))
 	mux.HandleFunc("POST /v1/databases/{db}", s.deployer(aboutEnv, s.createDatabase))
+	mux.HandleFunc("GET /v1/databases/{db}/deletion", s.admin(aboutEnv, s.databaseDeletion))
+	mux.HandleFunc("DELETE /v1/databases/{db}", s.admin(aboutEnv, slow(s.deleteDatabase)))
 	mux.HandleFunc("POST /v1/databases/{db}/attach", s.deployer(aboutEnv, slow(s.attachDatabase)))
 	mux.HandleFunc("POST /v1/databases/{db}/detach", s.deployer(aboutRequestApp, slow(s.detachDatabase)))
 	mux.HandleFunc("GET /v1/databases/{db}/backups", s.reader(aboutEnv, s.listDatabaseBackups))

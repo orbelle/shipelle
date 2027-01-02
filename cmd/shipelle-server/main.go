@@ -99,6 +99,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 			Server:       cfg.PostgresServer,
 			Admin:        cfg.PostgresAdmin,
 			PeopleDomain: cfg.Domain,
+			Caches:       cfg.CacheDatabases(),
 			Tokens:       server.FromCredential(cred, server.PostgresScope),
 			Open: func(host, user string, tokens auth.TokenSource) server.DBAdmin {
 				return pgadmin.Entra(host, user, tokens.Token)
