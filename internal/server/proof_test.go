@@ -387,4 +387,11 @@ func TestTheDocumentsSayWhatWorksOfGuardedEnvironments(t *testing.T) {
 			}
 		}
 	}
+	b, err := os.ReadFile("../../internal/cli/docs/auth.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "the pipeline may run `shipelle auth docker`, `shipelle deploy`, `shipelle prove` and `shipelle status` for that app only"; !bytes.Contains(b, []byte(want)) {
+		t.Errorf("auth.md lacks %q", want)
+	}
 }

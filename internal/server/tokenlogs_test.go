@@ -34,7 +34,7 @@ func TestDeployTokenReadsTheLogsOfItsAppOnlyWhenThatWasChosen(t *testing.T) {
 	}
 
 	queries = 0
-	if code, body := e.call(t, "GET", "/v1/apps/api/logs", reads["token"], ""); code != 403 || !strings.Contains(body, "may only deploy, push images for and read the status and logs of web") {
+	if code, body := e.call(t, "GET", "/v1/apps/api/logs", reads["token"], ""); code != 403 || !strings.Contains(body, "may only deploy, push images for, prove the health of and read the status and logs of web") {
 		t.Errorf("logs of another app: %d %s", code, body)
 	}
 
@@ -43,7 +43,7 @@ func TestDeployTokenReadsTheLogsOfItsAppOnlyWhenThatWasChosen(t *testing.T) {
 	stored, _ := json.Marshal(map[string]string{"hash": hashDeployToken(old), "app": "web", "name": "old", "created_by": "dev@example.com", "created": regNow.Format(time.RFC3339), "expires": regNow.Add(DefaultTokenTTL).Format(time.RFC3339)})
 	e.fv.secrets[TokenVaultPrefix+id] = string(stored)
 	for name, tok := range map[string]string{"without the option": without["token"], "made before the option": old} {
-		if code, body := e.call(t, "GET", "/v1/apps/web/logs", tok, ""); code != 403 || !strings.Contains(body, "a deploy token for app web may only deploy, push images for and read the status of web") {
+		if code, body := e.call(t, "GET", "/v1/apps/web/logs", tok, ""); code != 403 || !strings.Contains(body, "a deploy token for app web may only deploy, push images for, prove the health of and read the status of web") {
 			t.Errorf("logs with a token %s: %d %s", name, code, body)
 		}
 	}

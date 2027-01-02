@@ -184,9 +184,10 @@ func TestWhatASandboxDoesNotHaveIsRefusedWithTheReason(t *testing.T) {
 		"POST /v1/apps/hello/volumes":        "it runs as a sandbox",
 		"POST /v1/apps/hello/secrets/deploy": "it runs as a sandbox",
 		"POST /v1/apps/hello/secrets/sync":   "it runs as a sandbox",
+		"POST /v1/apps/hello/proof":          "no health proof for hello: it runs as a sandbox, and Azure does not say whether the program in one is healthy",
 	} {
 		method, p, _ := strings.Cut(path, " ")
-		body := map[string]string{"scale": `{"min":0,"max":2}`, "volumes": `{"name":"data"}`, "sync": `{"names":[]}`}[p[strings.LastIndex(p, "/")+1:]]
+		body := map[string]string{"scale": `{"min":0,"max":2}`, "volumes": `{"name":"data"}`, "sync": `{"names":[]}`, "proof": forProd}[p[strings.LastIndex(p, "/")+1:]]
 		if code, raw := call(method, p, body); code != 409 || !strings.Contains(raw, want) {
 			t.Errorf("%s: %d %s", path, code, raw)
 		}

@@ -702,7 +702,7 @@ step "pipeline: the deploy token is refused for another app, secrets, exec, dest
 refused() {
   local out
   if out="$(pipe "$E2E_SHIPELLE_BIN" "$@" </dev/null 2>&1)"; then fail "the deploy token ran: shipelle $*: $out"; fi
-  grep -q "may only deploy, push images for and read the status of hello" <<<"$out" || fail "shipelle $* refusal: $out"
+  grep -q "may only deploy, push images for, prove the health of and read the status of hello" <<<"$out" || fail "shipelle $* refusal: $out"
 }
 refused status e2e-app
 refused secrets list hello
@@ -727,7 +727,7 @@ logs_pipe() { env -i PATH="$PATH" HOME="$work/pipe-home" SHIPELLE_SERVER_URL="$S
 out="$(logs_pipe logs e2e-app)" || fail "logs with a --logs token: $out"
 grep -q "e2e-app listening on :8080" <<<"$out" || fail "logs with a --logs token: $out"
 if out="$(logs_pipe logs hello)"; then fail "a --logs token read the logs of another app: $out"; fi
-grep -q "may only deploy, push images for and read the status and logs of e2e-app" <<<"$out" || fail "logs of another app refusal: $out"
+grep -q "may only deploy, push images for, prove the health of and read the status and logs of e2e-app" <<<"$out" || fail "logs of another app refusal: $out"
 "$shipelle" tokens revoke e2e-app "$ltok_id" >/dev/null || fail "revoke the --logs token"
 
 step "pipeline: a revoked deploy token is refused"
