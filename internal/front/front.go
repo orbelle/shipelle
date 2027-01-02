@@ -33,7 +33,7 @@ var LogWindows = []string{"15m", "1h", "6h", "24h"}
 
 var staticFiles = map[string]bool{"site.css": true, "favicon.svg": true, "favicon.ico": true, "live.js": true, "theme.js": true}
 
-var pages = parsePages("signin.html", "install.html", "apps.html", "app.html", "sandbox.html", "logs.html", "load.html", "signed_out.html", "error.html", "settings.html")
+var pages = parsePages("signin.html", "install.html", "apps.html", "data_sources.html", "app.html", "sandbox.html", "logs.html", "load.html", "signed_out.html", "error.html", "settings.html")
 
 func parsePages(names ...string) map[string]*template.Template {
 	funcs := template.FuncMap{
@@ -94,6 +94,7 @@ type appPage struct {
 	SecretsError string
 	Access       *accessView
 	Limited      bool
+	DataSources  appSources
 	Since        string
 	Windows      []string
 }
@@ -134,6 +135,7 @@ func (f *Front) Register(mux *http.ServeMux) {
 	mux.Handle("GET /signed-out", page(http.HandlerFunc(f.signedOut)))
 	mux.Handle("GET /events", page(f.signedIn(f.events)))
 	mux.Handle("POST /refresh", page(f.sameOrigin(f.signedIn(f.refresh))))
+	mux.Handle("GET /data-sources", page(f.signedIn(f.dataSources)))
 	mux.Handle("GET /apps/{app}", page(f.signedIn(f.appView)))
 	mux.Handle("GET /apps/{app}/logs", page(f.signedIn(f.appLogs)))
 	mux.Handle("GET /apps/{app}/load", page(f.signedIn(f.appLoad)))
@@ -517,7 +519,7 @@ func (f *Front) appView(w http.ResponseWriter, r *http.Request, sess Session) {
 		return
 	}
 	f.log().Info("app.status", "caller", sess.Email, "oid", sess.UserID, "env", f.Env, "app", app, "via", "dashboard")
-	data := appPage{CSRF: sess.CSRF, App: statusOf(d), Since: sinceOf(r), Windows: LogWindows, Limited: f.limitOf(sess) != nil}
+	data := appPage{CSRF: sess.CSRF, App: statusOf(d), Since: sinceOf(r), Windows: LogWindows, Limited: f.limitOf(sess) != nil, DataSources: f.sourcesOf(r, sess, app)}
 	switch {
 	case d.GetSecretsError() != "":
 		data.SecretsError = d.GetSecretsError()

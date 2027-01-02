@@ -337,6 +337,10 @@ func (f *fakeActions) Shown(c *dashpb.Caller, snap *dashpb.Snapshot) (*dashpb.Sn
 	return snap, f.MayRead(c, "")
 }
 
+func (f *fakeActions) ShownSources(c *dashpb.Caller, all *dashpb.DataSources) (*dashpb.DataSources, error) {
+	return all, f.MayRead(c, "")
+}
+
 func (f *fakeActions) Act(_ context.Context, _ *dashpb.Caller, app, action string, _, _ int, _ string) (string, error) {
 	f.acts.Add(1)
 	return action, nil

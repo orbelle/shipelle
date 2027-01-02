@@ -92,6 +92,15 @@ func TestAttachedAppsAreApartOnARealRedis(t *testing.T) {
 			admin := startRedis(t, image, withACLFile()...)
 			e := newRealRedisAPI(t, admin)
 			web, api := attachedClient(t, e, "web"), attachedClient(t, e, "web-api")
+			for password, answers := range map[string]bool{testRedisPassword: true, "wrong": false} {
+				server, err := OpenRedis("redis://"+admin.Options().Addr, password)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := server.Ping(ctx); (err == nil) != answers {
+					t.Errorf("a ping that should answer %v: %v", answers, err)
+				}
+			}
 
 			if err := api.Set(ctx, "web-api:token", "theirs", 0).Err(); err != nil {
 				t.Fatalf("an app writes its own key: %v", err)

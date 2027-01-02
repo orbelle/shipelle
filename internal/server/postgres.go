@@ -36,12 +36,15 @@ type DBAdmin interface {
 	Members(ctx context.Context, db string) ([]pgadmin.Member, error)
 	Owner(ctx context.Context, role string) (string, error)
 	Drop(ctx context.Context, role, objectID string) (bool, error)
+	Use(ctx context.Context, db string) (pgadmin.Use, error)
+	Delete(ctx context.Context, db string, allow func(pgadmin.Use) error) (pgadmin.Use, string, error)
 }
 
 type Postgres struct {
 	Server       string
 	Admin        string
 	PeopleDomain string
+	Caches       []string
 	Tokens       auth.TokenSource
 	Open         func(host, user string, tokens auth.TokenSource) DBAdmin
 }
@@ -160,7 +163,7 @@ func (s *Server) pgFail(w http.ResponseWriter, action, db, app string, caller Ca
 	case errors.As(err, &u):
 		s.Log.Warn(action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "database", db, "app", app, "reason", u.msg)
 		fail(w, http.StatusConflict, u.msg)
-	case errors.Is(err, pgadmin.ErrRoleStays):
+	case errors.Is(err, pgadmin.ErrRoleStays), errors.Is(err, pgadmin.ErrNotMade):
 		s.Log.Warn(action+" refused", "caller", caller.Name, "oid", caller.OID, "env", s.Env, "database", db, "app", app, "reason", err.Error())
 		fail(w, http.StatusConflict, err.Error())
 	case errors.Is(err, pgadmin.ErrNoDatabase):

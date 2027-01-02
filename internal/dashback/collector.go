@@ -59,17 +59,19 @@ type run struct {
 }
 
 type Collector struct {
-	Source    Source
-	Sandboxes func(ctx context.Context) *dashpb.Sandboxes
-	Store     Store
-	Log       *slog.Logger
-	Every     time.Duration
-	Gap       time.Duration
-	Now       func() time.Time
+	Source      Source
+	Sandboxes   func(ctx context.Context) *dashpb.Sandboxes
+	DataSources func(ctx context.Context) *dashpb.DataSources
+	Store       Store
+	Log         *slog.Logger
+	Every       time.Duration
+	Gap         time.Duration
+	Now         func() time.Time
 
 	mu          sync.Mutex
 	state       map[string]Entry
 	sandboxes   *dashpb.Sandboxes
+	sources     *dashpb.DataSources
 	collectedAt time.Time
 	version     uint64
 	lastErr     string
@@ -232,13 +234,19 @@ func hashOf(d *dashpb.AppDetail) string {
 func (c *Collector) collect(parent context.Context, r *run, reason string) {
 	started := c.now()
 	ctx, cancel := context.WithTimeout(parent, collectLimit)
+	var sources *dashpb.DataSources
+	var reading sync.WaitGroup
+	if c.DataSources != nil {
+		reading.Go(func() { sources = c.DataSources(ctx) })
+	}
 	details, err := c.Source(ctx)
+	reading.Wait()
 	cancel()
 	var boxes *dashpb.Sandboxes
 	if err == nil && c.Sandboxes != nil {
 		boxes = c.Sandboxes(parent)
 	}
-	boxesChanged := false
+	boxesChanged, sourcesChanged := false, false
 	finished := c.now()
 	col := Collection{ID: r.id, Reason: reason, Started: started, Finished: finished}
 	c.mu.Lock()
@@ -271,7 +279,9 @@ func (c *Collector) collect(parent context.Context, r *run, reason string) {
 		col.Apps = len(seen)
 		boxesChanged = !proto.Equal(c.sandboxes, boxes)
 		c.sandboxes = boxes
-		if len(col.Changed) > 0 || len(col.Removed) > 0 || boxesChanged {
+		sourcesChanged = !proto.Equal(c.sources, sources)
+		c.sources = sources
+		if len(col.Changed) > 0 || len(col.Removed) > 0 || boxesChanged || sourcesChanged {
 			c.version++
 		}
 		col.Version = c.version
@@ -294,7 +304,7 @@ func (c *Collector) collect(parent context.Context, r *run, reason string) {
 	}
 	c.mu.Lock()
 	if col.Err == "" {
-		ch := &dashpb.Change{Version: col.Version, CollectedUnixMs: finished.UnixMilli(), Removed: col.Removed, Sandboxes: boxesChanged}
+		ch := &dashpb.Change{Version: col.Version, CollectedUnixMs: finished.UnixMilli(), Removed: col.Removed, Sandboxes: boxesChanged, DataSources: sourcesChanged}
 		for _, e := range col.Changed {
 			ch.Changed = append(ch.Changed, e.Detail.GetApp().GetName())
 		}
@@ -353,6 +363,16 @@ func (c *Collector) Snapshot() *dashpb.Snapshot {
 		out.Apps = append(out.Apps, e.Detail.GetApp())
 	}
 	sort.Slice(out.Apps, func(i, j int) bool { return out.Apps[i].GetName() < out.Apps[j].GetName() })
+	return out
+}
+
+func (c *Collector) Sources() *dashpb.DataSources {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := &dashpb.DataSources{Pending: c.sources == nil, List: c.sources.GetList(), Unread: c.sources.GetUnread(), Version: c.version, Error: c.lastErr}
+	if !c.collectedAt.IsZero() {
+		out.CollectedUnixMs = c.collectedAt.UnixMilli()
+	}
 	return out
 }
 

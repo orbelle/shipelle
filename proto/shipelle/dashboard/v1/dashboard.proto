@@ -7,6 +7,7 @@ option go_package = "github.com/orbelle/shipelle/internal/dashpb";
 service Dashboard {
   rpc ListApps(ListAppsRequest) returns (Snapshot);
   rpc GetApp(GetAppRequest) returns (AppDetail);
+  rpc ListDataSources(ListDataSourcesRequest) returns (DataSources);
   rpc AppLogs(AppLogsRequest) returns (Logs);
   rpc AppLoad(AppLoadRequest) returns (Load);
   rpc Act(ActRequest) returns (ActReply);
@@ -105,6 +106,42 @@ message Sandboxes {
   bool pending = 3;
 }
 
+enum DataSourceKind {
+  DATA_SOURCE_KIND_UNSPECIFIED = 0;
+  DATA_SOURCE_KIND_POSTGRES = 1;
+  DATA_SOURCE_KIND_REDIS = 2;
+  DATA_SOURCE_KIND_BUCKET = 3;
+  DATA_SOURCE_KIND_DATA_SET = 4;
+}
+
+enum Answer {
+  ANSWER_UNSPECIFIED = 0;
+  ANSWER_YES = 1;
+  ANSWER_NO = 2;
+}
+
+message DataSource {
+  DataSourceKind kind = 1;
+  string name = 2;
+  string host = 3;
+  Answer answer = 4;
+  repeated string apps = 5;
+  bool unlisted = 6;
+}
+
+message DataSources {
+  repeated DataSource list = 1;
+  repeated DataSourceKind unread = 2;
+  bool pending = 3;
+  int64 collected_unix_ms = 4;
+  uint64 version = 5;
+  string error = 6;
+}
+
+message ListDataSourcesRequest {
+  Caller caller = 1;
+}
+
 message ListAppsRequest {
   Caller caller = 1;
 }
@@ -190,6 +227,7 @@ message Change {
   repeated string removed = 4;
   bool sandboxes = 5;
   bool resync = 6;
+  bool data_sources = 7;
 }
 
 message GetSettingsRequest {

@@ -1100,7 +1100,7 @@ func (c Client) dbDo(ctx context.Context, method, p string, body, out any) error
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusNotFound {
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusMethodNotAllowed {
 		var e struct {
 			Error string `json:"error"`
 		}
@@ -1170,6 +1170,31 @@ func (c Client) SetDatabaseUserRole(ctx context.Context, db, who, role string) (
 func (c Client) RemoveDatabaseUser(ctx context.Context, db, who string) (DatabaseResult, error) {
 	var out DatabaseResult
 	return out, c.dbDo(ctx, http.MethodDelete, dbPath(db, "users/"+url.PathEscape(who)), nil, &out)
+}
+
+type DatabaseConnection struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
+type DatabaseDeletion struct {
+	Env         string               `json:"env"`
+	Database    string               `json:"database"`
+	Server      string               `json:"server"`
+	Deleted     bool                 `json:"deleted"`
+	Users       []DatabaseUser       `json:"users"`
+	Connections []DatabaseConnection `json:"connections"`
+	RolesLeft   string               `json:"rolesLeft,omitempty"`
+}
+
+func (c Client) DatabaseDeletion(ctx context.Context, db string) (DatabaseDeletion, error) {
+	var out DatabaseDeletion
+	return out, c.dbDo(ctx, http.MethodGet, dbPath(db, "deletion"), nil, &out)
+}
+
+func (c Client) DeleteDatabase(ctx context.Context, db, confirm string) (DatabaseDeletion, error) {
+	var out DatabaseDeletion
+	return out, c.dbDo(ctx, http.MethodDelete, dbPath(db, ""), map[string]string{"confirm": confirm}, &out)
 }
 
 type Volume struct {

@@ -29,6 +29,7 @@
     <dt>Running</dt><dd data-testid="running">{{or .App.Running "unknown"}}</dd>
     {{if .App.Protected}}<dt>Protected</dt><dd data-testid="protected">yes ({{.App.ProtectedBy}}): shipelle does not stop, scale to zero, destroy, redeploy or roll it</dd>{{end}}
     <dt>Image</dt><dd class="mono">{{.App.Image}}</dd>
+    <dt>Data sources</dt><dd data-testid="app-data-sources">{{range .DataSources.Rows}}<a href="/data-sources">{{.Name}}</a> <span class="muted">{{.Kind}}</span><br>{{end}}{{with .DataSources.Note}}<span class="{{if $.DataSources.Pending}}muted{{else}}error{{end}}">{{.}}</span>{{else}}{{if not .DataSources.Rows}}<span class="muted">none</span>{{end}}{{end}}</dd>
     <dt>Last deploy</dt><dd>{{or (when .App.LastDeploy) "never"}}</dd>
   </dl>
   <div class="actions">

@@ -289,7 +289,7 @@ Set `SHIPELLE_SERVER_DEPLOYERS` to name the people of the environment with a lev
 |---|---|
 | `reader` | See apps, their status and logs, the names of secrets, databases, buckets, volumes, tokens and settings. It changes nothing and reads no secret value |
 | `deployer` | Also create, deploy, scale, stop and destroy apps, remove their old images, read and set their secrets, open sessions in apps and databases, and make app tokens |
-| `admin` | Also run `shipelle release`, change the company setting, and read and change the server's own secrets |
+| `admin` | Also run `shipelle release`, delete databases with `shipelle db delete`, change the company setting, and read and change the server's own secrets |
 
 Each level includes the one before it. Everyone who is not on the list is refused, and `SHIPELLE_SERVER_ADMINS` is not used, so give at least one person the level `admin`. The app tokens a person made stop working when they leave the list or become a reader, or for an app that is outside [their limit](settings.md#app-tokens-and-a-limit). The list is only in the container app's environment: change it there, and Azure starts a new revision that reads it.
 
@@ -528,6 +528,8 @@ The policy of a path replaces the general one there, so set the mode and the rul
 With body inspection off, the firewall still checks the address, headers and cookies. When a rule matches, it logs what matched in clear text. Before you send the firewall's log anywhere, add log scrubbing rules to each policy for the request header `Authorization` and for the cookies.
 
 When a call that should work is answered with 403 by the gateway, find its rule in the firewall's log, and exclude that field from that rule or turn that rule off, in that one policy. Leave the policy in Prevention mode. The CLI uses `PUT` and `DELETE`; if rule 911100 refuses them, turn it off in the CLI policy.
+
+`shipelle exec` needs no exception for the default shell, `/bin/sh`: the CLI leaves it out of the request. Another shell, such as `--shell /bin/bash`, is still in the query, so the firewall may refuse it, for example with rule 932160.
 
 ### What does not work through it
 

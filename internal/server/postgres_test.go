@@ -33,6 +33,33 @@ type fakeDB struct {
 	dropErr    error
 	down       error
 	people     *fakePeople
+	foreign    string
+	open       []pgadmin.Connection
+	left       string
+}
+
+func (f *fakeDB) Use(ctx context.Context, db string) (pgadmin.Use, error) {
+	if db == f.foreign {
+		return pgadmin.Use{}, pgadmin.ErrNotMade
+	}
+	m, err := f.Members(ctx, db)
+	return pgadmin.Use{Members: m, Connections: f.open}, err
+}
+
+func (f *fakeDB) Delete(ctx context.Context, db string, allow func(pgadmin.Use) error) (pgadmin.Use, string, error) {
+	u, err := f.Use(ctx, db)
+	if err == nil {
+		err = allow(u)
+	}
+	if err == nil {
+		f.calls = append(f.calls, "delete "+db)
+		err = f.err
+	}
+	if err != nil {
+		return u, "", err
+	}
+	delete(f.created, db)
+	return u, f.left, nil
 }
 
 func (f *fakeDB) Create(_ context.Context, db string) (bool, error) {
