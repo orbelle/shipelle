@@ -12,10 +12,12 @@ import (
 )
 
 type Bucket struct {
-	Name      string `json:"name"`
-	App       string `json:"app"`
-	Created   string `json:"created,omitempty"`
-	CreatedBy string `json:"createdBy,omitempty"`
+	Name      string   `json:"name"`
+	App       string   `json:"app"`
+	Created   string   `json:"created,omitempty"`
+	CreatedBy string   `json:"createdBy,omitempty"`
+	Keys      []string `json:"keysValidUntil,omitempty"`
+	Renewal   string   `json:"renewal,omitempty"`
 }
 
 type StorageList struct {

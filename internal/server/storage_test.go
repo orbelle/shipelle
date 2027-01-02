@@ -36,12 +36,14 @@ type fakeBlob struct {
 	mu       sync.Mutex
 	srv      *httptest.Server
 	acls     map[string][]string
+	bodies   map[string][]byte
+	leases   map[string]string
 	requests []string
 	badSig   int
 }
 
 func newFakeBlob(t *testing.T, key []byte) *fakeBlob {
-	b := &fakeBlob{t: t, key: key, acls: map[string][]string{}}
+	b := &fakeBlob{t: t, key: key, acls: map[string][]string{}, bodies: map[string][]byte{}, leases: map[string]string{}}
 	b.srv = httptest.NewServer(http.HandlerFunc(b.serve))
 	t.Cleanup(b.srv.Close)
 	return b
@@ -53,7 +55,8 @@ func (b *fakeBlob) serve(w http.ResponseWriter, r *http.Request) {
 	raw, _ := io.ReadAll(r.Body)
 	b.requests = append(b.requests, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery)
 	q := r.URL.Query()
-	if r.Method != http.MethodPut || q.Get("restype") != "container" || q.Get("comp") != "acl" {
+	comp := q.Get("comp")
+	if q.Get("restype") != "container" || comp != "acl" && comp != "lease" || r.Method != http.MethodPut && (r.Method != http.MethodGet || comp != "acl") {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}
@@ -61,6 +64,24 @@ func (b *fakeBlob) serve(w http.ResponseWriter, r *http.Request) {
 		b.badSig++
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte("<Error><Code>AuthenticationFailed</Code></Error>"))
+		return
+	}
+	name, held := strings.TrimPrefix(r.URL.Path, "/"), r.Header.Get("X-Ms-Lease-Id")
+	if comp == "lease" {
+		b.lease(w, r, name, held)
+		return
+	}
+	if r.Method == http.MethodGet {
+		w.Header().Set("Content-Type", "application/xml")
+		body := b.bodies[name]
+		if len(body) == 0 {
+			body = []byte("<SignedIdentifiers></SignedIdentifiers>")
+		}
+		_, _ = w.Write(body)
+		return
+	}
+	if held != "" && held != b.leases[name] {
+		b.refuse(w, http.StatusPreconditionFailed, "LeaseLost")
 		return
 	}
 	var acl struct {
@@ -77,8 +98,27 @@ func (b *fakeBlob) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	b.acls[strings.TrimPrefix(r.URL.Path, "/")] = acl.IDs
+	b.acls[name], b.bodies[name] = acl.IDs, raw
 	w.WriteHeader(http.StatusOK)
+}
+
+func (b *fakeBlob) refuse(w http.ResponseWriter, status int, code string) {
+	w.Header().Set("X-Ms-Error-Code", code)
+	w.WriteHeader(status)
+}
+
+func (b *fakeBlob) lease(w http.ResponseWriter, r *http.Request, name, held string) {
+	switch action := r.Header.Get("X-Ms-Lease-Action"); {
+	case action == "acquire" && b.leases[name] != "":
+		b.refuse(w, http.StatusConflict, "LeaseAlreadyPresent")
+	case action == "acquire":
+		b.leases[name] = r.Header.Get("X-Ms-Proposed-Lease-Id")
+		w.WriteHeader(http.StatusCreated)
+	case held == "" || held != b.leases[name]:
+		b.refuse(w, http.StatusConflict, "LeaseIdMismatchWithLeaseOperation")
+	case action == "release":
+		delete(b.leases, name)
+	}
 }
 
 func (b *fakeBlob) sharedKey(r *http.Request, n int) string {
@@ -379,10 +419,10 @@ func TestStorageListShowsOwnBuckets(t *testing.T) {
 	e.az.ARM[accountRel+"/blobServices/default/containers/web"] = `{"name":"web","properties":{"lastModifiedTime":"2026-12-07T10:00:00Z","metadata":{"app":"web","managedby":"shipelle","createdby":"dev@example.com"}}}`
 	e.az.ARM[accountRel+"/blobServices/default/containers/platform"] = `{"name":"platform","properties":{"metadata":{}}}`
 	code, body := e.call(t, "GET", "/v1/storage", e.is.sign("k1", claims(nil)), "")
-	if code != 200 || !strings.Contains(body, `"account":"devstorage"`) || !strings.Contains(body, `{"name":"web","app":"web","created":"2026-12-07T10:00:00Z","createdBy":"dev@example.com"}`) || strings.Contains(body, "platform") || strings.Contains(body, "gone") {
+	if code != 200 || !strings.Contains(body, `"account":"devstorage"`) || !strings.Contains(body, `{"name":"web","app":"web","created":"2026-12-07T10:00:00Z","createdBy":"dev@example.com","renewal":"the bucket has no key that shipelle made"}`) || strings.Contains(body, "platform") || strings.Contains(body, "gone") {
 		t.Fatalf("list: %d %s", code, body)
 	}
-	if w := e.az.Writes(); len(w) != 0 {
+	if w := e.writes(""); strings.Join(w, ",") != "POST "+accountRel+"/listKeys" {
 		t.Fatalf("list wrote: %+v", w)
 	}
 }

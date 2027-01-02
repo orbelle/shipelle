@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,7 +13,6 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/container"
-	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/sas"
 
 	"github.com/orbelle/shipelle/internal/apps"
 	"github.com/orbelle/shipelle/internal/arm"
@@ -37,10 +35,12 @@ type storageAccount struct {
 }
 
 type bucket struct {
-	Name     string `json:"name"`
-	App      string `json:"app"`
-	Created  string `json:"created,omitempty"`
-	By       string `json:"createdBy,omitempty"`
+	Name     string   `json:"name"`
+	App      string   `json:"app"`
+	Created  string   `json:"created,omitempty"`
+	By       string   `json:"createdBy,omitempty"`
+	Keys     []string `json:"keysValidUntil,omitempty"`
+	Renewal  string   `json:"renewal,omitempty"`
 	external bool
 }
 
@@ -194,42 +194,52 @@ func (s *Server) containerClient(acct storageAccount, name, key string) (*contai
 	return c, cred, err
 }
 
-func (s *Server) issueBucketSAS(ctx context.Context, acct storageAccount, name string) (string, error) {
+func (s *Server) lockedKeys(ctx context.Context, acct storageAccount, name string) (*bucketKeys, context.Context, func(), error) {
 	key, err := s.accountKey(ctx, acct.Name)
 	if err != nil {
-		return "", err
+		return nil, nil, nil, err
 	}
-	c, cred, err := s.containerClient(acct, name, key)
+	k, err := s.bucketKeys(acct, key, name)
 	if err != nil {
-		return "", err
+		return nil, nil, nil, err
 	}
+	held, unlock, err := s.lockWaiting(ctx, k)
+	return k, held, unlock, err
+}
+
+func (s *Server) storeBucketAccess(ctx context.Context, acct storageAccount, name, app string) error {
+	k, ctx, unlock, err := s.lockedKeys(ctx, acct, name)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	now := s.Storage.now().UTC().Truncate(time.Second)
-	id := "shipelle-" + now.Format("20060102T150405Z")
-	start, expiry, perm := now.Add(-5*time.Minute), now.Add(storagePolicyTTL), storagePermission
-	acl := []*container.SignedIdentifier{{ID: &id, AccessPolicy: &container.AccessPolicy{Start: &start, Expiry: &expiry, Permission: &perm}}}
-	if _, err := c.SetAccessPolicy(ctx, &container.SetAccessPolicyOptions{ContainerACL: acl}); err != nil {
-		return "", fmt.Errorf("set the access policy of bucket %s: %w", name, err)
+	made := newKey(now, now.Add(-keyStartsBefore))
+	k.acl = []*container.SignedIdentifier{made}
+	if err := k.write(ctx); err != nil {
+		return err
 	}
-	q, err := sas.BlobSignatureValues{Protocol: sas.ProtocolHTTPS, ContainerName: name, Identifier: id}.SignWithSharedKey(cred)
+	token, err := k.token(*made.ID)
 	if err != nil {
-		return "", err
+		return err
 	}
-	return q.Encode(), nil
+	values := map[string]string{"BUCKET_NAME": name, "AZURE_STORAGE_ACCOUNT": acct.Name, "AZURE_STORAGE_BLOB_ENDPOINT": acct.Endpoint, keyVar: token}
+	for _, v := range bucketVars {
+		if err := s.Vault.Set(ctx, bucketSecret(app, v), values[v]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Server) revokeBucketSAS(ctx context.Context, acct storageAccount, name string) error {
-	key, err := s.accountKey(ctx, acct.Name)
+	k, ctx, unlock, err := s.lockedKeys(ctx, acct, name)
 	if err != nil {
 		return err
 	}
-	c, _, err := s.containerClient(acct, name, key)
-	if err != nil {
-		return err
-	}
-	if _, err := c.SetAccessPolicy(ctx, &container.SetAccessPolicyOptions{ContainerACL: []*container.SignedIdentifier{}}); err != nil {
-		return fmt.Errorf("revoke the access policy of bucket %s: %w", name, err)
-	}
-	return nil
+	defer unlock()
+	k.acl = []*container.SignedIdentifier{}
+	return k.write(ctx)
 }
 
 func (s *Server) storageFail(w http.ResponseWriter, action, app string, caller Caller, err error) {
@@ -286,6 +296,10 @@ func (s *Server) listStorage(w http.ResponseWriter, r *http.Request, caller Call
 		return
 	}
 	buckets = slices.DeleteFunc(buckets, func(b bucket) bool { return caller.outside(b.App) })
+	if err := s.showKeys(r.Context(), acct, buckets); err != nil {
+		s.storageFail(w, "storage.list", "", caller, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "account": acct.Name, "buckets": buckets})
 }
 
@@ -361,15 +375,8 @@ func (s *Server) makeBucket(ctx context.Context, name, app string, caller Caller
 			return nil, err
 		}
 	}
-	token, err := s.issueBucketSAS(ctx, acct, name)
-	if err != nil {
+	if err := s.storeBucketAccess(ctx, acct, name, app); err != nil {
 		return nil, err
-	}
-	values := map[string]string{"BUCKET_NAME": name, "AZURE_STORAGE_ACCOUNT": acct.Name, "AZURE_STORAGE_BLOB_ENDPOINT": acct.Endpoint, "AZURE_STORAGE_SAS_TOKEN": token}
-	for _, v := range bucketVars {
-		if err := s.Vault.Set(ctx, bucketSecret(app, v), values[v]); err != nil {
-			return nil, err
-		}
 	}
 	rolled, err := s.rollSecrets(ctx, app, storedNames(bucketVars)...)
 	if err != nil {
