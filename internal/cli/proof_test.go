@@ -87,7 +87,7 @@ func TestProofKeyShowsAndReplacesThePublicKey(t *testing.T) {
 }
 
 func TestHelpSaysThatGuardedEnvironmentsAreNotFinished(t *testing.T) {
-	for _, name := range []string{"deploy", "server", "prove", "proof-key"} {
+	for _, name := range []string{"deploy", "server", "prove", "proof-key", "requests"} {
 		if code, out, _ := runCmd(deps{}, "help", name); code != 0 || !strings.Contains(out, "Guarded environments are not finished") {
 			t.Errorf("shipelle help %s does not say it: %d", name, code)
 		}

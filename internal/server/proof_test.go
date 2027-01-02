@@ -387,6 +387,22 @@ func TestTheDocumentsSayWhatWorksOfGuardedEnvironments(t *testing.T) {
 			}
 		}
 	}
+	for name, wants := range map[string][]string{
+		"docs/SPEC.md":                {EnvBeforeSetting, EnvBeforeKeySetting, "[What needs a request](#what-needs-a-request)", "Nothing can approve a request yet", "shipelle requests lists"},
+		"docs/settings.md":            {"| `" + EnvBeforeSetting + "` |", "| `" + EnvBeforeKeySetting + "` |", "set neither yet", "Nothing can approve a request yet", "`shipelle requests`"},
+		"docs/install.md":             {"Set neither `" + EnvBeforeSetting + "` nor `" + EnvBeforeKeySetting + "`", "Nothing can approve a request yet", "`shipelle requests`"},
+		"internal/cli/docs/deploy.md": {"--proof", "Nothing can approve a request yet", "`shipelle requests"},
+	} {
+		b, err := os.ReadFile("../../" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !bytes.Contains(b, []byte(want)) {
+				t.Errorf("%s lacks %q", name, want)
+			}
+		}
+	}
 	b, err := os.ReadFile("../../internal/cli/docs/auth.md")
 	if err != nil {
 		t.Fatal(err)

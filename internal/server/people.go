@@ -195,6 +195,8 @@ var limitedRoutes = map[string]bool{
 	"POST /v1/apps/{app}/rollback":                    true,
 	"POST /v1/apps/{app}/releases/{version}/rollback": true,
 	"POST /v1/apps/{app}/proof":                       true,
+	"GET /v1/requests":                                true,
+	"GET /v1/requests/{request}":                      true,
 	"POST /v1/apps/{app}/tokens":                      true,
 	"GET /v1/apps/{app}/tokens":                       true,
 	"DELETE /v1/apps/{app}/tokens/{id}":               true,

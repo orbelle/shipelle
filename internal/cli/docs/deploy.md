@@ -294,7 +294,7 @@ jobs:
 
 ## Prove that a digest is healthy
 
-Guarded environments are not finished. Make no environment a guarded one yet. So far an environment makes the proof, and nothing checks it. fly.io has nothing like it.
+Guarded environments are not finished. Make no environment a guarded one yet. So far an environment makes the proof, and a guarded one turns a deploy with a valid proof into a request, which nothing can approve yet. fly.io has nothing like it.
 
 `shipelle prove hello prod --env staging > hello.proof` writes a signed proof that the image digest of `hello` is healthy in `staging`, for the guarded environment `prod`.
 
@@ -304,6 +304,18 @@ Guarded environments are not finished. Make no environment a guarded one yet. So
 - It is refused, with the reason and exit code 1, when the app is not healthy, is stopped, divides its traffic between two releases, as during a canary, or runs as a sandbox.
 - It is also refused when the app runs its image by tag, because a tag can move. `shipelle releases -a hello` shows the version that serves, and `shipelle releases rollback <version> -a hello` runs the same release by its digest.
 - The first proof of an environment takes about 30 seconds, while the server makes its key. An admin sees the public key with `shipelle proof-key`, and `shipelle proof-key replace` makes another (see `shipelle help server`).
+
+## Deploy to a guarded environment
+
+Guarded environments are not finished. Make no environment a guarded one yet. Nothing can approve a request yet, so a guarded environment takes no deploy at all.
+
+`shipelle deploy --image hello:v1 --env prod`, where `prod` is guarded, deploys nothing. It makes a request, prints its ID, the digest and when it ends, and exits 0. `--json` gives them as `request`, `digest` and `ends`, with `deployed` false.
+
+- **The proof.** The server of `prod` finds the digest of the tag in its own registry. `shipelle` then gets the proof for it from the environment before, such as `staging`, with the sign-in that it keeps there. So run `shipelle env add` and `shipelle login --env staging` once. It never sends `SHIPELLE_API_TOKEN` there.
+- **In a pipeline.** Get the proof in an earlier step with the token of `staging`, `shipelle prove hello prod --env staging > hello.proof`, and give it with `shipelle deploy --image hello:v1 --env prod --proof hello.proof`.
+- **No valid proof, no request.** When there is none, or it has ended, was changed, or is from another environment or key or for another environment, app or digest, the command names the reason and exits 1. So it does when the image is not in the registry of `prod`: copy it there with its digest unchanged.
+- **Everything in `deploy/app.toml` needs a request**, also when the image stays the same. A secret, a scale, a restart, a stop, a start, a destroy, `shipelle exec`, an attach or detach, and a domain do not. `shipelle releases rollback` puts back a release that was healthy in `prod`. `--canary` and a sandbox are refused.
+- **See them.** `shipelle requests --env prod` lists the open requests, and `shipelle requests <ID> --env prod` shows one: the digest, who asked, the proof, and what changes in `deploy/app.toml`. Where the file repeats the value of a secret of the app, the name of the secret is shown in its place. A request ends with its proof, when a newer one for the app takes its place, or when the app is destroyed.
 
 ## Databases, as fly mpg
 

@@ -100,6 +100,8 @@ var routeRules = []routeRule{
 	{pattern: "POST /v1/apps/{app}/create", refuses: []routeCall{{"/v1/apps/theirs/create", ""}}},
 	{pattern: "POST /v1/apps/{app}/images/prune", refuses: []routeCall{{"/v1/apps/theirs/images/prune", `{"keep":1}`}}},
 	{pattern: "POST /v1/apps/{app}/proof", refuses: []routeCall{{"/v1/apps/theirs/proof", `{"for":"prod"}`}}},
+	{pattern: "GET /v1/requests", leavesApp: reads},
+	{pattern: "GET /v1/requests/{request}", leavesApp: reads},
 	{pattern: "GET /v1/proof-key", leavesApp: reads},
 	{pattern: "POST /v1/proof-key/replace", leavesApp: vaultOnly},
 	{pattern: "POST /v1/registry/token", leavesApp: "makes a registry token, no app"},

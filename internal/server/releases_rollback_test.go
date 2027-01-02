@@ -343,7 +343,7 @@ func TestTheNewestConfigurationsThatFitAreKeptAndDestroyRemovesThem(t *testing.T
 		}
 		list = append(list, keptConfig{Revision: fmt.Sprintf("hello--d%d", i), Config: string(noise)})
 	}
-	e.fv.secrets[configsKey("hello")] = asJSON(packConfigs(list))
+	e.fv.secrets[configsKey("hello")] = asJSON(pack(list))
 	code, res, raw := deployHello(t, e, deployBody(helloTOML, "v1"))
 	if code != 200 {
 		t.Fatalf("%d %s", code, raw)

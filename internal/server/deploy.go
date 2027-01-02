@@ -215,6 +215,7 @@ type deployRequest struct {
 	tag      string
 	source   string
 	revision string
+	proof    string
 	timeout  time.Duration
 	back     *storedRelease
 	canary   bool
@@ -224,6 +225,7 @@ type sentDeploy struct {
 	Config string `json:"config"`
 	Tag    string `json:"tag"`
 	Source string `json:"source"`
+	Proof  string `json:"proof"`
 
 	Revision       string `json:"revision"`
 	TimeoutSeconds int    `json:"timeoutSeconds"`
@@ -231,7 +233,7 @@ type sentDeploy struct {
 }
 
 func (b sentDeploy) request() deployRequest {
-	return deployRequest{config: b.Config, tag: b.Tag, source: b.Source, revision: b.Revision, timeout: time.Duration(b.TimeoutSeconds) * time.Second}
+	return deployRequest{config: b.Config, tag: b.Tag, source: b.Source, proof: b.Proof, revision: b.Revision, timeout: time.Duration(b.TimeoutSeconds) * time.Second}
 }
 
 func (s *Server) readDeploy(w http.ResponseWriter, r *http.Request) (body sentDeploy, ok bool) {
@@ -259,6 +261,11 @@ func (s *Server) deploy(w http.ResponseWriter, r *http.Request, caller Caller) {
 
 func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Caller, dr deployRequest) {
 	app := r.PathValue("app")
+	guarded := s.Guard.On() && dr.back == nil
+	if why := s.guardClosed(); guarded && why != "" {
+		s.refuseGuarded(w, caller, s.asked(caller, app, dr.config), healthProof{}, why)
+		return
+	}
 	cfg, err := appconfig.Parse(dr.config, s.Env)
 	if err != nil {
 		fail(w, http.StatusBadRequest, appconfig.File+" is not valid: "+err.Error())
@@ -278,6 +285,10 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	}
 	if cfg.IsSandbox() && dr.canary {
 		fail(w, http.StatusBadRequest, "app "+app+" has type sandbox, which has no traffic to share, so it takes no canary; nothing is changed")
+		return
+	}
+	if cfg.IsSandbox() && guarded {
+		s.refuseGuarded(w, caller, s.asked(caller, app, dr.config), healthProof{}, "app "+app+" has type sandbox, and env "+s.Env+" is guarded: Azure does not say whether the program in a sandbox is healthy, so there is no proof for one; no request is made")
 		return
 	}
 	if cfg.IsSandbox() {
@@ -411,6 +422,10 @@ func (s *Server) deployConfig(w http.ResponseWriter, r *http.Request, caller Cal
 	}
 	set, ok := s.deployedSecrets(r.Context(), w, "app.deploy", caller, app, names, present)
 	if !ok {
+		return
+	}
+	if guarded {
+		s.requestDeploy(w, r, caller, dr, app, registry, repo)
 		return
 	}
 	given := set.given(len(names) > 0)

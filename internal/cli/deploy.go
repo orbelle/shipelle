@@ -157,13 +157,13 @@ func printGiven(stdout io.Writer, app string, secrets []string) {
 }
 
 func deployUsage(stderr io.Writer) int {
-	fmt.Fprintln(stderr, "shipelle: usage: shipelle deploy (--image <app>:<tag> | --tag <image tag>) [--dir . | --config <file>] [--env NAME] [--canary PERCENT [--canary-for 5m]] [--no-wait] [--timeout 10m] [--json]")
+	fmt.Fprintln(stderr, "shipelle: usage: shipelle deploy (--image <app>:<tag> | --tag <image tag>) [--dir . | --config <file>] [--env NAME] [--canary PERCENT [--canary-for 5m]] [--no-wait] [--timeout 10m] [--proof FILE] [--json]")
 	return 2
 }
 
 func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 	var cf *configFile
-	var tag, image *string
+	var tag, image, proofFile *string
 	var noWait *bool
 	var timeout, hold *time.Duration
 	var share *int
@@ -171,6 +171,7 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 		cf = configFlags(fs, "the app repo holding deploy/app.toml")
 		tag = fs.String("tag", "", "the image tag to deploy, pushed by the app repo's image pipeline to the environment's registry under the file's image name")
 		image = fs.String("image", "", "<app>:<tag> pushed to the registry's apps/<app> (shipelle apps create, shipelle auth docker, docker push)")
+		proofFile = fs.String("proof", "", "for a guarded environment: the file with the health proof that shipelle prove printed (default: shipelle gets it from the environment before it, with your sign-in there)")
 		noWait = fs.Bool("no-wait", false, "return once the shipelle server has asked Azure, without waiting for the new revision")
 		timeout = fs.Duration("timeout", 10*time.Minute, "how long to wait for the new revision to be healthy")
 		share = fs.Int("canary", 0, "the percentage of the traffic, 1 to 99, that the new release gets first, once it is healthy")
@@ -201,6 +202,13 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 	if cf.both() {
 		fmt.Fprintf(stderr, "shipelle: %v\n", errDirAndConfig)
 		return 2
+	}
+	proof := ""
+	if given["proof"] {
+		if proof, err = readProof(*proofFile); err != nil {
+			fmt.Fprintf(stderr, "shipelle: --proof: %v\n", err)
+			return 1
+		}
 	}
 	raw, err := cf.read()
 	if err != nil {
@@ -262,7 +270,7 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 			return c.DeploySandbox(ctx, app, string(raw), *tag, source, revision, left)
 		})
 	} else {
-		res, err = c.DeployFrom(ctx, app, string(raw), *tag, source)
+		res, err = deployOrAsk(ctx, d, c, label, app, string(raw), *tag, source, proof)
 	}
 	var missing *client.MissingSecretsError
 	switch {
@@ -278,6 +286,9 @@ func deployApp(d deps, args []string, stdout, stderr io.Writer) int {
 	case err != nil:
 		fmt.Fprintf(stderr, "shipelle: deploy %s: %v\n", app, err)
 		return 1
+	}
+	if res.Request != nil {
+		return printAsked(stdout, label, *res.Request, *asJSON)
 	}
 	out := map[string]any{"env": label, "app": app, "image": res.Image, "revision": res.Revision, "previous": res.Previous, "created": res.Created, "deployed": true, "secrets": res.Secrets}
 	if cfg.IsSandbox() {

@@ -74,6 +74,7 @@ func commands() []command {
 		{name: "volumes", topic: "volumes", subs: []string{"create", "list", "destroy"}, summary: "Create, list or destroy an app's volumes, persistent storage mounted through deploy/app.toml [[mounts]] (as fly volumes)", run: volumesCmd},
 		{name: "deploy", topic: "deploy", summary: "Deploy deploy/app.toml with an image tag to the env (through the shipelle server)", run: deployApp},
 		{name: "prove", topic: "deploy", summary: "Get a signed proof that an app's image digest is healthy in this environment, for the guarded environment after it. Guarded environments are not finished", run: proveApp},
+		{name: "requests", topic: "deploy", summary: "List the open requests for a deploy to a guarded environment, or show one: its digest, who asked, its proof and what changes in deploy/app.toml. Guarded environments are not finished", run: requestsCmd},
 		{name: "scale", topic: "apps", summary: "Set an app's minimum and maximum replicas", run: scaleApp},
 		{name: "restart", topic: "apps", summary: "Restart an app's active revisions", run: appAction("restart", "restarted")},
 		{name: "stop", topic: "apps", summary: "Stop an app", run: appAction("stop", "stopped")},

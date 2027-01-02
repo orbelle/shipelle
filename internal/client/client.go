@@ -431,10 +431,16 @@ func (c Client) conflictOr(resp *http.Response) error {
 		var e struct {
 			Error   string   `json:"error"`
 			Missing []string `json:"missing"`
+			Code    string   `json:"code"`
+			Before  string   `json:"before"`
+			Digest  string   `json:"digest"`
 		}
 		_ = json.NewDecoder(io.LimitReader(resp.Body, 16*1024)).Decode(&e)
 		if len(e.Missing) > 0 {
 			return &MissingSecretsError{Message: e.Error, Missing: e.Missing}
+		}
+		if e.Code == "guarded" {
+			return &GuardedError{Message: e.Error, Before: e.Before, Digest: e.Digest}
 		}
 		if e.Error == "" {
 			e.Error = resp.Status
@@ -459,6 +465,8 @@ type DeployResult struct {
 	Sandbox  string   `json:"sandbox"`
 	Group    string   `json:"group"`
 	Problem  string   `json:"problem"`
+
+	Request *DeployRequest `json:"request"`
 }
 
 const (
@@ -519,6 +527,10 @@ func (c Client) DeployFrom(ctx context.Context, app, config, tag, source string)
 		body["source"] = source
 	}
 	return c.deploy(ctx, app, "deploy", body)
+}
+
+func (c Client) DeployProved(ctx context.Context, app, config, tag, source, proof string) (DeployResult, error) {
+	return c.deploy(ctx, app, "deploy", map[string]any{"config": config, "tag": tag, "source": source, "proof": proof})
 }
 
 func (c Client) DeploySandbox(ctx context.Context, app, config, tag, source, revision string, left time.Duration) (DeployResult, error) {

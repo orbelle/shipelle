@@ -91,6 +91,7 @@ func run(getenv func(string) string, stderr io.Writer) int {
 		Sandboxes:     server.NewSandboxes(cfg, server.FromCredential(cred, sandboxes.TokenScope), hc),
 		SandboxLimits: cfg.SandboxLimits,
 		AppLimits:     cfg.AppLimits,
+		Guard:         cfg.Guard,
 		Log:           log,
 		Login:         server.LoginCheck{HTTP: hc},
 		SignIn:        server.SignIn{Issuer: cfg.ClerkIssuer, ClientID: cfg.ClerkCLIClientID},
@@ -121,6 +122,9 @@ func run(getenv func(string) string, stderr io.Writer) int {
 			SecretName: cfg.EntraSecret,
 			Graph:      server.Graph{URL: cfg.GraphURL, Tokens: server.FromCredential(cred, server.GraphScope), HTTP: hc},
 		},
+	}
+	if s.Guard.On() {
+		log.Warn("guarded environment", "before", s.Guard.Before, "lacks", s.GuardLacks(), "note", "nothing can approve a deploy yet")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
