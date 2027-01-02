@@ -30,6 +30,8 @@ func (f *fakeRedis) Grant(_ context.Context, user, password, prefix string) erro
 	return f.fail
 }
 
+func (f *fakeRedis) Ping(context.Context) error { return f.fail }
+
 func (f *fakeRedis) Revoke(_ context.Context, user string) (bool, error) {
 	if f.fail != nil {
 		return false, f.fail

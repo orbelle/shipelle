@@ -1,12 +1,13 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
+	"slices"
 	"strings"
 	"time"
 
@@ -246,14 +247,9 @@ func (s *Server) storageFail(w http.ResponseWriter, action, app string, caller C
 	}
 }
 
-func (s *Server) listStorage(w http.ResponseWriter, r *http.Request, caller Caller) {
-	acct, err := s.storageAccount(r.Context())
-	if err != nil {
-		s.storageFail(w, "storage.list", "", caller, err)
-		return
-	}
-	names := []string{}
-	err = s.ARM.List(r.Context(), accountPath(acct.Name)+"/blobServices/default/containers", storageAPI, func(raw json.RawMessage) error {
+func (s *Server) ownBuckets(ctx context.Context, account string) ([]bucket, error) {
+	var names []string
+	err := s.ARM.List(ctx, accountPath(account)+"/blobServices/default/containers", storageAPI, func(raw json.RawMessage) error {
 		var c containerBody
 		if err := json.Unmarshal(raw, &c); err != nil {
 			return err
@@ -262,21 +258,34 @@ func (s *Server) listStorage(w http.ResponseWriter, r *http.Request, caller Call
 		return nil
 	})
 	if err != nil && !errors.Is(err, arm.ErrNotFound) {
-		s.storageFail(w, "storage.list", "", caller, err)
-		return
+		return nil, err
 	}
 	buckets := []bucket{}
 	for _, name := range names {
-		b, found, err := s.getBucket(r.Context(), acct.Name, name)
+		b, found, err := s.getBucket(ctx, account, name)
 		if err != nil {
-			s.storageFail(w, "storage.list", "", caller, err)
-			return
+			return nil, err
 		}
-		if found && !b.external && !caller.outside(b.App) {
+		if found && !b.external {
 			buckets = append(buckets, b)
 		}
 	}
-	sort.Slice(buckets, func(i, j int) bool { return buckets[i].Name < buckets[j].Name })
+	slices.SortFunc(buckets, func(a, b bucket) int { return cmp.Compare(a.Name, b.Name) })
+	return buckets, nil
+}
+
+func (s *Server) listStorage(w http.ResponseWriter, r *http.Request, caller Caller) {
+	acct, err := s.storageAccount(r.Context())
+	if err != nil {
+		s.storageFail(w, "storage.list", "", caller, err)
+		return
+	}
+	buckets, err := s.ownBuckets(r.Context(), acct.Name)
+	if err != nil {
+		s.storageFail(w, "storage.list", "", caller, err)
+		return
+	}
+	buckets = slices.DeleteFunc(buckets, func(b bucket) bool { return caller.outside(b.App) })
 	writeJSON(w, http.StatusOK, map[string]any{"env": s.Env, "account": acct.Name, "buckets": buckets})
 }
 
